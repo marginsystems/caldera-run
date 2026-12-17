@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -21,11 +21,11 @@ vec3 coastGrade(vec3 rgb) {
   float toe = 1.0 - smoothstep(0.010, 0.36, y);
   float high = smoothstep(0.44, 0.95, y);
   float density = smoothstep(0.001, 0.055, y);
-  float gain = mix(0.04, -0.40 * density, toe) - 0.18 * high;
+  float gain = mix(0.04, -0.16 * density, toe) - 0.18 * high;
   float level = clamp(y + gain * y * (1.0 - y), 0.0, 1.0);
   // Subtle split-tone cinematic color grade: deep cool blue-slate shadows vs dusty Martian-rust sunlit ridges!
-  vec3 shadowTint = vec3(0.86, 0.93, 1.08);
-  vec3 warmMidTint = vec3(1.10, 0.94, 0.84);
+  vec3 shadowTint = vec3(0.90, 0.96, 1.06);
+  vec3 warmMidTint = vec3(1.055, 0.98, 0.92);
   vec3 tint = mix(shadowTint, warmMidTint, smoothstep(0.14, 0.64, y));
   vec3 adapted = rgb * mix(tint, vec3(1.0), high * 0.75);
   vec3 chroma = (adapted - dot(adapted, weights)) * (level / max(dot(adapted, weights), 0.00001));
@@ -66,20 +66,15 @@ function guardBloomHighPass(bloom: UnrealBloomPass): void {
 }
 
 /** Multisampled HalfFloat HDR scene pass with resolved hardware DepthTexture */
-class HdrScenePass extends Pass {
+class HdrScenePass {
   readonly depth = new THREE.DepthTexture(2, 2, THREE.UnsignedIntType);
   readonly target: THREE.WebGLRenderTarget;
   lastSceneCalls = 0;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
-  private readonly copyMat: THREE.ShaderMaterial;
-  private readonly quad: FullScreenQuad;
-
   constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number) {
-    super();
     this.scene = scene;
     this.camera = camera;
-    this.needsSwap = false;
     this.target = new THREE.WebGLRenderTarget(2, 2, {
       depthTexture: this.depth,
       resolveDepthBuffer: true,
@@ -89,23 +84,12 @@ class HdrScenePass extends Pass {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
     });
-    this.copyMat = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: this.target.texture }, opacity: { value: 1 } },
-      vertexShader: CopyShader.vertexShader,
-      fragmentShader: CopyShader.fragmentShader,
-      depthTest: false,
-      depthWrite: false,
-    });
-    this.quad = new FullScreenQuad(this.copyMat);
-  }
-
-  override setSize(width: number, height: number): void {
-    this.target.setSize(width, height);
   }
 
   shadowDirty = true;
 
-  override render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+  render(renderer: THREE.WebGLRenderer): void {
+    const previous = renderer.getRenderTarget();
     const prevAuto = renderer.autoClear;
     renderer.autoClear = false;
     renderer.setRenderTarget(this.target);
@@ -116,16 +100,10 @@ class HdrScenePass extends Pass {
     renderer.render(this.scene, this.camera);
     this.lastSceneCalls = renderer.info.render.calls;
 
-    renderer.setRenderTarget(readBuffer);
-    this.quad.render(renderer);
+    renderer.setRenderTarget(previous);
     renderer.autoClear = prevAuto;
   }
 
-  override dispose(): void {
-    this.target.dispose();
-    this.copyMat.dispose();
-    this.quad.dispose();
-  }
 }
 
 /** Fast, crisp screen-space GTAO + Poisson Denoise (complements our zero-cost Cycles-baked AO maps!) */
@@ -141,7 +119,7 @@ class DepthAoPass extends GTAOPass {
   private readonly quad: FullScreenQuad;
   private readonly savedColor = new THREE.Color();
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera, depth: THREE.DepthTexture, scale = 0.42) {
+  constructor(scene: THREE.Scene, camera: THREE.Camera, depth: THREE.DepthTexture, private readonly sceneColor: THREE.Texture, scale = 0.42) {
     super(scene, camera, 2, 2);
     this.scale = scale;
     this.gtaoRenderTarget.dispose();
@@ -226,7 +204,7 @@ class DepthAoPass extends GTAOPass {
     renderer.setClearColor(this.savedColor, a);
   }
 
-  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget): void {
     this.runQuad(renderer, this.reconMat, this.normals, false);
     const cam = this.camera as THREE.PerspectiveCamera;
     if (this.gtaoMaterial.uniforms.cameraNear) this.gtaoMaterial.uniforms.cameraNear.value = cam.near;
@@ -238,7 +216,7 @@ class DepthAoPass extends GTAOPass {
     (this.pdMaterial.uniforms.cameraProjectionMatrixInverse?.value as THREE.Matrix4 | undefined)?.copy(cam.projectionMatrixInverse);
     this.runQuad(renderer, this.pdMaterial, this.pdRenderTarget, true);
 
-    this.compMat.uniforms['tScene']!.value = readBuffer.texture;
+    this.compMat.uniforms['tScene']!.value = this.sceneColor;
     this.runQuad(renderer, this.compMat, writeBuffer, false);
   }
 
@@ -410,8 +388,8 @@ function createVolumetricAirPass(depthTexture: THREE.DepthTexture): ShaderPass {
             float inside = smoothstep(0.0, 0.045, min(min(border.x, border.y), border.z));
             float lit = texture(uAirShadow, lp);
 
-            float inGallery = smoothstep(32.0, 22.0, abs(wp.z + 23.0)) * smoothstep(17.0, 11.5, abs(wp.x + 4.0));
-            float inArch = smoothstep(18.0, 8.0, abs(wp.z - 52.0));
+            float inGallery = (1.0 - smoothstep(22.0, 32.0, abs(wp.z + 23.0))) * (1.0 - smoothstep(11.5, 17.0, abs(wp.x + 4.0)));
+            float inArch = 1.0 - smoothstep(8.0, 18.0, abs(wp.z - 52.0));
             float dustDensity = 0.0014 + inGallery * 0.0135 + inArch * 0.0046;
 
             shaftAccum += stride * inside * lit * dustDensity;
@@ -422,7 +400,7 @@ function createVolumetricAirPass(depthTexture: THREE.DepthTexture): ShaderPass {
 
         vec2 c = vUv - 0.5;
         float vig = 1.0 - dot(c, c) * uVignette * 2.0;
-        float grain = (fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 60.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.005;
+        float grain = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.002;
         col = max(vec3(0.0), col * vig + grain);
 
         gl_FragColor = vec4(col, 1.0);
@@ -559,11 +537,11 @@ export class RenderStage {
         ? Math.min(4, Number(gl.getParameter(gl.MAX_SAMPLES)) || 0)
         : 0;
 
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.scenePass = new HdrScenePass(this.scene, this.camera, maxSamples);
-    this.composer.addPass(this.scenePass);
 
-    this.aoPass = new DepthAoPass(this.scene, this.camera, this.scenePass.depth, 0.42);
+
+    this.aoPass = new DepthAoPass(this.scene, this.camera, this.scenePass.depth, this.scenePass.target.texture, 0.42);
     this.aoPass.enabled = !this.isSoftwareGl;
     this.composer.addPass(this.aoPass);
 
@@ -650,14 +628,18 @@ export class RenderStage {
   resize(): void {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
-    // Full Retina pixel ratio (up to 2.0) + 4x MSAA + SMAA keeps metallic/silhouette edges razor sharp!
-    const pr = this.isSoftwareGl ? 1.0 : Math.min(window.devicePixelRatio || 1, 2.0);
+    // Budget supersampling on large displays without undersampling CSS pixels.
+    const native = new URLSearchParams(location.search).get('quality') === 'native';
+    const budget = native ? 2 : Math.max(1, Math.sqrt((2560 * 1600) / (w * h)));
+    const pr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, budget, 2);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(pr);
-    this.composer.setSize(w, h);
-    // Soft Gaussian HDR bloom at half-res (still 1280x720 on Retina!): 4x faster bloom fill-rate & ~45 MB less VRAM with ZERO visual difference!
-    this.bloomPass.setSize(Math.max(2, Math.round(w * pr * 0.5)), Math.max(2, Math.round(h * pr * 0.5)));
+    // Composer stays at ratio 1. Use actual drawing-buffer dimensions so that
+    // fractional DPR never misaligns depth reconstruction or SMAA texel offsets.
+    const { width, height } = this.renderer.domElement;
+    this.scenePass.target.setSize(width, height);
+    this.composer.setSize(width, height);
+    this.bloomPass.setSize(Math.max(2, Math.round(width / 2)), Math.max(2, Math.round(height / 2)));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -764,6 +746,12 @@ export class RenderStage {
     u['uAirOrigin']!.value.copy(this.tmpOrigin);
     u['uAirSun']!.value.copy(this.sunVec);
     u['uAirWorld']!.value.copy(this.tmpWorldMat);
+
+    // Resolve MSAA once. The first enabled effect reads the scene directly.
+    // Rendering here also updates the light matrix before we project the shafts.
+    this.scenePass.render(this.renderer);
+    this.airPass.textureID = this.aoPass.enabled ? 'tDiffuse' : '';
+    if (!this.aoPass.enabled) u['tDiffuse']!.value = this.scenePass.target.texture;
 
     const shadowDepth = this.sunLight.shadow.map?.depthTexture;
     if (shadowDepth) {

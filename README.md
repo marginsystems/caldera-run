@@ -75,3 +75,5 @@ python cad/audit_cad_assembly.py
 ## License
 
 MIT ([LICENSE](./LICENSE))
+
+For high-resolution captures, append `?quality=native` to the play URL to render at device pixel ratio up to 2. By default, supersampling is limited to about 4.1 million pixels, with a floor of one sample per CSS pixel on high-DPI displays. Both modes retain hardware MSAA and SMAA where available.
