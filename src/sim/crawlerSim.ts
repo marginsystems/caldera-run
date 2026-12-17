@@ -224,6 +224,7 @@ export interface ControlInput {
   brake: boolean;
   guided: boolean;
   boost?: boolean;
+  kneel?: number;
 }
 
 export interface AntennaState {
@@ -358,8 +359,7 @@ function safeSpawnHullY(tx: number, tz: number, yaw: number): number {
   return maxGroundY + 3.85;
 }
 
-export function createCrawlerState(): CrawlerState {
-  const startZ = 152;
+export function createCrawlerState(startZ = 152): CrawlerState {
   const startX = spineX(startZ);
   const startYaw = Math.PI + Math.atan2(-spineSlopeX(startZ), 1);
   const startY = safeSpawnHullY(startX, startZ, startYaw);
@@ -664,7 +664,7 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
 
   // Execute real Rapier3D WASM multi-body physics step!
   const stepRes = state.rapierRig.step(
-    { throttle, steer: steerInput, brake, boost: state.boosting },
+    { throttle, steer: steerInput, brake, boost: state.boosting, kneel: input.kneel },
     dt,
   );
   state.steerAngle = stepRes.steerAngle;

@@ -220,6 +220,7 @@ export interface RapierStepInput {
   readonly throttle: number; // -1..1
   readonly steer: number;    // -1 (left)..1 (right)
   readonly brake: boolean;
+  readonly kneel?: number;
   readonly boost: boolean;
 }
 
@@ -691,6 +692,7 @@ export class RapierCrawlerRig {
 
   private stepSubstep(input: RapierStepInput, dt: number): number {
     const cfg = RAPIER_RIG_SPEC;
+    const kneel = clamp(input.kneel ?? 0, -0.5, 1);
     const targetSteer = -input.steer * 0.44;
     this.steerSmooth += (targetSteer - this.steerSmooth) * Math.min(1, dt * 6.5);
 
@@ -730,7 +732,7 @@ export class RapierCrawlerRig {
         arbTargetShift = clamp(-rollDiff * 0.48, -0.12, 0.12);
       }
       w.swingJoint.configureMotorPosition(
-        -w.side * cfg.wheelPreloadAngle + arbTargetShift,
+        -w.side * (cfg.wheelPreloadAngle - 0.48 * kneel) + arbTargetShift,
         cfg.wheelSwingStiffness,
         cfg.wheelSwingDamping,
       );
@@ -761,7 +763,7 @@ export class RapierCrawlerRig {
       const relUpVel = (blv.x - hlv.x) * hullUp.x + (blv.y - hlv.y) * hullUp.y + (blv.z - hlv.z) * hullUp.z;
       const isBumpingUp = relUpVel > 0.05;
       const damp = isBumpingUp ? 16500 : 1200;
-      bg.prisJoint.configureMotorPosition(cfg.bogieFreeLength, cfg.bogieStiffness, damp);
+      bg.prisJoint.configureMotorPosition(cfg.bogieFreeLength - 1.3 * kneel, cfg.bogieStiffness, damp);
 
       if (!this.prevGrounded[bg.unitIndex]) {
         // Active hydraulic droop cylinder presses unloaded track swiftly down into valley until contact!

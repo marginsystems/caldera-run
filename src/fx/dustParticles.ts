@@ -203,10 +203,32 @@ export class ContactDustSystem {
     }
   }
 
+  reset(): void {
+    this.spawnAccum = this.cursor = 0;
+    for (const p of this.particles) p.alive = false;
+    this.alphaAttr.array.fill(0);
+    this.alphaAttr.needsUpdate = true;
+  }
+
+  shedFromHull(state: CrawlerState): void {
+    // Short, downward wisps from the sill during hydraulic extension.
+    const c = Math.cos(state.yaw), sn = Math.sin(state.yaw);
+    for (const u of state.units) {
+      const x = 2 * u.spec.side, z = u.spec.localZ;
+      const p = this.particles[this.cursor]!;
+      this.emit(state.x + c*x + sn*z, state.y - .55, state.z - sn*x + c*z,
+        c*u.spec.side, -4.2, -sn*u.spec.side, false, false);
+      p.size0 = .55;
+      p.size1 = 3.6;
+      p.opacity = .68;
+      p.life = 1.45;
+    }
+  }
+
   update(state: CrawlerState, dt: number): void {
     const speed = Math.abs(state.forwardSpeed);
     // Gate steady dust strictly on rolling motion (> 1.8 m/s) so idling produces zero weird smoke circles!
-    const rate = speed > 1.8 ? Math.min(34, (speed - 1.5) * 3.8) : 0;
+    const rate = speed > 1.8 ? Math.min(34, (speed - 1.5) * 7.5) : 0;
     this.spawnAccum += rate * dt;
 
     while (this.spawnAccum >= 1) {

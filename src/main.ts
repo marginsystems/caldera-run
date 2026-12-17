@@ -1,3 +1,6 @@
+import { Expedition, TAKE_SECONDS } from './sim/expedition.ts';
+import { frameExpedition } from './camera/expeditionCamera.ts';
+import { Gravel } from './fx/gravel.ts';
 import { CrawlerAudio } from './audio/crawlerAudio.ts';
 import { CinematicCamera, type CameraMode } from './camera/cinematicCamera.ts';
 import { AmbientMotesSystem } from './fx/ambientMotes.ts';
@@ -66,6 +69,9 @@ async function main(): Promise<void> {
 
   const dust = new ContactDustSystem();
   stage.scene.add(dust.points);
+
+  const gravel = new Gravel();
+  stage.scene.add(gravel.mesh);
 
   const tracks = new TireTrackSystem();
   stage.scene.add(tracks.mesh);
@@ -174,8 +180,57 @@ async function main(): Promise<void> {
     hud.setFlags(guided, slowmo, audio.muted, paused, cam.mode);
   };
 
+  let take: Expedition | null = null;
+  let restoreMachinery: (() => void) | undefined;
+  let takeTracks: TireTrackSystem | undefined;
+  const savedCamera = stage.camera.clone();
+  function toggleTake(): void {
+    if (take) {
+      take.dispose();
+      take = null;
+      restoreMachinery?.();
+      restoreMachinery = undefined;
+      const aspect = stage.camera.aspect;
+      stage.camera.copy(savedCamera);
+      stage.camera.aspect = aspect;
+      stage.camera.updateProjectionMatrix();
+      audio.update(sim);
+      canvas.style.removeProperty('opacity');
+      stage.markShadowDirty();
+      env.update(simTime, sim.z);
+      motes.update(sim.x, sim.y, sim.z, simTime);
+      bounce.setWetness(smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z));
+    } else {
+      if (!takeTracks) {
+        takeTracks = new TireTrackSystem();
+        stage.scene.add(takeTracks.mesh);
+      }
+      savedCamera.copy(stage.camera);
+      take = new Expedition();
+      restoreMachinery = crawlerView.parkForTake();
+      bounce.setWetness(0);
+      lastTime = performance.now();
+    }
+    document.body.classList.toggle('expedition', !!take);
+    turretFx.group.visible = !take;
+    keys.clear();
+    tracks.mesh.visible = !take;
+    if (takeTracks) {
+      takeTracks.mesh.visible = !!take;
+      takeTracks.reset();
+    }
+    gravel.reset();
+    dust.reset();
+  }
+
   window.addEventListener('keydown', (e) => {
     const code = e.code;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (code === 'KeyJ' || take) {
+      e.preventDefault();
+      if (!e.repeat && (code === 'KeyJ' || code === 'Escape')) toggleTake();
+      return;
+    }
     if (code === 'Space' || code.startsWith('Arrow')) {
       e.preventDefault();
     }
@@ -377,9 +432,26 @@ async function main(): Promise<void> {
     fpsSmoothed += (Math.min(144, 1 / frameSec) - fpsSmoothed) * 0.08;
     fpsPrintAccum += frameSec;
 
-    if (!paused) {
+    let viewDt = 0;
+    if (take) {
+      const before = take.time;
+      take.advance(Math.min(frameSec, .2));
+      const t = take.time;
+      viewDt = t - before;
+      for (const cue of [5.1, 5.5, 5.9]) {
+        if (before < cue && t >= cue) dust.shedFromHull(take.state);
+      }
+      env.update(t, take.state.z);
+      dust.update(take.state, t - before);
+      gravel.update(take.state, t - before);
+      takeTracks!.update(take.state);
+      motes.update(take.state.x, take.state.y, take.state.z, t);
+      audio.update(take.state);
+      canvas.style.opacity = String(smoothstep(0, .55, t) * (1 - smoothstep(29, TAKE_SECONDS, t)));
+    } else if (!paused) {
       const timeScale = slowmo ? 0.28 : 1.0;
       const dt = rawDt * timeScale;
+      viewDt = dt;
       simTime += dt;
       accum += dt;
 
@@ -433,6 +505,7 @@ async function main(): Promise<void> {
       bounce.setWetness(reefWetness);
       env.update(simTime, sim.z);
       dust.update(sim, dt);
+      gravel.update(sim, dt);
       tracks.update(sim);
       turretFx.update(dt);
       motes.update(sim.x, sim.y, sim.z, simTime);
@@ -440,14 +513,18 @@ async function main(): Promise<void> {
     }
 
     bounce.update(now * 0.001);
-    crawlerView.sync(sim, simTime, stage.getPreset().dir, paused ? 0 : rawDt * (slowmo ? 0.28 : 1.0));
-    cam.update(sim, stage.camera, rawDt, simTime);
+    const active = take?.state ?? sim;
+    const clock = take?.time ?? simTime;
+    crawlerView.sync(active, clock, stage.getPreset().dir, viewDt, take?.time);
+    if (take) frameExpedition(stage.camera, active, clock);
+    else cam.update(sim, stage.camera, rawDt, simTime);
     const heatLive = crawlerView.getHeatShimmerData();
     if (heatLive) stage.setEngineHeatVents(heatLive.vents, heatLive.heatStrength, heatLive.trailDir);
-    if (!paused) stage.markShadowDirty();
-    stage.updateSunTracking(sim.x, sim.y, sim.z);
-    stage.render(simTime);
-    hud.update(sim);
+    if (take || !paused) stage.markShadowDirty();
+    stage.updateSunTracking(active.x, active.y, active.z);
+    stage.render(clock);
+    if (!take) hud.update(sim);
+    else if (take.time >= TAKE_SECONDS) toggleTake();
 
     if (fpsPrintAccum > 0.45) {
       fpsPrintAccum = 0;

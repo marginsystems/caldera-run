@@ -700,3 +700,10 @@ kbd {
   border-color: #ff7c57;
   color: #fff;
 }
+
+/* Keep the previous HUD, cinema and modal states intact across a take. */
+body.expedition { background: black; cursor: none; }
+body.expedition #hud,
+body.expedition #finish-modal,
+body.expedition #help-modal { display: none; }
+body.expedition #viewport { pointer-events: none; }

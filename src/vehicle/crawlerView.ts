@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { smoothstep } from '../sim/math.ts';
 import { fitServiceKit } from './serviceKit.ts';
 import { EngineHeatShimmer } from '../fx/heatShimmer.ts';
 import type { CalderaBounceSidecar } from '../gi/calderaBounce.ts';
@@ -721,6 +722,7 @@ export class CrawlerView {
   private lidarAngle = 0;
   private anemometerAngle = 0;
   private fanAngle = 0;
+  private readonly lamps = new Map<THREE.MeshStandardMaterial, { start: number; power: number }>();
   private louverAngleCur = 0.34;
   private readonly invHullQuat = new THREE.Quaternion();
   private readonly tmpLocalSun = new THREE.Vector3();
@@ -946,6 +948,17 @@ export class CrawlerView {
 
     // 6) Bind all 8 CAD-verified suspension assemblies matching cadManifest.json & SUSPENSION_SPECS 1:1!
     this.buildSuspensionUnits();
+    const ignition: Record<string, number> = {
+      HullCabinGlow: 1.2, HullTaillight: 2.3, ResearchCyanGlow: 3.7, HullHeadlight: 4.55,
+    };
+    this.hullGroup.traverse(obj => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+        if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+        const start = m === matAmberLed ? 1.85 : m === matRedStrobe ? 3.15 : ignition[m.name];
+        if (start !== undefined) this.lamps.set(m, { start, power: m.emissiveIntensity });
+      }
+    });
   }
 
   private buildSuspensionUnits(): void {
@@ -1024,12 +1037,51 @@ export class CrawlerView {
     }
   }
 
+  // Keep the parked pose repeatable and leave live machinery at its prior phase.
+  parkForTake(): () => void {
+    const previous = {
+      solarYawCur: this.solarYawCur, solarTiltCur: this.solarTiltCur,
+      dishAzCur: this.dishAzCur, dishElCur: this.dishElCur,
+      lidarAngle: this.lidarAngle, fanAngle: this.fanAngle,
+      anemometerAngle: this.anemometerAngle, louverAngleCur: this.louverAngleCur,
+    };
+    const squash = this.wheelSquash.slice();
+    this.solarYawCur = this.solarTiltCur = 0;
+    this.dishAzCur = .35;
+    this.dishElCur = .4;
+    this.lidarAngle = this.fanAngle = this.anemometerAngle = 0;
+    this.louverAngleCur = .12;
+    this.wheelSquash.fill(.105);
+    return () => {
+      Object.assign(this, previous);
+      this.wheelSquash.set(squash);
+    };
+  }
+
   sync(
     state: CrawlerState,
     simTime = 0,
     sunDir: readonly [number, number, number] = [0.46, 0.56, -0.69],
     dt = 1 / 60,
+    takeTime = Infinity,
   ): void {
+    const power = smoothstep(4, 6.8, takeTime);
+    const beam = smoothstep(4.55, 4.85, takeTime);
+    for (const [lamp, cue] of this.lamps) {
+      lamp.emissiveIntensity = cue.power * smoothstep(cue.start, cue.start + .24, takeTime);
+    }
+    // Reuse the existing spotlight as a raking inspection light for the
+    // opening macro shot. Switch back to the driving beam on the first cut.
+    const light = this.headlights[0]!;
+    if (takeTime < 4) {
+      light.position.set(-6.8, .7, 4.8 + takeTime);
+      light.target.position.set(-3.44, -1.6, 6.1);
+      light.intensity = 5 + 22 * smoothstep(.5, 1.35, takeTime);
+    } else {
+      light.position.set(0, 1.15, 7.85);
+      light.target.position.set(0, -2.5, 32);
+      light.intensity = 26 * beam;
+    }
     this.root.position.set(state.x, state.y, state.z);
     // Apply exact 3D Rapier3D hull orientation quaternion (zero Euler drift or gimbal artifacts!)
     this.root.quaternion.set(state.qx, state.qy, state.qz, state.qw);
@@ -1048,7 +1100,7 @@ export class CrawlerView {
     const inGallery = Math.max(0, 1 - Math.abs(state.z + 23) / 34);
     const beamOpacity = 0.045 + inGallery * 0.16 + (state.boosting ? 0.04 : 0);
     for (const cm of this.headlampCones) {
-      cm.uniforms['uOpacity']!.value = beamOpacity;
+      cm.uniforms['uOpacity']!.value = beamOpacity * beam;
     }
 
     // ------------------------------------------------------------------
@@ -1067,7 +1119,7 @@ export class CrawlerView {
     const rawSolarTilt = Math.min(0.60, Math.atan2(sunHoriz, Math.max(0.22, this.tmpLocalSun.y))) * (1.0 - stowFactor);
     const yawDiff = Math.atan2(Math.sin(rawSolarYaw - this.solarYawCur), Math.cos(rawSolarYaw - this.solarYawCur));
     if (stepDt > 0) {
-      const slewAlpha = 1 - Math.exp(-stepDt * 2.2);
+      const slewAlpha = 1 - Math.exp(-stepDt * power * 2.2);
       this.solarYawCur += yawDiff * slewAlpha;
       this.solarTiltCur += (rawSolarTilt - this.solarTiltCur) * slewAlpha;
     }
@@ -1093,27 +1145,27 @@ export class CrawlerView {
     }
 
     // 2) Gyro-Stabilized Deep-Space Parabolic Radio Dish (organic telemetry sweep + orbital relay lock dwell!)
-    if (stepDt > 0) {
+    if (stepDt > 0 && power > 0) {
       const sweepRate = 0.52 + 0.34 * Math.sin(simTime * 0.42);
-      this.dishAzCur += stepDt * sweepRate;
+      this.dishAzCur += stepDt * power * sweepRate;
       const targetDishEl = Math.max(
         0.40,
         Math.min(1.12, 0.62 + 0.22 * Math.sin(simTime * 0.36 + 0.6) - state.pitch * 0.48),
       );
-      this.dishElCur += (targetDishEl - this.dishElCur) * (1 - Math.exp(-stepDt * 3.0));
+      this.dishElCur += (targetDishEl - this.dishElCur) * (1 - Math.exp(-stepDt * power * 3.0));
     }
     this.dishAzPivot.rotation.y = this.dishAzCur;
     // Negative X rotation in Three.js lifts a +Z-pointing dish nose upward toward sky!
     this.dishElPivot.rotation.x = -this.dishElCur;
 
     // 3) Brisk 360-Deg Multi-Beam LiDAR Scanner & Airspeed-Driven 3-Cup Meteorological Anemometer!
-    this.lidarAngle += stepDt * 11.4;
+    this.lidarAngle += stepDt * power * 11.4;
     this.lidarSpinnerPivot.rotation.y = this.lidarAngle;
     this.anemometerAngle += stepDt * (2.6 + speedAbs * 0.55);
     this.anemometerPivot.rotation.y = this.anemometerAngle;
 
     // 4) 4 Spinning Recessed Side Axial Cooling Turbine Fans (rev visibly during boost & heavy speed!)
-    this.fanAngle += stepDt * (5.2 + speedAbs * 0.36 + (state.boosting ? 11.5 : 0.0));
+    this.fanAngle += stepDt * power * (5.2 + speedAbs * 0.36 + (state.boosting ? 11.5 : 0.0));
     let fanIdx = 0;
     for (const side of [-1, 1] as const) {
       for (const fz of [-RESEARCH_POD_SPEC.fan_z, RESEARCH_POD_SPEC.fan_z] as const) {
@@ -1126,7 +1178,7 @@ export class CrawlerView {
 
     // 5) 5 Active Aft RTG Thermal Radiator Louvers (open wider under motor load & Shift boost!)
     if (stepDt > 0) {
-      const targetLouver = 0.32 + Math.min(0.45, speedAbs * 0.022) + (state.boosting ? 0.38 : 0.0);
+      const targetLouver = 0.12 + 0.20 * power + Math.min(0.45, speedAbs * 0.022) + (state.boosting ? 0.38 : 0.0);
       this.louverAngleCur += (targetLouver - this.louverAngleCur) * (1 - Math.exp(-stepDt * 4.0));
     }
     for (let li = 0; li < RESEARCH_POD_SPEC.louver_count; li++) {

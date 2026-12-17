@@ -67,6 +67,7 @@ python cad/audit_cad_assembly.py
 - `T`: Toggle Slow Motion (`0.28x`)
 - `C`: Cycle camera mode (`Hero Chase` / `Low Bogie` / `Tactical 3/4` / `AAA Director`)
   - For a continuous 40-second sweep, press `C` three times from Hero Chase, then `V` to hide the HUD. The first pass shows the roof, the return follows the suspension.
+- `J` starts a 30-second HUD-free expedition take. Choose lighting with `L` first. Press `J` or `Esc` to exit early. Your run resumes automatically with its previous timer, tracks and pause state. Use a screen recorder to save the take.
 - `V`: Toggle Clean Cinema Mode (hides HUD)
 - Mouse Drag / Scroll: Free orbit and zoom
 - `B`: Toggle Bounce-Light Sidecar + Cycles 6B Lightmap (live A/B comparison)
