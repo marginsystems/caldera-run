@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { fitServiceKit } from './serviceKit.ts';
 import { EngineHeatShimmer } from '../fx/heatShimmer.ts';
 import type { CalderaBounceSidecar } from '../gi/calderaBounce.ts';
 import {
@@ -297,18 +298,18 @@ function applyWeatheredArmorShader(
   float tCarcass = smoothstep(0.92, 1.22, radYZ);
 
   // Subtle +1.4cm carcass bias keeps rubber flush with flattened lugs without shrinking inside 1.43m collider!
-  float carcassBias = smoothstep(1.47, 1.44, radYZ) * 0.014;
+  float carcassBias = (1.0 - smoothstep(1.44, 1.47, radYZ)) * 0.014;
   float contactDist = -1.56 + defM + carcassBias;
   float pen = max(0.0, contactDist - relN);
 
   // Soft rounded transition shoulder just above the flat ground contact line (zero hover inside flat patch!)
-  float aboveMask = smoothstep(0.04, 0.0, pen);
+  float aboveMask = (1.0 - smoothstep(0.0, 0.04, pen));
   float nearContact = 1.0 - smoothstep(0.0, 0.22, max(0.0, relN - contactDist));
-  float shoulder = 0.012 * squashFrac * smoothstep(-0.98, -1.36, relN) * nearContact * aboveMask;
+  float shoulder = 0.012 * squashFrac * (1.0 - smoothstep(-1.36, -0.98, relN)) * nearContact * aboveMask;
   float liftN = (pen + shoulder) * tCarcass;
 
   // Incompressible aired-down rubber bulges smoothly outward from center spine (x=0 -> 0 bulge, ZERO tread split!)
-  float bottomMask = smoothstep(-0.34, -1.34, relN);
+  float bottomMask = (1.0 - smoothstep(-1.34, -0.34, relN));
   float xProfile = clamp(transformed.x / 0.48, -1.0, 1.0);
   float sidewallBell = sin(clamp((radYZ - 0.92) / 0.60, 0.0, 1.0) * 3.14159265);
   float treadSpread = smoothstep(1.24, 1.56, radYZ) * 0.20;
@@ -380,7 +381,7 @@ vec3 armorDetCol = vec3(1.0);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.46), bevelMask * chipNoise * 0.26);
 
     // Lower-hull ochre basalt dust kickup near skirts, bogie hubs, and wheel-well lips
-    float lowDust = smoothstep(1.35, 0.12, vArmorLocalPos.y) * (0.28 + 0.32 * (1.0 - armorDetCol.g));
+    float lowDust = (1.0 - smoothstep(0.12, 1.35, vArmorLocalPos.y)) * (0.28 + 0.32 * (1.0 - armorDetCol.g));
     vec3 ochreDust = vec3(0.54, 0.46, 0.34);
     diffuseColor.rgb = mix(diffuseColor.rgb, ochreDust, clamp(lowDust * (uArmorKind > 1.5 ? 0.32 : 0.48), 0.0, 0.52));
   }
@@ -454,7 +455,13 @@ function patchGltfMaterials(
           m.metalness = spec.metalness;
         }
       }
-      if (m.name === 'SpringSteel') {
+      if (m.name === 'HullArmorLight') {
+        m.color.setHex(0xe8e6d9);
+      } else if (m.name === 'HullArmorMid') {
+        m.color.setHex(0xbabdb7);
+      } else if (m.name === 'HullSignalRed') {
+        m.color.setHex(0xe4461b);
+      } else if (m.name === 'SpringSteel') {
         // Satin matte dark powder-coated spring steel (ZERO specular white sparkle beads on coils!)
         m.color.setHex(0x25292e);
         m.roughness = 0.74;
@@ -489,12 +496,12 @@ function patchGltfMaterials(
         m.emissiveIntensity = 2.0;
       } else if (m.name === 'SolarCellBlue') {
         m.color.setRGB(0.020, 0.072, 0.20);
-        m.roughness = 0.12;
-        m.metalness = 0.78;
+        m.roughness = 0.34;
+        m.metalness = 0.68;
       } else if (m.name === 'SolarBusGold') {
         m.color.setRGB(0.84, 0.62, 0.20);
-        m.roughness = 0.18;
-        m.metalness = 0.94;
+        m.roughness = 0.42;
+        m.metalness = 0.74;
       }
       if (m.aoMap) {
         m.aoMapIntensity = 1.32;
@@ -518,34 +525,12 @@ function patchGltfMaterials(
   });
 }
 
-function createStencilTexture(text: string, subText: string, colorHex: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const ctx = c.getContext('2d')!;
-  ctx.clearRect(0, 0, 512, 256);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = colorHex;
-  ctx.font = subText ? '900 124px ui-monospace, SFMono-Regular, Menlo, monospace' : '900 162px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText(text, 256, subText ? 106 : 128);
-  if (subText) {
-    ctx.fillStyle = 'rgba(26, 28, 30, 0.82)';
-    ctx.font = '700 28px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText(subText, 256, 186);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/** Load ALL 23 OpenCASCADE B-Rep CAD + Blender 4.4 Metal Cycles-baked GLB vehicle & research pod assemblies! */
+/** Load OpenCASCADE B-Rep CAD + Blender 4.4 Metal Cycles-baked GLB vehicle & research pod assemblies! */
 export async function loadCrawlerAssets(bounce: CalderaBounceSidecar): Promise<CrawlerAssetPack> {
   const loader = new GLTFLoader();
   const [
     hullGltf,
+    serviceGltf,
     turretGltf,
     solarYokeGltf,
     solarPanelGltf,
@@ -571,6 +556,7 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar): Promise<C
     cleatGltf,
   ] = await Promise.all([
     loader.loadAsync('./models/hero_hull.glb'),
+    loader.loadAsync('./models/hero_service.glb'),
     loader.loadAsync('./models/hero_turret.glb'),
     loader.loadAsync('./models/hero_solar_yoke.glb'),
     loader.loadAsync('./models/hero_solar_panel.glb'),
@@ -597,6 +583,7 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar): Promise<C
   ]);
 
   patchGltfMaterials(hullGltf.scene, bounce, false, true);
+  fitServiceKit(hullGltf.scene, serviceGltf.scene, bounce);
   patchGltfMaterials(turretGltf.scene, bounce, false, true);
   patchGltfMaterials(solarYokeGltf.scene, bounce, false, false);
   patchGltfMaterials(solarPanelGltf.scene, bounce, false, false);
@@ -745,32 +732,6 @@ export class CrawlerView {
     // 1) OpenCASCADE B-Rep Pressurized Exo-Research Pod Hull GLB + Futuristic RTG Heat Shimmer FX!
     this.hullGroup.add(assets.hull);
     this.hullGroup.add(this.heatShimmer.group);
-
-    // Crisp exo-research stencil decals seated 100% flush onto the upper 42.4-deg sloped ceramic-grey armor panels
-    // (clear of diagonal livery slashes, side fans, and viewports -> ZERO clipping or overlap!)
-    const tex07 = createStencilTexture('07', 'LAB POD', 'rgba(32, 36, 40, 0.90)');
-    const texCr = createStencilTexture('CR-07', 'EXO-RESEARCH', 'rgba(186, 46, 22, 0.94)');
-    tex07.anisotropy = 16;
-    texCr.anisotropy = 16;
-    const matDecal07 = new THREE.MeshStandardMaterial({ map: tex07, transparent: true, roughness: 0.82, depthWrite: false });
-    const matDecalCr = new THREE.MeshStandardMaterial({ map: texCr, transparent: true, roughness: 0.82, depthWrite: false });
-    bounce.patch(matDecal07);
-    bounce.patch(matDecalCr);
-
-    const bevelSlopeRad = Math.atan2(1.96 - 1.32, 2.02 - 1.32); // exact 42.4 deg CAD upper hull chine bevel!
-    for (const side of [-1, 1] as const) {
-      const p07 = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.44), matDecal07);
-      p07.position.set(side * 1.666, 1.690, -2.12);
-      p07.rotation.order = 'ZYX';
-      p07.rotation.set(0, side * Math.PI * 0.5, side * bevelSlopeRad);
-      this.hullGroup.add(p07);
-
-      const pCr = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.44), matDecalCr);
-      pCr.position.set(side * 1.666, 1.690, 2.12);
-      pCr.rotation.order = 'ZYX';
-      pCr.rotation.set(0, side * Math.PI * 0.5, side * bevelSlopeRad);
-      this.hullGroup.add(pCr);
-    }
 
     // Forward armored headlamp spotlight (sweeps cleanly across Spillway Gallery walls & sand!)
     const mainBeam = new THREE.SpotLight(0xffe7c2, 26, 62, Math.PI * 0.28, 0.62, 1.4);
