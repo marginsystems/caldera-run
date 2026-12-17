@@ -43,6 +43,9 @@ npm test
 ```bash
 # 1. Regenerate OpenCASCADE B-Rep STEP/STL assemblies and run the 236-check + z-fight audit
 python cad/build_research_hull.py
+# Separate field-service kit, exported directly to one vertex-colored GLB.
+# Tested with build123d 0.13.0, bd-warehouse 0.4.0 and trimesh 5.2.5.
+python cad/build_service_kit.py
 python cad/build_research_machinery.py
 python cad/build_wheel_and_portal.py
 python cad/build_bogie_and_linkage.py
