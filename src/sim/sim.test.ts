@@ -1,0 +1,444 @@
+import assert from 'node:assert/strict';
+import test, { before } from 'node:test';
+import cadManifest from '../vehicle/cadManifest.json' with { type: 'json' };
+import {
+  auditCrawlerGroundClearance,
+  BOGIE_LINKAGE_SPEC,
+  CRAWLER_CONFIG,
+  CRAWLER_ENVELOPE,
+  createCrawlerState,
+  initRapierPhysics,
+  solve2BarIkYZ,
+  stepCrawler,
+  SUSPENSION_SPECS,
+  teleportCrawlerToZ,
+} from './crawlerSim.ts';
+
+before(async () => {
+  await initRapierPhysics();
+});
+import {
+  CHECKPOINTS,
+  collisionHeightAt,
+  getWorldBoulders,
+  raycastWorld,
+  spineX,
+  terrainHeightAt,
+  type RayHit,
+} from './worldLayout.ts';
+
+test('ZERO geometric overlap between wheels, tracked bogies, boarding ladder, and hull at ALL extreme angles and compressions', () => {
+  const maxSteer = CRAWLER_CONFIG.maxSteer;
+  const maxBogiePitch = 0.52;
+  const wheelR = SUSPENSION_SPECS[0]!.contactRadius;
+  const wheelHW = CRAWLER_ENVELOPE.wheelHalfWidth;
+  const bogieOuterR = CRAWLER_ENVELOPE.bogieSprocketRadius + CRAWLER_ENVELOPE.bogieCleatHeight;
+  const bogieHalfSpan = CRAWLER_ENVELOPE.bogieHalfSpan;
+
+  // Sweep every side (-1 left, +1 right)
+  for (const side of [-1, 1] as const) {
+    const fWheel = SUSPENSION_SPECS.find((s) => s.kind === 'wheel' && s.side === side && s.localZ > 0)!;
+    const fBogie = SUSPENSION_SPECS.find((s) => s.kind === 'bogie' && s.side === side && s.localZ > 0)!;
+    const rBogie = SUSPENSION_SPECS.find((s) => s.kind === 'bogie' && s.side === side && s.localZ < 0)!;
+    const rWheel = SUSPENSION_SPECS.find((s) => s.kind === 'wheel' && s.side === side && s.localZ < 0)!;
+
+    // 1) Worst-case steered wheel longitudinal sweep vs bogie longitudinal sweep
+    const fWheelHalfZ = wheelR * Math.cos(maxSteer) + wheelHW * Math.sin(maxSteer);
+    const rWheelSteer = maxSteer * Math.abs(rWheel.steerRatio);
+    const rWheelHalfZ = wheelR * Math.cos(rWheelSteer) + wheelHW * Math.sin(rWheelSteer);
+    const bogieMaxHalfZ = bogieHalfSpan + bogieOuterR;
+
+    const gapFrontWheelToBogie = (fWheel.localZ - fWheelHalfZ) - (fBogie.localZ + bogieMaxHalfZ);
+    assert.ok(
+      gapFrontWheelToBogie >= 0.50,
+      `Front wheel overlaps/crowds front bogie on side ${side}: gap=${gapFrontWheelToBogie.toFixed(3)}m`,
+    );
+
+    const gapBogieToBogie = (fBogie.localZ - bogieMaxHalfZ) - (rBogie.localZ + bogieMaxHalfZ);
+    assert.ok(
+      gapBogieToBogie >= 0.80,
+      `Front & rear tracked bogies overlap/crowd on side ${side}: gap=${gapBogieToBogie.toFixed(3)}m`,
+    );
+
+    const gapRearBogieToWheel = (rBogie.localZ - bogieMaxHalfZ) - (rWheel.localZ + rWheelHalfZ);
+    assert.ok(
+      gapRearBogieToWheel >= 0.50,
+      `Rear wheel overlaps/crowds rear bogie on side ${side}: gap=${gapRearBogieToWheel.toFixed(3)}m`,
+    );
+
+    // 2) Dedicated roof-access service ladder sits cleanly beside the unobstructed EVA airlock, flush at sill (>= 0.28 m) & clear of bogies!
+    const gapFrontBogieToLadder = (fBogie.localZ - bogieMaxHalfZ) - CRAWLER_ENVELOPE.ladderMaxZ;
+    const gapRearBogieToLadder = CRAWLER_ENVELOPE.ladderMinZ - (rBogie.localZ + bogieMaxHalfZ);
+    const gapLadderToAirlock = CRAWLER_ENVELOPE.airlockMinZ - CRAWLER_ENVELOPE.ladderMaxZ;
+    assert.ok(gapFrontBogieToLadder >= 0.22, `Front bogie clips service ladder: gap=${gapFrontBogieToLadder.toFixed(3)}m`);
+    assert.ok(gapRearBogieToLadder >= 0.22, `Rear bogie clips service ladder: gap=${gapRearBogieToLadder.toFixed(3)}m`);
+    assert.ok(CRAWLER_ENVELOPE.ladderMinY >= CRAWLER_ENVELOPE.hullMinY + 0.18, `Service ladder dangles below hull sill: minY=${CRAWLER_ENVELOPE.ladderMinY}`);
+    assert.ok(gapLadderToAirlock >= 0.14, `Service ladder blocks EVA airlock door: gap=${gapLadderToAirlock.toFixed(3)}m`);
+
+    // 3) Vertical & lateral hull clearance at 100% bump compression + full steering / full bogie pitch!
+    for (const w of [fWheel, rWheel]) {
+      const topYAtMaxBump = w.mountY - w.minLength + w.contactRadius;
+      const steer = maxSteer * Math.abs(w.steerRatio);
+      const wheelMaxHalfX = wheelHW * Math.cos(steer) + wheelR * Math.sin(steer);
+      const innerEdgeX = Math.abs(w.localX) - wheelMaxHalfX;
+      // Wide splayed wheels stay strictly outside hullHalfWidth even at 100% steering lock, AND below hull belly!
+      const clearsLaterally = innerEdgeX >= CRAWLER_ENVELOPE.hullHalfWidth + 0.15;
+      assert.ok(
+        clearsLaterally && topYAtMaxBump <= CRAWLER_ENVELOPE.hullMinY - 0.08,
+        `Wheel ${w.id} clearance invalid: innerX=${innerEdgeX.toFixed(3)}, topY=${topYAtMaxBump.toFixed(3)}`,
+      );
+    }
+
+    for (const b of [fBogie, rBogie]) {
+      const topYAtMaxBumpAndPitch = b.mountY - b.minLength + bogieHalfSpan * Math.sin(maxBogiePitch) + bogieOuterR;
+      assert.ok(
+        topYAtMaxBumpAndPitch <= CRAWLER_ENVELOPE.hullMinY - 0.50,
+        `Bogie ${b.id} clips hull belly at max bump+pitch: topY=${topYAtMaxBumpAndPitch.toFixed(3)}`,
+      );
+    }
+  }
+});
+
+test('crawler drives forward in guided mode and maintains non-overlapping articulation over rough terrain', () => {
+  const sim = createCrawlerState();
+  const startZ = sim.z;
+  let minLen = Infinity;
+  let maxLen = -Infinity;
+  let maxBogiePitch = 0;
+
+  for (let i = 0; i < 600; i++) {
+    stepCrawler(sim, { throttle: 0, steer: 0, brake: false, guided: true }, 1 / 120);
+    for (const u of sim.units) {
+      minLen = Math.min(minLen, u.length);
+      maxLen = Math.max(maxLen, u.length);
+      if (u.spec.kind === 'bogie') {
+        maxBogiePitch = Math.max(maxBogiePitch, Math.abs(u.bogiePitch));
+      }
+      // Runtime invariant: unit never compresses past minLength into hull!
+      assert.ok(u.length >= u.spec.minLength - 1e-4, `Unit ${u.spec.id} compressed past minLength: ${u.length}`);
+    }
+  }
+
+  assert.ok(sim.z < startZ - 25, `Expected crawler to advance down canyon, moved ${(startZ - sim.z).toFixed(1)}m`);
+  assert.ok(sim.forwardSpeed > 8, `Expected forward speed > 8 m/s, got ${sim.forwardSpeed.toFixed(2)}`);
+  assert.ok(maxLen - minLen > 0.35, `Expected substantial suspension travel, got ${(maxLen - minLen).toFixed(3)}m`);
+  assert.ok(maxBogiePitch > 0.03, `Expected tracked bogies to pitch independently over rocks, got ${maxBogiePitch.toFixed(3)} rad`);
+  assert.ok(Number.isFinite(sim.x) && Number.isFinite(sim.y) && Number.isFinite(sim.z));
+});
+
+test('Spillway Gallery roof and skylight openings match exact raycast geometry', () => {
+  const hit: RayHit = {
+    hit: false, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0,
+    ar: 0, ag: 0, ab: 0, er: 0, eg: 0, eb: 0,
+  };
+  const underRoof = raycastWorld(-4, 4, -17, 0, 1, 0, 50, hit);
+  assert.equal(underRoof, true);
+  assert.ok(hit.y > 14.0 && hit.y < 15.5, `Expected roof hit near y=14.8, got ${hit.y}`);
+
+  const underSkylight = raycastWorld(-4, 4, -9, 0, 1, 0, 50, hit);
+  assert.equal(underSkylight, false, 'Expected open skylight ray at Z=-9 to escape to sky');
+
+  for (const cp of CHECKPOINTS) {
+    assert.ok(Math.abs(cp.x - spineX(cp.z)) < 1e-6);
+    assert.ok(Number.isFinite(terrainHeightAt(cp.x, cp.z)));
+  }
+
+  const sim = createCrawlerState();
+  teleportCrawlerToZ(sim, -20);
+  assert.ok(sim.y > terrainHeightAt(sim.x, sim.z) + 1.5);
+});
+
+test('ZERO wheel, bogie, or hull penetration into terrain ridges or boulders across full 350m course & aggressive off-spine climbs', () => {
+  const sim = createCrawlerState();
+  let worstWheelPen = 0;
+  let worstBogiePen = 0;
+  let worstHullPen = 0;
+  let worstSpot = '';
+
+  // 1) Full 350m guided run from Basalt Saddle through Archway, Spillway Gallery, High Basin, Tidal Reef, to Spire Outpost!
+  for (let i = 0; i < 3200; i++) {
+    stepCrawler(sim, { throttle: 0, steer: 0, brake: false, guided: true }, 1 / 120);
+    if (i % 4 === 0) {
+      const a = auditCrawlerGroundClearance(sim);
+      if (a.maxWheelPenetration > worstWheelPen) {
+        worstWheelPen = a.maxWheelPenetration;
+        worstSpot = `guided step=${i} z=${sim.z.toFixed(1)} unit=${a.worstUnitId}`;
+      }
+      worstBogiePen = Math.max(worstBogiePen, a.maxBogiePenetration);
+      worstHullPen = Math.max(worstHullPen, a.maxHullPenetration);
+    }
+    if (sim.courseComplete) break;
+  }
+
+  assert.ok(
+    worstWheelPen <= 0.025,
+    `Wheel penetrated terrain/rock during full course: ${worstWheelPen.toFixed(3)}m at ${worstSpot}`,
+  );
+  assert.ok(
+    worstBogiePen <= 0.025,
+    `Bogie track penetrated terrain/rock during full course: ${worstBogiePen.toFixed(3)}m`,
+  );
+  assert.ok(
+    worstHullPen <= 0.025,
+    `Hull belly penetrated terrain/rock during full course: ${worstHullPen.toFixed(3)}m`,
+  );
+
+  // 2) Stress-test exact screenshot zone (Spillway Gallery approach Z=40..10) driving aggressively sideways onto steep rock ridges!
+  for (const steerDir of [-1, 1] as const) {
+    teleportCrawlerToZ(sim, 36);
+    for (let i = 0; i < 420; i++) {
+      stepCrawler(sim, { throttle: 0.9, steer: steerDir * 0.85, brake: false, guided: false }, 1 / 120);
+      if (i % 3 === 0) {
+        const a = auditCrawlerGroundClearance(sim);
+        assert.ok(
+          a.maxWheelPenetration <= 0.025,
+          `Manual ridge climb wheel clip (${a.maxWheelPenetration.toFixed(3)}m) at z=${sim.z.toFixed(1)} x=${sim.x.toFixed(1)} unit=${a.worstUnitId}`,
+        );
+        assert.ok(
+          a.maxBogiePenetration <= 0.025,
+          `Manual ridge climb bogie clip (${a.maxBogiePenetration.toFixed(3)}m) at z=${sim.z.toFixed(1)} x=${sim.x.toFixed(1)}`,
+        );
+        assert.ok(
+          a.maxHullPenetration <= 0.025,
+          `Manual ridge climb hull clip (${a.maxHullPenetration.toFixed(3)}m) at z=${sim.z.toFixed(1)} x=${sim.x.toFixed(1)}`,
+        );
+      }
+    }
+  }
+
+  // 3) Verify shared physical boulders actually elevate collisionHeightAt above base terrain
+  const boulders = getWorldBoulders();
+  assert.ok(boulders.length >= 2000, `Expected >= 2000 shared physical boulders, got ${boulders.length}`);
+  let elevatedCount = 0;
+  for (let i = 0; i < 200; i++) {
+    const b = boulders[i]!;
+    if (collisionHeightAt(b.x, b.z) > terrainHeightAt(b.x, b.z) + 0.05) elevatedCount++;
+  }
+  assert.ok(elevatedCount > 150, `Expected boulders to elevate collisionHeightAt, only ${elevatedCount}/200 did`);
+});
+
+test('ARCHITECTURAL LINKAGE INTEGRITY: zero trailing arms or struts cross any caterpillar track belt, and bogies reach deeper than wheels', () => {
+  const wheelSpec = SUSPENSION_SPECS.find((s) => s.kind === 'wheel')!;
+  const bogies = SUSPENSION_SPECS.filter((s) => s.kind === 'bogie');
+  assert.equal(bogies.length, 4);
+
+  const wheelRestBottom = wheelSpec.mountY - wheelSpec.restLength - wheelSpec.contactRadius;
+  const wheelMaxDroopBottom = wheelSpec.mountY - wheelSpec.maxLength - wheelSpec.contactRadius;
+
+  for (const b of bogies) {
+    const trackInnerX = Math.abs(b.localX) - CRAWLER_ENVELOPE.bogieTrackHalfWidth;
+    const trackOuterX = Math.abs(b.localX) + CRAWLER_ENVELOPE.bogieTrackHalfWidth;
+
+    // 1) Outboard trailing arm stays STRICTLY OUTSIDE the track belt X-band (+>= 0.05m air gap!)
+    const outerArmInnerFace = BOGIE_LINKAGE_SPEC.outerArmX - BOGIE_LINKAGE_SPEC.outerArmHalfWidth;
+    assert.ok(
+      outerArmInnerFace >= trackOuterX + 0.05,
+      `Bogie ${b.id} outer trailing arm penetrates track belt: armInnerX=${outerArmInnerFace.toFixed(3)} vs trackOuterX=${trackOuterX.toFixed(3)}`,
+    );
+
+    // 2) Inboard telescoping helical coilover (including full spring wire OD!) stays STRICTLY INSIDE track belt (+>= 35mm air gap!)
+    const innerStrutOuterFace = BOGIE_LINKAGE_SPEC.innerStrutX + BOGIE_LINKAGE_SPEC.innerStrutRadius;
+    assert.ok(
+      innerStrutOuterFace <= trackInnerX - 0.035,
+      `Bogie ${b.id} inner coilover spring penetrates track belt: strutOuterX=${innerStrutOuterFace.toFixed(3)} vs trackInnerX=${trackInnerX.toFixed(3)}`,
+    );
+
+    // 3) Outboard hull sponson drum & worst-case 100%-jounce 2-bar forged knee clear full-lock corner wheel!
+    const wheelSteerMax = CRAWLER_CONFIG.maxSteer;
+    const wheelHalfZ = wheelSpec.contactRadius * Math.cos(wheelSteerMax) + CRAWLER_ENVELOPE.wheelHalfWidth * Math.sin(wheelSteerMax);
+    const wheelRearZ = Math.abs(wheelSpec.localZ) - wheelHalfZ;
+    const sponsonFrontZ = BOGIE_LINKAGE_SPEC.outerArmPivotAbsZ + 0.34;
+    assert.ok(
+      wheelRearZ - sponsonFrontZ >= 0.45,
+      `Bogie ${b.id} hull sponson drum crowds steered corner wheel: gap=${(wheelRearZ - sponsonFrontZ).toFixed(3)}m`,
+    );
+
+    const jounceAxleY = b.mountY - b.minLength;
+    const kneeJounce = solve2BarIkYZ(
+      BOGIE_LINKAGE_SPEC.outerArmPivotY,
+      BOGIE_LINKAGE_SPEC.outerArmPivotAbsZ,
+      jounceAxleY,
+      Math.abs(b.localZ),
+      BOGIE_LINKAGE_SPEC.outerArmL1,
+      BOGIE_LINKAGE_SPEC.outerArmL2,
+      1,
+    );
+    const kneeFrontEdgeZ = kneeJounce.z + BOGIE_LINKAGE_SPEC.outerArmKneeRadius;
+    assert.ok(
+      wheelRearZ - kneeFrontEdgeZ >= 0.15,
+      `Bogie ${b.id} jounced 2-bar knee crowds steered wheel: gap=${(wheelRearZ - kneeFrontEdgeZ).toFixed(3)}m`,
+    );
+    // Rigid 2-bar link lengths stay strictly constant (ZERO stretching!)
+    const actualL1 = Math.hypot(kneeJounce.y - BOGIE_LINKAGE_SPEC.outerArmPivotY, kneeJounce.z - BOGIE_LINKAGE_SPEC.outerArmPivotAbsZ);
+    const actualL2 = Math.hypot(jounceAxleY - kneeJounce.y, Math.abs(b.localZ) - kneeJounce.z);
+    assert.ok(Math.abs(actualL1 - BOGIE_LINKAGE_SPEC.outerArmL1) < 1e-3);
+    assert.ok(Math.abs(actualL2 - BOGIE_LINKAGE_SPEC.outerArmL2) < 1e-3);
+
+    // 4) Bogies sit firmly at or below the wheel ground plane at rest AND reach deeper on full droop!
+    const bogieRestBottom = b.mountY - b.restLength - b.contactRadius;
+    const bogieMaxDroopBottom = b.mountY - b.maxLength - b.contactRadius;
+    assert.ok(
+      bogieRestBottom <= wheelRestBottom + 0.01,
+      `Bogie ${b.id} floats above wheels at rest: bogie=${bogieRestBottom.toFixed(3)} vs wheel=${wheelRestBottom.toFixed(3)}`,
+    );
+    assert.ok(
+      bogieMaxDroopBottom <= wheelMaxDroopBottom - 0.05,
+      `Bogie ${b.id} cannot droop as deep as wheels into terrain dips: bogie=${bogieMaxDroopBottom.toFixed(3)} vs wheel=${wheelMaxDroopBottom.toFixed(3)}`,
+    );
+  }
+
+  // 5) On the flat Spillway Gallery sand floor, ALL 4 tracked bogies must stay firmly grounded (zero floating!)
+  const sim = createCrawlerState();
+  teleportCrawlerToZ(sim, -20);
+  let groundedBogies = 0;
+  for (const u of sim.units) {
+    if (u.spec.kind === 'bogie' && u.grounded) groundedBogies++;
+  }
+  assert.equal(groundedBogies, 4, `Expected all 4 tracked bogies firmly grounded in Spillway Gallery, only ${groundedBogies}/4 grounded`);
+
+  // 6) Verify OpenCASCADE B-Rep CAD manifest & multi-pose volumetric boolean audit sign-off!
+  assert.equal(cadManifest.cad_audit.all_brep_valid, true, 'All exported CAD .STEP solids must pass BRepCheck_Analyzer');
+  assert.equal(cadManifest.cad_audit.interference_free, true, 'Multi-pose OpenCASCADE boolean audit must report interference_free=true');
+  assert.equal(cadManifest.cad_audit.max_overlap_mm3, 0, 'Max volumetric overlap must be exactly 0.0000 mm^3');
+  assert.ok(cadManifest.cad_audit.total_boolean_checks >= 120, `Expected >=120 multi-pose checks, got ${cadManifest.cad_audit.total_boolean_checks}`);
+});
+
+test('SPIN & TIGHT CONTACT PLAYTEST: all 8 units rotate forward with zero tread slip and hug ground tightly without hovering', () => {
+  const sim = createCrawlerState();
+  const initialPhases = sim.units.map((u) => u.spinPhase);
+
+  let worstGroundedGap = 0;
+  let bogieGroundedSamples = 0;
+  let bogieTotalSamples = 0;
+  let wheelGroundedSamples = 0;
+  let wheelTotalSamples = 0;
+
+  // Drive actively over rough basalt terrain + Spillway Gallery approach (16 seconds simulated at 120Hz)
+  for (let i = 0; i < 1920; i++) {
+    stepCrawler(sim, { throttle: 0.85, steer: 0, brake: false, guided: true }, 1 / 120);
+    if (i > 60 && i % 4 === 0) {
+      const a = auditCrawlerGroundClearance(sim);
+      worstGroundedGap = Math.max(worstGroundedGap, a.maxGroundedGap);
+      assert.ok(a.maxWheelPenetration <= 0.025, `Wheel clipped during spin/contact playtest: ${a.maxWheelPenetration.toFixed(3)}m`);
+      assert.ok(a.maxBogiePenetration <= 0.025, `Bogie clipped during spin/contact playtest: ${a.maxBogiePenetration.toFixed(3)}m`);
+      for (const u of sim.units) {
+        if (u.spec.kind === 'bogie') {
+          bogieTotalSamples++;
+          if (u.grounded) bogieGroundedSamples++;
+        } else {
+          wheelTotalSamples++;
+          if (u.grounded) wheelGroundedSamples++;
+        }
+      }
+    }
+  }
+
+  // 1) Every single wheel AND every single mid-belly bogie (which drives sprockets + road rollers + carrier rollers + cleats)
+  //    MUST rotate cleanly forward by many radians!
+  for (let i = 0; i < sim.units.length; i++) {
+    const u = sim.units[i]!;
+    const deltaPhase = u.spinPhase - initialPhases[i]!;
+    const minRad = u.spec.kind === 'bogie' ? 180.0 : 60.0;
+    assert.ok(
+      deltaPhase >= minRad,
+      `Unit ${u.spec.id} failed to spin sufficiently while driving: deltaPhase=${deltaPhase.toFixed(2)} rad`,
+    );
+  }
+
+  // 2) Grounded wheels & bogies must sit tightly on terrain (<= 2.5 cm even on violent rock climbs!)
+  assert.ok(
+    worstGroundedGap <= 0.025,
+    `Grounded unit hovered above terrain: worstGroundedGap=${worstGroundedGap.toFixed(4)}m`,
+  );
+
+  // 3) On smooth band-limited rolling dunes with real Rapier3D physics, BOTH mid-belly bogies AND giant corner wheels
+  //    must maintain strong >= 65% continuous ground contact even at brisk 55 km/h canyon pace!
+  const bogieGroundRatio = bogieGroundedSamples / Math.max(1, bogieTotalSamples);
+  const wheelGroundRatio = wheelGroundedSamples / Math.max(1, wheelTotalSamples);
+  assert.ok(
+    bogieGroundRatio >= 0.65 && wheelGroundRatio >= 0.65,
+    `Low ground contact ratio at canyon pace: bogies=${(bogieGroundRatio * 100).toFixed(1)}% vs wheels=${(wheelGroundRatio * 100).toFixed(1)}%`,
+  );
+
+  // 4) On flat Spillway Gallery sand, ALL 8 units sit within 2.5 cm of exact ground contact!
+  teleportCrawlerToZ(sim, -20);
+  const flatAudit = auditCrawlerGroundClearance(sim);
+  assert.ok(
+    flatAudit.maxGroundedGap <= 0.025,
+    `Flat-ground hover gap too large: ${flatAudit.maxGroundedGap.toFixed(4)}m`,
+  );
+});
+
+test('REAL 6-DOF 2-MASS SUSPENSION PHYSICS: static mid-stroke equilibrium, smooth slow crawl without snapping, and high-speed jump + bounce', () => {
+  // 1) Static equilibrium on flat Spillway floor: wheels MUST float on springs near mid-stroke (NEVER crushed on minLength!)
+  const sim = createCrawlerState();
+  teleportCrawlerToZ(sim, -20);
+  for (const u of sim.units) {
+    assert.equal(u.grounded, true, `Unit ${u.spec.id} should be grounded at static rest`);
+    const bumpHeadroom = u.length - u.spec.minLength;
+    const minReq = u.spec.kind === 'wheel' ? 0.30 : 1.0;
+    assert.ok(
+      bumpHeadroom >= minReq,
+      `Unit ${u.spec.id} collapsed too close to minLength bump-stop at rest: length=${u.length.toFixed(3)}m (headroom=${bumpHeadroom.toFixed(3)}m)`,
+    );
+    if (u.spec.kind === 'wheel') {
+      assert.ok(
+        u.tireDeflection >= 0.08 && u.tireDeflection <= 0.16,
+        `Wheel ${u.spec.id} should visibly compress aired-down rubber under static load (0.08..0.16m), got ${u.tireDeflection.toFixed(3)}m`,
+      );
+    }
+  }
+
+  // 2) Slow crawl (12-16 km/h over rough terrain): ZERO snappy single-frame vertical teleports & >=85% bogie contact!
+  teleportCrawlerToZ(sim, 148);
+  let maxHullStepDy = 0;
+  let maxWheelStepDl = 0;
+  let slowBogieG = 0;
+  let slowBogieT = 0;
+  for (let frame = 0; frame < 360; frame++) {
+    const prevY = sim.y;
+    const prevLens = sim.units.map((u) => u.length);
+    // Gentle slow crawl (~15 km/h) stepped at 60Hz frame intervals
+    const throt = sim.forwardSpeed < 4.2 ? 0.35 : 0.08;
+    stepCrawler(sim, { throttle: throt, steer: 0, brake: false, guided: false }, 1 / 60);
+    if (frame > 20) {
+      maxHullStepDy = Math.max(maxHullStepDy, Math.abs(sim.y - prevY));
+      for (let i = 0; i < sim.units.length; i++) {
+        maxWheelStepDl = Math.max(maxWheelStepDl, Math.abs(sim.units[i]!.length - prevLens[i]!));
+        if (sim.units[i]!.spec.kind === 'bogie') {
+          slowBogieT++;
+          if (sim.units[i]!.grounded) slowBogieG++;
+        }
+      }
+    }
+  }
+  const slowBogieRatio = slowBogieG / Math.max(1, slowBogieT);
+  assert.ok(slowBogieRatio >= 0.85, `Expected >=85% mid-belly bogie contact during slow crawl, got ${(slowBogieRatio * 100).toFixed(1)}%`);
+  assert.ok(maxHullStepDy < 0.075, `Hull snapped vertically during slow crawl: maxHullStepDy=${maxHullStepDy.toFixed(4)}m/frame`);
+  assert.ok(maxWheelStepDl < 0.14, `Wheel snapped vertically during slow crawl: maxWheelStepDl=${maxWheelStepDl.toFixed(4)}m/frame`);
+
+  // 3) High-speed ridge attack (full boost over rough dunes): MUST exhibit real upward launch, compression, and rebound bounce!
+  teleportCrawlerToZ(sim, 152);
+  let maxUpVy = 0;
+  let minDownVy = 0;
+  let sawImpactDown = false;
+  let sawReboundUp = false;
+  let maxAirUnits = 0;
+
+  for (let frame = 0; frame < 540; frame++) {
+    stepCrawler(sim, { throttle: 1.0, steer: 0, brake: false, guided: true, boost: true }, 1 / 60);
+    // Force full boost on guided line for a high-speed ridge jump check
+    sim.boosting = true;
+    if (sim.vy > maxUpVy) maxUpVy = sim.vy;
+    if (sim.vy < minDownVy) minDownVy = sim.vy;
+    const airUnits = sim.units.filter((u) => !u.grounded).length;
+    if (airUnits > maxAirUnits) maxAirUnits = airUnits;
+    if (sim.vy < -1.4) sawImpactDown = true;
+    if (sawImpactDown && sim.vy > 0.35) sawReboundUp = true;
+  }
+
+  assert.ok(maxUpVy > 1.2, `Expected real upward slope launch velocity at high speed, got maxUpVy=${maxUpVy.toFixed(2)} m/s`);
+  assert.ok(minDownVy < -1.4, `Expected real downward drop velocity off crests, got minDownVy=${minDownVy.toFixed(2)} m/s`);
+  assert.ok(sawReboundUp, 'Expected heavy pod to compress into springs on landing and rebound smoothly upward');
+  assert.ok(maxAirUnits >= 4, `Expected wheels to lift off ridges at high speed, maxAirUnits=${maxAirUnits}`);
+});

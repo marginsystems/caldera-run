@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+
+# Regenerated intermediate CAD / Cycles caches (run python cad/*.py & blender/*.py to rebuild)
+cad/step/
+cad/stl/
+cad/__pycache__/
+blender/__pycache__/
+blender/cycles_map_tmp/

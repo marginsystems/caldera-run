@@ -1,0 +1,461 @@
+import { CrawlerAudio } from './audio/crawlerAudio.ts';
+import { CinematicCamera, type CameraMode } from './camera/cinematicCamera.ts';
+import { AmbientMotesSystem } from './fx/ambientMotes.ts';
+import { ContactDustSystem } from './fx/dustParticles.ts';
+import { TireTrackSystem } from './fx/tireTracks.ts';
+import { TurretPulseFx } from './fx/turretFx.ts';
+import { SUN_PRESETS } from './gi/bounceGI.ts';
+import { CalderaBounceSidecar } from './gi/calderaBounce.ts';
+import { RenderStage } from './render/stage.ts';
+import {
+  createCrawlerState,
+  initRapierPhysics,
+  recoverCrawler,
+  resetCourseRun,
+  stepCrawler,
+  teleportCrawlerToZ,
+  triggerTurretRecoil,
+  type ControlInput,
+} from './sim/crawlerSim.ts';
+import { smoothstep } from './sim/math.ts';
+import { CHECKPOINTS } from './sim/worldLayout.ts';
+import { HudController } from './ui/hud.ts';
+import { CrawlerView, loadCrawlerAssets } from './vehicle/crawlerView.ts';
+import { buildEnvironment } from './world/environmentView.ts';
+
+interface OwaRuntime {
+  ready?: () => void;
+  score?: (value: number, opts?: { unit?: string; board?: string }) => void;
+  event?: (name: string, data?: Record<string, unknown>) => void;
+}
+
+function getOwa(): OwaRuntime | undefined {
+  return (window as unknown as { OWA?: OwaRuntime }).OWA;
+}
+
+async function main(): Promise<void> {
+  const bootStatus = document.getElementById('boot-status');
+  const canvas = document.getElementById('viewport') as HTMLCanvasElement;
+  const stage = new RenderStage(canvas);
+
+  // Real @marginsystems/bounce-light Web Worker sidecar (zero main-thread freeze!)
+  const bounce = new CalderaBounceSidecar();
+
+  let presetIndex = 0;
+  let giEnabled = true;
+  let guided = true;
+  let slowmo = false;
+  let paused = false;
+
+  const initialPreset = SUN_PRESETS[presetIndex]!;
+  stage.applySunPreset(initialPreset);
+
+  if (bootStatus) bootStatus.textContent = 'INITIALIZING RAPIER3D WASM PHYSICS, CAD POD & BOUNCE-LIGHT SIDECAR...';
+
+  // Launch Rapier3D WASM + @marginsystems/bounce-light Web Worker IN PARALLEL with loading all CAD GLBs!
+  const bouncePromise = bounce.bake(initialPreset);
+  const [env, crawlerAssets] = await Promise.all([
+    buildEnvironment(bounce),
+    loadCrawlerAssets(bounce),
+    initRapierPhysics(),
+  ]);
+  stage.scene.add(env.group);
+
+  const crawlerView = new CrawlerView(bounce, crawlerAssets);
+  stage.scene.add(crawlerView.root);
+
+  const dust = new ContactDustSystem();
+  stage.scene.add(dust.points);
+
+  const tracks = new TireTrackSystem();
+  stage.scene.add(tracks.mesh);
+
+  const turretFx = new TurretPulseFx();
+  stage.scene.add(turretFx.group);
+
+  const motes = new AmbientMotesSystem(320);
+  stage.scene.add(motes.points);
+
+  const sim = createCrawlerState();
+  const cam = new CinematicCamera(canvas);
+  const audio = new CrawlerAudio();
+
+  const PB_KEY = 'caldera.pb.seconds';
+  let bestTimeSec: number | null = null;
+  try {
+    const rawPb = localStorage.getItem(PB_KEY);
+    if (rawPb) {
+      const parsed = Number(rawPb);
+      if (Number.isFinite(parsed) && parsed > 5) bestTimeSec = parsed;
+    }
+  } catch {
+    // Ignore restricted sandbox storage
+  }
+
+  const keys = new Set<string>();
+  const giStatsEl = document.getElementById('gi-stats');
+
+  const syncGiLabel = (fpsVal: number) => {
+    const bStats = bounce.getStats();
+    const calls = stage.getSceneDrawCalls();
+    if (giStatsEl) {
+      if (!giEnabled) {
+        giStatsEl.textContent = `GI DISABLED (A/B) · ${Math.round(fpsVal)} FPS · ${calls} DRAWS`;
+      } else if (bStats) {
+        giStatsEl.textContent = `BOUNCE-LIGHT WORKER (${bStats.pageCount}P/${Math.round(bStats.bakeMs)}MS) + CYCLES 6B · ${Math.round(fpsVal)} FPS · ${calls} DRAWS`;
+      } else {
+        giStatsEl.textContent = `BOUNCE-LIGHT WORKER BAKING... · ${Math.round(fpsVal)} FPS · ${calls} DRAWS`;
+      }
+    }
+  };
+
+  const applyGiState = () => {
+    bounce.setEnabled(giEnabled);
+    env.setBakedLightmapEnabled(giEnabled);
+    hud.setBounceState(giEnabled, SUN_PRESETS[presetIndex]!.label);
+    syncGiLabel(fpsSmoothed);
+  };
+
+  const cycleSunPreset = () => {
+    presetIndex = (presetIndex + 1) % SUN_PRESETS.length;
+    const preset = SUN_PRESETS[presetIndex]!;
+    stage.applySunPreset(preset);
+    env.waterMaterial.uniforms['uSunDir']!.value.set(preset.dir[0], preset.dir[1], preset.dir[2]);
+    env.waterMaterial.uniforms['uSkyColor']!.value.setRGB(preset.skyHorizon[0], preset.skyHorizon[1], preset.skyHorizon[2]);
+    void bounce.bake(preset, () => syncGiLabel(fpsSmoothed));
+    applyGiState();
+  };
+
+  const startNewRun = () => {
+    resetCourseRun(sim);
+    tracks.reset();
+    lastReportedCp = 0;
+    reportedFinish = false;
+    usedZoneJump = false;
+    guided = false;
+    hud.hideFinish();
+    cam.snapTo(sim, stage.camera);
+    syncHudFlags();
+  };
+
+  let lastPulseAt = -10;
+  const fireRailgunPulse = () => {
+    if (simTime - lastPulseAt < 0.38) return;
+    lastPulseAt = simTime;
+    triggerTurretRecoil(sim);
+    crawlerView.sync(sim);
+    turretFx.fireFromTurret(crawlerView.barrelPivot);
+    audio.playRailgun();
+  };
+
+  const hud = new HudController({
+    onToggleGi: () => {
+      giEnabled = !giEnabled;
+      applyGiState();
+    },
+    onCycleSun: cycleSunPreset,
+    onToggleMute: () => {
+      audio.toggleMute();
+      syncHudFlags();
+    },
+    onTogglePause: () => {
+      paused = !paused;
+      syncHudFlags();
+    },
+    onCycleCamera: () => {
+      cam.cycleMode();
+      syncHudFlags();
+    },
+    onRunAgain: startNewRun,
+  });
+  hud.setBestTime(bestTimeSec);
+
+  const syncHudFlags = () => {
+    hud.setFlags(guided, slowmo, audio.muted, paused, cam.mode);
+  };
+
+  window.addEventListener('keydown', (e) => {
+    const code = e.code;
+    if (code === 'Space' || code.startsWith('Arrow')) {
+      e.preventDefault();
+    }
+    keys.add(code);
+
+    if (code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' || code === 'ShiftLeft' || code === 'ShiftRight' || code.startsWith('Arrow')) {
+      if (guided) {
+        guided = false;
+        syncHudFlags();
+      }
+    }
+
+    if (e.repeat) return;
+    if (code === 'KeyF') {
+      fireRailgunPulse();
+    } else if (code === 'KeyG') {
+      guided = !guided;
+      syncHudFlags();
+    } else if (code === 'KeyT') {
+      slowmo = !slowmo;
+      syncHudFlags();
+    } else if (code === 'KeyB') {
+      giEnabled = !giEnabled;
+      applyGiState();
+    } else if (code === 'KeyL') {
+      cycleSunPreset();
+    } else if (code === 'KeyC') {
+      cam.cycleMode();
+      syncHudFlags();
+    } else if (code === 'KeyR') {
+      if (sim.courseComplete) {
+        startNewRun();
+      } else {
+        recoverCrawler(sim);
+        cam.snapTo(sim, stage.camera);
+      }
+    } else if (code === 'KeyM') {
+      audio.toggleMute();
+      syncHudFlags();
+    } else if (code === 'KeyP' || code === 'Escape') {
+      paused = !paused;
+      syncHudFlags();
+    } else if (code === 'KeyH') {
+      hud.toggleHelp();
+    } else if (code === 'KeyV') {
+      hud.toggleCinemaMode();
+    } else if (code >= 'Digit1' && code <= 'Digit6') {
+      const idx = Number(code.slice(5)) - 1;
+      const cp = CHECKPOINTS[idx];
+      if (cp) {
+        usedZoneJump = true;
+        teleportCrawlerToZ(sim, cp.z + 10);
+        sim.checkpointIndex = idx;
+        sim.courseComplete = false;
+        lastReportedCp = idx;
+        reportedFinish = false;
+        cam.snapTo(sim, stage.camera);
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.code);
+  });
+
+  const FIXED_DT = 1 / 120;
+  let accum = 0;
+  let lastTime = performance.now();
+  let simTime = 0;
+  let fpsSmoothed = 60;
+  let lastReportedCp = 0;
+  let reportedFinish = false;
+  let usedZoneJump = false;
+
+  void bouncePromise.then((stats) => {
+    if (stats) {
+      console.info(
+        `[CALDERA RUN] @marginsystems/bounce-light Worker baked ${stats.pageCount} pages (${Math.round(stats.textureBytes / 1024)} KB, ${stats.lightCount} lights, ${stats.patchCount} bounce patches) in ${stats.bakeMs.toFixed(1)} ms`,
+      );
+      syncGiLabel(fpsSmoothed);
+    }
+  });
+
+  (window as unknown as Record<string, unknown>)['__caldera'] = {
+    waitReady: async () => {
+      const stats = await bouncePromise;
+      bounce.snapReady();
+      syncGiLabel(fpsSmoothed);
+      stage.render(simTime);
+      return stats;
+    },
+    getStats: () => ({
+      bounce: bounce.getStats(),
+      bounceStrength: bounce.uniforms.uBounceStrength.value,
+      bounceWetness: bounce.uniforms.uBounceWetness.value,
+      x: sim.x,
+      y: sim.y,
+      z: sim.z,
+      vy: Number(sim.vy.toFixed(2)),
+      pitchDeg: Number((sim.pitch * 57.2958).toFixed(1)),
+      rollDeg: Number((sim.roll * 57.2958).toFixed(1)),
+      groundedUnits: sim.units.filter((u) => u.grounded).length,
+      wheelLengths: sim.units.filter((u) => u.spec.kind === 'wheel').map((u) => Number(u.length.toFixed(2))),
+      wheelDeflections: sim.units.filter((u) => u.spec.kind === 'wheel').map((u) => Number(u.tireDeflection.toFixed(3))),
+      speedKmh: Math.round(Math.abs(sim.forwardSpeed) * 3.6),
+      fps: Math.round(fpsSmoothed),
+      drawCalls: stage.getSceneDrawCalls(),
+      giEnabled,
+      sunPreset: SUN_PRESETS[presetIndex]!.id,
+      camMode: cam.mode,
+      researchPod: crawlerView.getResearchPodTelemetry(),
+    }),
+    stepSim: (seconds: number, boost = false) => {
+      const steps = Math.max(1, Math.round(seconds * 120));
+      for (let i = 0; i < steps; i++) {
+        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost }, 1 / 120);
+        if (i % 4 === 0) {
+          dust.update(sim, 4 / 120);
+          tracks.update(sim);
+        }
+      }
+      simTime += seconds;
+      turretFx.update(Math.min(0.08, seconds));
+      motes.update(sim.x, sim.y, sim.z, simTime);
+      const wetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
+      bounce.setWetness(wetness);
+      bounce.snapReady();
+      env.update(simTime, sim.z);
+      crawlerView.sync(sim, simTime, stage.getPreset().dir, seconds);
+      cam.snapTo(sim, stage.camera);
+      const heatStep = crawlerView.getHeatShimmerData();
+      if (heatStep) stage.setEngineHeatVents(heatStep.vents, heatStep.heatStrength, heatStep.trailDir);
+      stage.updateSunTracking(sim.x, sim.y, sim.z);
+      stage.markShadowDirty();
+      hud.update(sim);
+      stage.render(simTime);
+      syncGiLabel(fpsSmoothed);
+    },
+    firePulse: () => {
+      lastPulseAt = -10;
+      fireRailgunPulse();
+      turretFx.update(0.05);
+      crawlerView.sync(sim, simTime, stage.getPreset().dir, 0.05);
+      stage.render(simTime);
+    },
+    setGi: (on: boolean) => {
+      giEnabled = on;
+      applyGiState();
+      if (on) bounce.snapReady();
+      stage.render(simTime);
+    },
+    jumpToZ: (z: number, yawOffset = 0.62, pitchOffset = 0.22, zoom = 1.0, camMode: CameraMode = 'chase') => {
+      cam.mode = camMode;
+      teleportCrawlerToZ(sim, z);
+      const nextCp = CHECKPOINTS.findIndex((cp) => cp.z <= z + 14);
+      sim.checkpointIndex = nextCp >= 0 ? nextCp : CHECKPOINTS.length - 1;
+      sim.courseComplete = false;
+      cam.setOrbit(yawOffset, pitchOffset, zoom);
+      const wetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
+      bounce.setWetness(wetness);
+      env.update(simTime, sim.z);
+      crawlerView.sync(sim, simTime, stage.getPreset().dir, 0);
+      cam.snapTo(sim, stage.camera);
+      stage.markShadowDirty();
+      syncHudFlags();
+    },
+    setGuided: (on: boolean) => {
+      guided = on;
+      syncHudFlags();
+    },
+    setPaused: (on: boolean) => {
+      paused = on;
+      syncHudFlags();
+    },
+    setCinemaMode: (on: boolean) => {
+      hud.setCinemaMode(on);
+    },
+  };
+
+  applyGiState();
+  syncHudFlags();
+  env.update(0, sim.z);
+  crawlerView.sync(sim, 0, stage.getPreset().dir, 0);
+  cam.snapTo(sim, stage.camera);
+  stage.updateSunTracking(sim.x, sim.y, sim.z);
+  stage.render(0);
+  hud.update(sim);
+  hud.hideBoot();
+  getOwa()?.ready?.();
+
+  const input: ControlInput = { throttle: 0, steer: 0, brake: false, guided: true };
+  let fpsPrintAccum = 0;
+
+  function frame(now: number): void {
+    requestAnimationFrame(frame);
+    const frameSec = Math.max(0.001, (now - lastTime) / 1000);
+    const rawDt = Math.min(0.05, frameSec);
+    lastTime = now;
+    fpsSmoothed += (Math.min(144, 1 / frameSec) - fpsSmoothed) * 0.08;
+    fpsPrintAccum += frameSec;
+
+    if (!paused) {
+      const timeScale = slowmo ? 0.28 : 1.0;
+      const dt = rawDt * timeScale;
+      simTime += dt;
+      accum += dt;
+
+      const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const str = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+      input.throttle = fwd;
+      input.steer = str;
+      input.brake = keys.has('Space');
+      input.guided = guided;
+      input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+
+      let substeps = 0;
+      while (accum >= FIXED_DT && substeps < 14) {
+        stepCrawler(sim, input, FIXED_DT);
+        accum -= FIXED_DT;
+        substeps++;
+      }
+
+      if (sim.checkpointIndex > lastReportedCp) {
+        const cleared = CHECKPOINTS[sim.checkpointIndex - 1];
+        lastReportedCp = sim.checkpointIndex;
+        if (cleared && !sim.courseComplete) {
+          hud.showSplitToast(`${cleared.name} · ${sim.courseElapsed.toFixed(1)}S`);
+          audio.playCheckpoint(false);
+        }
+        getOwa()?.event?.('checkpoint', { index: sim.checkpointIndex, elapsed: Number(sim.courseElapsed.toFixed(2)) });
+      }
+      if (sim.courseComplete && !reportedFinish) {
+        reportedFinish = true;
+        audio.playCheckpoint(true);
+        let isNewPb = false;
+        if (!usedZoneJump && sim.courseElapsed > 5) {
+          if (bestTimeSec === null || sim.courseElapsed < bestTimeSec) {
+            bestTimeSec = sim.courseElapsed;
+            isNewPb = true;
+            hud.setBestTime(bestTimeSec);
+            try {
+              localStorage.setItem(PB_KEY, bestTimeSec.toFixed(2));
+            } catch {
+              // Ignore restricted storage
+            }
+          }
+          getOwa()?.score?.(Math.round(sim.courseElapsed * 1000), { unit: 'ms', board: 'caldera-run-time' });
+        }
+        hud.showFinish(sim.courseElapsed, bestTimeSec, isNewPb, sim.topSpeedKmh, sim.peakAirTime);
+        getOwa()?.event?.('course_complete', { elapsed: Number(sim.courseElapsed.toFixed(2)), guided });
+      }
+
+      // Ramp Neon's bounce-light wet-specular sheen smoothly when splashing through the Tidal Reef!
+      const reefWetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
+      bounce.setWetness(reefWetness);
+      env.update(simTime, sim.z);
+      dust.update(sim, dt);
+      tracks.update(sim);
+      turretFx.update(dt);
+      motes.update(sim.x, sim.y, sim.z, simTime);
+      audio.update(sim);
+    }
+
+    bounce.update(now * 0.001);
+    crawlerView.sync(sim, simTime, stage.getPreset().dir, paused ? 0 : rawDt * (slowmo ? 0.28 : 1.0));
+    cam.update(sim, stage.camera, rawDt, simTime);
+    const heatLive = crawlerView.getHeatShimmerData();
+    if (heatLive) stage.setEngineHeatVents(heatLive.vents, heatLive.heatStrength, heatLive.trailDir);
+    if (!paused) stage.markShadowDirty();
+    stage.updateSunTracking(sim.x, sim.y, sim.z);
+    stage.render(simTime);
+    hud.update(sim);
+
+    if (fpsPrintAccum > 0.45) {
+      fpsPrintAccum = 0;
+      syncGiLabel(fpsSmoothed);
+    }
+  }
+
+  requestAnimationFrame(frame);
+}
+
+void main();

@@ -1,0 +1,24 @@
+{
+  "name": "caldera-run",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Heavy articulated crawler demo with Coastline-grade HDR/AgX/volumetric pipeline and real 3-bounce diffuse SH probe Global Illumination.",
+  "scripts": {
+    "dev": "vite --port 5195",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview --port 5195",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test src/sim/sim.test.ts src/gi/bounceGI.test.ts src/gi/calderaBounce.test.ts"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/three": "0.186.0",
+    "typescript": "5.8.3",
+    "vite": "6.3.5"
+  }
+}

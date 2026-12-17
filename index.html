@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CALDERA RUN // Exo-Research Pod CR-07</title>
+    <link rel="stylesheet" href="/src/ui/hud.css" />
+  </head>
+  <body>
+    <canvas id="viewport"></canvas>
+
+    <div id="boot-overlay">
+      <div class="boot-card">
+        <div class="boot-mark">C7</div>
+        <div class="boot-copy">
+          <div class="boot-title">CALDERA RUN</div>
+          <div class="boot-sub" id="boot-status">LOADING BLENDER CYCLES ASSETS &amp; BOUNCE-LIGHT SIDECAR...</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="hud">
+      <!-- Top Left: Brand -->
+      <div class="hud-top-left">
+        <div class="brand-badge">
+          <svg viewBox="0 0 36 28" width="32" height="24" aria-hidden="true">
+            <path d="M2 4h22l4 5-6 5 6 5-4 5H2l4-6h13l2-2-2-2H8l4-5h7l2-2-2-2H6L2 4z" fill="#e84b26"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">CALDERA RUN</div>
+          <div class="brand-sub">EXO-RESEARCH POD &nbsp;/&nbsp; CR-07</div>
+        </div>
+      </div>
+
+      <!-- Top Center: Checkpoint Compass & Course Progress -->
+      <div class="hud-top-center">
+        <div class="waypoint-row">
+          <span class="waypoint-arrow" id="wp-arrow">▲</span>
+          <span class="waypoint-label" id="wp-label">BASALT SADDLE</span>
+          <span class="waypoint-dot">·</span>
+          <span class="waypoint-dist" id="wp-dist">84 M</span>
+        </div>
+        <div class="waypoint-segments" id="wp-segments"></div>
+        <div class="run-timer-row">
+          <span id="run-timer">00:00.0</span>
+          <span class="run-best" id="run-best"></span>
+        </div>
+        <div class="split-toast" id="split-toast"></div>
+        <div class="course-banner" id="course-banner">COURSE COMPLETE</div>
+      </div>
+
+      <!-- Top Right: Controls / Status -->
+      <div class="hud-top-right">
+        <button class="icon-btn" id="btn-gi" title="Toggle Real 3-Bounce Diffuse GI (B)">
+          <span class="pill-dot on" id="gi-dot"></span>
+          <span id="gi-label">GI 3B</span>
+        </button>
+        <button class="icon-btn" id="btn-sun" title="Cycle Sun Lighting & Rebake GI (L)">
+          <span id="sun-label">LOW SUN</span>
+        </button>
+        <button class="icon-btn" id="btn-mute" title="Toggle Audio (M)">
+          <span id="mute-label">MUTED</span>
+        </button>
+        <button class="icon-btn" id="btn-pause" title="Pause Simulation (P)">
+          <span id="pause-label">II</span>
+        </button>
+        <button class="icon-btn" id="btn-help" title="Controls & Pipeline Info (H)">?</button>
+        <button class="icon-btn" id="btn-fs" title="Fullscreen">[ ]</button>
+      </div>
+
+      <!-- GI / Pipeline Telemetry Badge (subtle top-left sub-panel when toggled or in debug view) -->
+      <div class="gi-status-strip" id="gi-strip">
+        <span id="gi-stats">GI: 3-BOUNCE L1-SH · 36×10×56 PROBES</span>
+      </div>
+
+      <!-- Bottom Left: Speed, Gear, Live 8-Bar Suspension Travel -->
+      <div class="hud-bottom-left">
+        <div class="speed-block">
+          <span class="speed-num" id="speed-num">00</span>
+          <div class="speed-meta">
+            <span class="gear-badge" id="gear-badge">D</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+        </div>
+        <div class="travel-block">
+          <div class="travel-bars" id="travel-bars"></div>
+          <div class="travel-label">TRAVEL</div>
+        </div>
+        <div class="boost-block">
+          <div class="boost-track"><div class="boost-fill" id="boost-fill"></div></div>
+          <div class="travel-label">BOOST</div>
+        </div>
+      </div>
+
+      <!-- Bottom Center: Key Hints -->
+      <div class="hud-bottom-center">
+        <span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive</span>
+        <span class="key-group"><kbd>Shift</kbd> Boost</span>
+        <span class="key-group"><kbd>F</kbd> Pulse</span>
+        <span class="key-group"><kbd>G</kbd> <span id="hint-guided">Guided</span></span>
+        <span class="key-group"><kbd>T</kbd> <span id="hint-slowmo">Slow-mo</span></span>
+        <span class="key-group"><kbd>B</kbd> Bounce</span>
+        <span class="key-group"><kbd>L</kbd> Sun</span>
+        <span class="key-group"><kbd>V</kbd> Cinema</span>
+        <span class="key-group" style="display:none"><kbd>N</kbd> <span id="hint-giview">GI View</span></span>
+        <span class="key-group"><kbd>R</kbd> Reset</span>
+      </div>
+
+      <!-- Bottom Right: Camera Mode -->
+      <div class="hud-bottom-right">
+        <button class="cam-pill" id="btn-cam" title="Cycle AAA Camera Mode (C)">
+          <span class="cam-icon">◎</span>
+          <span id="cam-label">Hero Chase</span>
+          <kbd>C</kbd>
+        </button>
+      </div>
+    </div>
+
+    <!-- Help / Pipeline Modal -->
+    <div id="help-modal" class="hidden">
+      <div class="help-card">
+        <div class="help-head">
+          <span>CALDERA RUN // PIPELINE & CONTROLS</span>
+          <button id="help-close">×</button>
+        </div>
+        <div class="help-body">
+          <p><strong>Simulation:</strong> 120 Hz zero-overlap articulated heavy crawler with 4 oversized steerable corner wheels, 4 independently pitching mid-belly tracked bogies, dual telescoping hydraulic struts, and shared canyon heightfield/SDF contact.</p>
+          <p><strong>Hybrid Bounced Light:</strong> Offline Blender 4.4 Metal Cycles 6-bounce path-traced lightmaps + crevice AO paired with a live Web Worker bounce-light volume (<code>@marginsystems/bounce-light</code>) delivering dynamic directional diffuse and wet-specular bounce onto the moving crawler and terrain.</p>
+          <p><strong>Rendering:</strong> HalfFloat HDR multisampled render pass, texel-snapped PCF shadows, GTAO + Poisson denoise, raymarched volumetric shafts, guarded HDR bloom, and AgX + Coastline filmic grading.</p>
+          <div class="help-keys">
+            <div><kbd>WASD</kbd> / Arrows: Drive &amp; Steer</div>
+            <div><kbd>Shift</kbd>: Overdrive Turbo Boost (twin exhaust afterburners, 112 km/h)</div>
+            <div><kbd>F</kbd>: Fire Twin Railgun Seismic Pulse (barrel recoil &amp; shockwave)</div>
+            <div><kbd>Space</kbd>: Brake</div>
+            <div><kbd>G</kbd>: Toggle Guided Cruise</div>
+            <div><kbd>T</kbd>: Toggle Slow Motion (0.28x)</div>
+            <div><kbd>C</kbd>: Cycle Camera (Hero Chase / Low Bogie / Tactical / AAA Director)</div>
+            <div><kbd>V</kbd>: Toggle Clean Cinema Mode (hide all HUD for X video capture)</div>
+            <div><kbd>Mouse Drag / Scroll</kbd>: Free Orbit &amp; Zoom anytime</div>
+            <div><kbd>B</kbd>: Toggle Bounce-Light Sidecar + Cycles 6B Lightmap (A/B)</div>
+            <div><kbd>L</kbd>: Cycle Sun Angle &amp; Live-Rebake Bounce Worker</div>
+            <div><kbd>1-6</kbd>: Jump Directly to Any Course Zone</div>
+            <div><kbd>R</kbd>: Recover Vehicle to Course Spine</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Finish Run Summary Modal -->
+    <div id="finish-modal" class="hidden">
+      <div class="finish-card">
+        <div class="finish-kicker">SPIRE OUTPOST REACHED // CR-07</div>
+        <div class="finish-time" id="finish-time">00:00.0</div>
+        <div class="finish-badge" id="finish-badge">COURSE COMPLETE</div>
+        <div class="finish-grid">
+          <div class="finish-stat">
+            <span class="finish-val" id="finish-topspeed">00 KM/H</span>
+            <span class="finish-lbl">TOP SPEED</span>
+          </div>
+          <div class="finish-stat">
+            <span class="finish-val" id="finish-airtime">0.0 S</span>
+            <span class="finish-lbl">PEAK AIRTIME</span>
+          </div>
+          <div class="finish-stat">
+            <span class="finish-val" id="finish-best">--:--.-</span>
+            <span class="finish-lbl">PERSONAL BEST</span>
+          </div>
+        </div>
+        <div class="finish-actions">
+          <button class="finish-btn primary" id="btn-run-again">NEW RUN [R]</button>
+          <button class="finish-btn" id="btn-keep-roaming">FREE ROAM</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

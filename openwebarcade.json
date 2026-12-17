@@ -1,0 +1,17 @@
+{
+  "title": "Caldera Run",
+  "summary": "Drive an 8-unit articulated heavy crawler across volcanic basalt ridges, Cycles-baked spillways, and tidal reefs with live bounced light.",
+  "description": "CALDERA RUN puts you behind the controls of CR-07, an 8-unit articulated heavy terrane crawler engineered to climb fractured volcanic basalt ridges, thunder through a sunlit brutalist spillway gallery, and ford a shimmering turquoise tidal reef.\n\n- ARTICULATED 8-UNIT SUSPENSION (120 HZ): 4 oversized steerable corner wheels (with rear counter-steer) and 4 independently pitching mid-belly caterpillar bogie pods mounted on telescoping hydraulic struts and ribbed steel swing arms. Every wheel and bogie tracks the volcanic heightfield with zero geometric clipping across extreme steering and bump travel.\n- BLENDER 4.4 CYCLES HARD-SURFACE ASSETS: Sculpted armored hull plates, recessed 8-blade side cooling turbines, deep roof louvers, 6 hatches, twin ventilated railgun turret, 14-tooth bogie sprockets, 88 instanced dual-grouser track shoes, 18-bolt beadlock wheels, and a 6-bounce Cycles path-traced Spillway Gallery lightmap.\n- REAL BOUNCED LIGHT + COASTLINE HDR PIPELINE: Powered by a live Web Worker bounce-light sidecar (@marginsystems/bounce-light) computing sparse 2.5D directional diffuse and wet-specular bounce onto the moving crawler and terrain, paired with HalfFloat HDR rendering, texel-snapped shadows, GTAO, raymarched volumetric shafts, guarded bloom, and AgX filmic grading. Press B anytime for an instant live A/B comparison, or L to cycle sun angles and re-bake bounce light live.\n- AAA SPRING-GIMBAL CAMERA & 6-ZONE COURSE: Switch between Hero Chase, Low Bogie, Tactical 3/4, and AAA Director cameras with C, orbit freely with mouse drag/scroll, cruise on Guided autopilot (G) or take full manual control with WASD/Arrows to set your fastest run from Basalt Saddle to Spire Outpost.",
+  "engine": "three-js",
+  "genre": "racing",
+  "license": "mit",
+  "developer": "Margin Systems",
+  "developer_url": "https://github.com/marginsystems",
+  "source_url": "https://github.com/marginsystems/caldera-run",
+  "license_url": "https://github.com/marginsystems/caldera-run/blob/main/LICENSE",
+  "contact_email": "contact@mergestorm.ai",
+  "cover": "cover.jpg",
+  "controls": "WASD / Arrows: Drive & Steer · Shift: Overdrive Boost · F: Railgun Pulse · Space: Brake · G: Guided Cruise · T: Slow-Mo · C: Camera Mode · Drag/Scroll: Orbit · B: Toggle Bounce Light · L: Sun · 1-6: Zones · R: Reset · M: Audio · P: Pause",
+  "rights_confirmed": true,
+  "policy_confirmed": true
+}

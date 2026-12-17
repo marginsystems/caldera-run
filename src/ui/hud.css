@@ -1,0 +1,702 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #141514;
+  color: #f2f1ec;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#viewport {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+#viewport:active {
+  cursor: grabbing;
+}
+
+/* Boot Overlay */
+#boot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #141513;
+  transition: opacity 0.45s ease;
+}
+
+#boot-overlay.done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#hud {
+  transition: opacity 0.28s ease;
+}
+
+#hud.cinema-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px;
+  border-radius: 8px;
+  background: rgba(24, 25, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.boot-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: #e84b26;
+  color: #fff;
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  display: grid;
+  place-items: center;
+}
+
+.boot-title {
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.16em;
+}
+
+.boot-sub {
+  margin-top: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: rgba(242, 241, 236, 0.65);
+  letter-spacing: 0.08em;
+}
+
+/* HUD Shell */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Top Left Brand (offset cleanly past Open Web Arcade's top-left arcade pill!) */
+.hud-top-left {
+  position: absolute;
+  top: 22px;
+  left: 64px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+
+.brand-title {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+}
+
+.brand-sub {
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: rgba(242, 241, 236, 0.65);
+}
+
+/* Top Center Waypoint Bar */
+.hud-top-center {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+
+.waypoint-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.waypoint-arrow {
+  display: inline-block;
+  color: #e84b26;
+  font-size: 11px;
+  transition: transform 0.08s linear;
+}
+
+.waypoint-dot {
+  opacity: 0.45;
+}
+
+.waypoint-dist {
+  color: rgba(242, 241, 236, 0.85);
+}
+
+.waypoint-segments {
+  display: flex;
+  gap: 5px;
+}
+
+.wp-seg {
+  width: 24px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+  transition: background 0.25s ease;
+}
+
+.wp-seg.done {
+  background: #e84b26;
+}
+
+.wp-seg.active {
+  background: rgba(232, 75, 38, 0.72);
+  box-shadow: 0 0 8px rgba(232, 75, 38, 0.65);
+}
+
+.course-banner {
+  margin-top: 8px;
+  padding: 6px 16px;
+  border-radius: 5px;
+  background: rgba(20, 22, 22, 0.82);
+  border: 1px solid rgba(232, 75, 38, 0.6);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.course-banner.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Top Right Icon Controls */
+.hud-top-right {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 20, 20, 0.58);
+  backdrop-filter: blur(8px);
+  color: rgba(242, 241, 236, 0.9);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.icon-btn:hover {
+  background: rgba(34, 36, 36, 0.8);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #666;
+}
+
+.pill-dot.on {
+  background: #e84b26;
+  box-shadow: 0 0 8px #e84b26;
+}
+
+/* Subtle GI Status Strip (tucked cleanly above bottom-right camera pill so top-left stays spotless!) */
+.gi-status-strip {
+  position: absolute;
+  bottom: 64px;
+  right: 24px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(16, 18, 18, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  color: rgba(242, 241, 236, 0.72);
+}
+
+/* Bottom Left: Speedometer & Live 8-Bar Suspension Travel */
+.hud-bottom-left {
+  position: absolute;
+  bottom: 24px;
+  left: 26px;
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+}
+
+.speed-block {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+}
+
+.speed-num {
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 0.88;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.speed-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding-bottom: 2px;
+}
+
+.gear-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  background: #e84b26;
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.speed-unit {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  opacity: 0.65;
+}
+
+.travel-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 2px;
+}
+
+.travel-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 26px;
+}
+
+.t-slot {
+  width: 4px;
+  height: 26px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.16);
+  position: relative;
+  overflow: hidden;
+}
+
+.t-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 50%;
+  border-radius: 1px;
+  background: #e84b26;
+  transition: height 0.04s linear;
+}
+
+.travel-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  opacity: 0.62;
+}
+
+/* Bottom Center Keybind Strip */
+.hud-bottom-center {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: rgba(16, 18, 18, 0.48);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(242, 241, 236, 0.8);
+  white-space: nowrap;
+}
+
+.key-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.key-group.active {
+  color: #ff8055;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #f6f5f0;
+}
+
+/* Bottom Right Camera Pill */
+.hud-bottom-right {
+  position: absolute;
+  bottom: 24px;
+  right: 26px;
+  pointer-events: auto;
+}
+
+.cam-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 20, 20, 0.62);
+  backdrop-filter: blur(8px);
+  color: #f2f1ec;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cam-pill:hover {
+  background: rgba(34, 36, 36, 0.84);
+}
+
+.cam-icon {
+  color: #e84b26;
+}
+
+/* Help Modal */
+#help-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 11, 11, 0.68);
+  backdrop-filter: blur(6px);
+}
+
+#help-modal.hidden {
+  display: none;
+}
+
+.help-card {
+  width: min(560px, calc(100vw - 32px));
+  border-radius: 10px;
+  background: #1a1c1c;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+
+.help-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.help-head button {
+  background: none;
+  border: none;
+  color: #f2f1ec;
+  font-size: 20px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.help-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(242, 241, 236, 0.85);
+}
+
+.help-keys {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .hud-bottom-center {
+    display: none;
+  }
+}
+
+/* Live Run Timer & Split Toast */
+.run-timer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(242, 241, 236, 0.85);
+}
+
+.run-best {
+  color: rgba(232, 75, 38, 0.95);
+  font-size: 10px;
+}
+
+.split-toast {
+  margin-top: 4px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  background: rgba(16, 18, 18, 0.72);
+  border: 1px solid rgba(232, 75, 38, 0.55);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #f4f2ec;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  pointer-events: none;
+}
+
+.split-toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Overdrive Boost Thermal Bar */
+.boost-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 1px;
+}
+
+.boost-track {
+  width: 66px;
+  height: 7px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.boost-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #e84b26, #ffb84d);
+  transition: width 0.05s linear;
+}
+
+.boost-fill.active {
+  background: linear-gradient(90deg, #ff7828, #fff0b8);
+  box-shadow: 0 0 10px rgba(255, 160, 56, 0.85);
+}
+
+/* Course Finish Summary Card */
+#finish-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 12, 12, 0.56);
+  backdrop-filter: blur(6px);
+}
+
+#finish-modal.hidden {
+  display: none;
+}
+
+.finish-card {
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px 26px;
+  border-radius: 10px;
+  background: rgba(20, 22, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.finish-kicker {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: rgba(242, 241, 236, 0.62);
+}
+
+.finish-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: #f6f4ee;
+}
+
+.finish-badge {
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: rgba(232, 75, 38, 0.2);
+  border: 1px solid rgba(232, 75, 38, 0.65);
+  color: #ff9d78;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.finish-grid {
+  width: 100%;
+  margin-top: 4px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.finish-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.finish-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  font-weight: 800;
+  color: #f2f1ec;
+}
+
+.finish-lbl {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: rgba(242, 241, 236, 0.55);
+}
+
+.finish-actions {
+  margin-top: 6px;
+  display: flex;
+  gap: 10px;
+}
+
+.finish-btn {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f2f1ec;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.finish-btn.primary {
+  background: #e84b26;
+  border-color: #ff7c57;
+  color: #fff;
+}

@@ -1,0 +1,1962 @@
+{
+  "engine": "Build123d 0.12.0 / OpenCASCADE OCCT 7.9.3.1.1",
+  "all_brep_valid": true,
+  "interference_free": true,
+  "zfight_free": true,
+  "zfight_issues": [],
+  "total_boolean_checks": 236,
+  "failed_checks": 0,
+  "max_overlap_mm3": 0.0,
+  "clearances_mm": {
+    "outboard_arm_to_track_belt_mm": 65.0,
+    "inboard_coilover_spring_to_track_belt_mm": 41.0
+  },
+  "step_metrology": {
+    "hero_bogie": {
+      "label": "hero_bogie",
+      "brep_valid": true,
+      "solid_count": 56,
+      "volume_mm3": 480570041.8,
+      "volume_liters": 480.57,
+      "bbox_mm": {
+        "min": [
+          -824.0,
+          -1040.0,
+          -312.5
+        ],
+        "max": [
+          824.0,
+          1040.0,
+          250.0
+        ],
+        "size": [
+          1648.0,
+          2080.0,
+          562.5
+        ]
+      }
+    },
+    "hero_cleat": {
+      "label": "hero_cleat",
+      "brep_valid": true,
+      "solid_count": 1,
+      "volume_mm3": 7566339.2,
+      "volume_liters": 7.566,
+      "bbox_mm": {
+        "min": [
+          -450.0,
+          -99.0,
+          -52.0
+        ],
+        "max": [
+          450.0,
+          114.0,
+          62.0
+        ],
+        "size": [
+          900.0,
+          213.0,
+          114.0
+        ]
+      }
+    },
+    "hero_arm_link": {
+      "label": "hero_arm_link",
+      "brep_valid": true,
+      "solid_count": 77,
+      "volume_mm3": 91103355.0,
+      "volume_liters": 91.103,
+      "bbox_mm": {
+        "min": [
+          -126.0,
+          -176.7,
+          -176.7
+        ],
+        "max": [
+          126.0,
+          176.7,
+          2266.1
+        ],
+        "size": [
+          252.0,
+          353.4,
+          2442.8
+        ]
+      }
+    },
+    "hero_wheel_arm_link": {
+      "label": "hero_wheel_arm_link",
+      "brep_valid": true,
+      "solid_count": 77,
+      "volume_mm3": 99757975.6,
+      "volume_liters": 99.758,
+      "bbox_mm": {
+        "min": [
+          -136.0,
+          -192.2,
+          -192.2
+        ],
+        "max": [
+          136.0,
+          192.2,
+          1900.7
+        ],
+        "size": [
+          272.0,
+          384.4,
+          2092.9
+        ]
+      }
+    },
+    "hero_coilover_upper": {
+      "label": "hero_coilover_upper",
+      "brep_valid": true,
+      "solid_count": 11,
+      "volume_mm3": 98300181.1,
+      "volume_liters": 98.3,
+      "bbox_mm": {
+        "min": [
+          -197.0,
+          -197.0,
+          -118.0
+        ],
+        "max": [
+          197.0,
+          313.0,
+          1198.0
+        ],
+        "size": [
+          394.0,
+          510.0,
+          1316.0
+        ]
+      }
+    },
+    "hero_coilover_lower": {
+      "label": "hero_coilover_lower",
+      "brep_valid": true,
+      "solid_count": 5,
+      "volume_mm3": 27895414.2,
+      "volume_liters": 27.895,
+      "bbox_mm": {
+        "min": [
+          -199.0,
+          -199.0,
+          -116.0
+        ],
+        "max": [
+          199.0,
+          199.0,
+          470.0
+        ],
+        "size": [
+          398.0,
+          398.0,
+          586.0
+        ]
+      }
+    },
+    "hero_coilover_spring": {
+      "label": "hero_coilover_spring",
+      "brep_valid": true,
+      "solid_count": 1,
+      "volume_mm3": 28527084.2,
+      "volume_liters": 28.527,
+      "bbox_mm": {
+        "min": [
+          -189.0,
+          -189.0,
+          -33.7
+        ],
+        "max": [
+          189.0,
+          189.0,
+          1033.7
+        ],
+        "size": [
+          378.0,
+          378.0,
+          1067.4
+        ]
+      }
+    },
+    "hero_wheel": {
+      "label": "hero_wheel",
+      "brep_valid": true,
+      "solid_count": 102,
+      "volume_mm3": 6526879550.6,
+      "volume_liters": 6526.88,
+      "bbox_mm": {
+        "min": [
+          -637.0,
+          -1560.0,
+          -1560.0
+        ],
+        "max": [
+          637.0,
+          1560.0,
+          1560.0
+        ],
+        "size": [
+          1274.0,
+          3120.0,
+          3120.0
+        ]
+      }
+    },
+    "hero_portal": {
+      "label": "hero_portal",
+      "brep_valid": true,
+      "solid_count": 26,
+      "volume_mm3": 364755824.5,
+      "volume_liters": 364.756,
+      "bbox_mm": {
+        "min": [
+          -370.0,
+          -340.0,
+          -540.0
+        ],
+        "max": [
+          420.0,
+          580.0,
+          660.0
+        ],
+        "size": [
+          790.0,
+          920.0,
+          1200.0
+        ]
+      }
+    },
+    "hero_swing_axle": {
+      "label": "hero_swing_axle",
+      "brep_valid": true,
+      "solid_count": 6,
+      "volume_mm3": 201311572.6,
+      "volume_liters": 201.312,
+      "bbox_mm": {
+        "min": [
+          -162.0,
+          -590.0,
+          -246.0
+        ],
+        "max": [
+          1825.0,
+          590.0,
+          364.0
+        ],
+        "size": [
+          1987.0,
+          1180.0,
+          610.0
+        ]
+      }
+    },
+    "hero_hull": {
+      "label": "hero_hull",
+      "brep_valid": true,
+      "solid_count": 631,
+      "volume_mm3": 165451683663.1,
+      "volume_liters": 165451.684,
+      "bbox_mm": {
+        "min": [
+          -2894.0,
+          -8177.0,
+          -2405.0
+        ],
+        "max": [
+          2894.0,
+          8137.0,
+          2324.0
+        ],
+        "size": [
+          5788.0,
+          16314.0,
+          4729.0
+        ]
+      }
+    },
+    "hero_solar_yoke": {
+      "label": "hero_solar_yoke",
+      "brep_valid": true,
+      "solid_count": 19,
+      "volume_mm3": 72692267.9,
+      "volume_liters": 72.692,
+      "bbox_mm": {
+        "min": [
+          -370.0,
+          -270.0,
+          60.0
+        ],
+        "max": [
+          470.0,
+          270.0,
+          755.0
+        ],
+        "size": [
+          840.0,
+          540.0,
+          695.0
+        ]
+      }
+    },
+    "hero_solar_panel": {
+      "label": "hero_solar_panel",
+      "brep_valid": true,
+      "solid_count": 33,
+      "volume_mm3": 51106490.6,
+      "volume_liters": 51.106,
+      "bbox_mm": {
+        "min": [
+          -717.5,
+          -497.5,
+          -46.0
+        ],
+        "max": [
+          717.5,
+          497.5,
+          145.0
+        ],
+        "size": [
+          1435.0,
+          995.0,
+          191.0
+        ]
+      }
+    },
+    "hero_dish_yoke": {
+      "label": "hero_dish_yoke",
+      "brep_valid": true,
+      "solid_count": 13,
+      "volume_mm3": 101498581.5,
+      "volume_liters": 101.499,
+      "bbox_mm": {
+        "min": [
+          -470.0,
+          -313.0,
+          60.0
+        ],
+        "max": [
+          360.0,
+          313.0,
+          804.0
+        ],
+        "size": [
+          830.0,
+          626.0,
+          744.0
+        ]
+      }
+    },
+    "hero_dish_parabola": {
+      "label": "hero_dish_parabola",
+      "brep_valid": true,
+      "solid_count": 24,
+      "volume_mm3": 65674145.0,
+      "volume_liters": 65.674,
+      "bbox_mm": {
+        "min": [
+          -564.0,
+          -665.0,
+          -564.0
+        ],
+        "max": [
+          564.0,
+          250.0,
+          564.0
+        ],
+        "size": [
+          1128.0,
+          915.0,
+          1128.0
+        ]
+      }
+    },
+    "hero_lidar_mast": {
+      "label": "hero_lidar_mast",
+      "brep_valid": true,
+      "solid_count": 12,
+      "volume_mm3": 25877891.4,
+      "volume_liters": 25.878,
+      "bbox_mm": {
+        "min": [
+          -260.0,
+          -192.1,
+          50.0
+        ],
+        "max": [
+          280.0,
+          192.1,
+          1390.0
+        ],
+        "size": [
+          540.0,
+          384.2,
+          1340.0
+        ]
+      }
+    },
+    "hero_lidar_spinner": {
+      "label": "hero_lidar_spinner",
+      "brep_valid": true,
+      "solid_count": 11,
+      "volume_mm3": 12655972.3,
+      "volume_liters": 12.656,
+      "bbox_mm": {
+        "min": [
+          -146.0,
+          -144.0,
+          2.5
+        ],
+        "max": [
+          146.0,
+          144.0,
+          221.0
+        ],
+        "size": [
+          292.0,
+          288.0,
+          218.5
+        ]
+      }
+    },
+    "hero_anemometer": {
+      "label": "hero_anemometer",
+      "brep_valid": true,
+      "solid_count": 7,
+      "volume_mm3": 831806.2,
+      "volume_liters": 0.832,
+      "bbox_mm": {
+        "min": [
+          -149.6,
+          -204.5,
+          -0.0
+        ],
+        "max": [
+          210.0,
+          204.5,
+          109.7
+        ],
+        "size": [
+          359.6,
+          408.9,
+          109.7
+        ]
+      }
+    },
+    "hero_scanner_base": {
+      "label": "hero_scanner_base",
+      "brep_valid": true,
+      "solid_count": 57,
+      "volume_mm3": 3741020606.8,
+      "volume_liters": 3741.021,
+      "bbox_mm": {
+        "min": [
+          -1201.0,
+          -1080.0,
+          10.0
+        ],
+        "max": [
+          1201.0,
+          1680.0,
+          1361.8
+        ],
+        "size": [
+          2402.0,
+          2760.0,
+          1351.8
+        ]
+      }
+    },
+    "hero_scanner_emitter": {
+      "label": "hero_scanner_emitter",
+      "brep_valid": true,
+      "solid_count": 26,
+      "volume_mm3": 309300314.1,
+      "volume_liters": 309.3,
+      "bbox_mm": {
+        "min": [
+          -360.0,
+          -2486.0,
+          -180.0
+        ],
+        "max": [
+          360.0,
+          40.0,
+          214.0
+        ],
+        "size": [
+          720.0,
+          2526.0,
+          394.0
+        ]
+      }
+    },
+    "hero_hull_fan": {
+      "label": "hero_hull_fan",
+      "brep_valid": true,
+      "solid_count": 11,
+      "volume_mm3": 9458342.3,
+      "volume_liters": 9.458,
+      "bbox_mm": {
+        "min": [
+          -78.0,
+          -330.0,
+          -330.0
+        ],
+        "max": [
+          78.0,
+          330.0,
+          330.0
+        ],
+        "size": [
+          156.0,
+          660.0,
+          660.0
+        ]
+      }
+    },
+    "hero_radiator_louver": {
+      "label": "hero_radiator_louver",
+      "brep_valid": true,
+      "solid_count": 2,
+      "volume_mm3": 8210367.7,
+      "volume_liters": 8.21,
+      "bbox_mm": {
+        "min": [
+          -740.0,
+          -77.5,
+          -22.0
+        ],
+        "max": [
+          740.0,
+          77.5,
+          22.0
+        ],
+        "size": [
+          1480.0,
+          155.0,
+          44.0
+        ]
+      }
+    }
+  },
+  "checks": [
+    {
+      "pose": "bogie_jounce_pitch-18deg",
+      "pair": "upper_forged_boom vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch-18deg",
+      "pair": "lower_forged_arm vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch-18deg",
+      "pair": "inboard_coilover_upper vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch-18deg",
+      "pair": "inboard_coilover_rod vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch-18deg",
+      "pair": "track_belt_swept vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch-18deg",
+      "pair": "upper_forged_boom vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+0deg",
+      "pair": "upper_forged_boom vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+0deg",
+      "pair": "lower_forged_arm vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+0deg",
+      "pair": "inboard_coilover_upper vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+0deg",
+      "pair": "inboard_coilover_rod vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+0deg",
+      "pair": "track_belt_swept vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+0deg",
+      "pair": "upper_forged_boom vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+18deg",
+      "pair": "upper_forged_boom vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+18deg",
+      "pair": "lower_forged_arm vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+18deg",
+      "pair": "inboard_coilover_upper vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+18deg",
+      "pair": "inboard_coilover_rod vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+18deg",
+      "pair": "track_belt_swept vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_jounce_pitch+18deg",
+      "pair": "upper_forged_boom vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch-18deg",
+      "pair": "upper_forged_boom vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch-18deg",
+      "pair": "lower_forged_arm vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch-18deg",
+      "pair": "inboard_coilover_upper vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch-18deg",
+      "pair": "inboard_coilover_rod vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch-18deg",
+      "pair": "track_belt_swept vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch-18deg",
+      "pair": "upper_forged_boom vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+0deg",
+      "pair": "upper_forged_boom vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+0deg",
+      "pair": "lower_forged_arm vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+0deg",
+      "pair": "inboard_coilover_upper vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+0deg",
+      "pair": "inboard_coilover_rod vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+0deg",
+      "pair": "track_belt_swept vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+0deg",
+      "pair": "upper_forged_boom vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+18deg",
+      "pair": "upper_forged_boom vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+18deg",
+      "pair": "lower_forged_arm vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+18deg",
+      "pair": "inboard_coilover_upper vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+18deg",
+      "pair": "inboard_coilover_rod vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+18deg",
+      "pair": "track_belt_swept vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_rest_pitch+18deg",
+      "pair": "upper_forged_boom vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch-18deg",
+      "pair": "upper_forged_boom vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch-18deg",
+      "pair": "lower_forged_arm vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch-18deg",
+      "pair": "inboard_coilover_upper vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch-18deg",
+      "pair": "inboard_coilover_rod vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch-18deg",
+      "pair": "track_belt_swept vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch-18deg",
+      "pair": "upper_forged_boom vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+0deg",
+      "pair": "upper_forged_boom vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+0deg",
+      "pair": "lower_forged_arm vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+0deg",
+      "pair": "inboard_coilover_upper vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+0deg",
+      "pair": "inboard_coilover_rod vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+0deg",
+      "pair": "track_belt_swept vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+0deg",
+      "pair": "upper_forged_boom vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+18deg",
+      "pair": "upper_forged_boom vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+18deg",
+      "pair": "lower_forged_arm vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+18deg",
+      "pair": "inboard_coilover_upper vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+18deg",
+      "pair": "inboard_coilover_rod vs track_belt_swept",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+18deg",
+      "pair": "track_belt_swept vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "bogie_droop_pitch+18deg",
+      "pair": "upper_forged_boom vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "fore_coilover_upper vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "aft_coilover_upper vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "fore_coilover_lower vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "aft_coilover_lower vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "fore_coilover_spring vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "aft_coilover_spring vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "fore_coilover_spring vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "fore_coilover_spring vs central_diff",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "aft_coilover_spring vs central_diff",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "trailing_radius_link vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop",
+      "pair": "trailing_radius_link vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "planetary_wheel vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "planetary_wheel vs trailing_radius_link",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "portal_gearbox vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "portal_gearbox vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "planetary_wheel vs bogie_track_belt",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_upper_boom",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer-25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_lower_arm",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "planetary_wheel vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "planetary_wheel vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "planetary_wheel vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "planetary_wheel vs fore_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "planetary_wheel vs aft_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "planetary_wheel vs trailing_radius_link",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "portal_gearbox vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "portal_gearbox vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "planetary_wheel vs bogie_track_belt",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_upper_boom",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+0.0deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_lower_arm",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "planetary_wheel vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "planetary_wheel vs trailing_radius_link",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "portal_gearbox vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "portal_gearbox vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "planetary_wheel vs bogie_track_belt",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_upper_boom",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_droop_steer+25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_lower_arm",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "fore_coilover_upper vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "aft_coilover_upper vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "fore_coilover_lower vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "aft_coilover_lower vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "fore_coilover_spring vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "aft_coilover_spring vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "fore_coilover_spring vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "fore_coilover_spring vs central_diff",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "aft_coilover_spring vs central_diff",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "trailing_radius_link vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest",
+      "pair": "trailing_radius_link vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "planetary_wheel vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "planetary_wheel vs trailing_radius_link",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "portal_gearbox vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "portal_gearbox vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "planetary_wheel vs bogie_track_belt",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_upper_boom",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer-25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_lower_arm",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "planetary_wheel vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "planetary_wheel vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "planetary_wheel vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "planetary_wheel vs fore_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "planetary_wheel vs aft_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "planetary_wheel vs trailing_radius_link",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "portal_gearbox vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "portal_gearbox vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "planetary_wheel vs bogie_track_belt",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_upper_boom",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+0.0deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_lower_arm",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "planetary_wheel vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "planetary_wheel vs trailing_radius_link",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "portal_gearbox vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "portal_gearbox vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "planetary_wheel vs bogie_track_belt",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_upper_boom",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_rest_steer+25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_lower_arm",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "fore_coilover_upper vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "aft_coilover_upper vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "fore_coilover_lower vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "aft_coilover_lower vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "fore_coilover_spring vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "aft_coilover_spring vs swing_axle_beam",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "fore_coilover_spring vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "fore_coilover_spring vs central_diff",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "aft_coilover_spring vs central_diff",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "trailing_radius_link vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump",
+      "pair": "trailing_radius_link vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "planetary_wheel vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "planetary_wheel vs trailing_radius_link",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "portal_gearbox vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "portal_gearbox vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "planetary_wheel vs bogie_track_belt",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_upper_boom",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer-25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_lower_arm",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "planetary_wheel vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "planetary_wheel vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "planetary_wheel vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "planetary_wheel vs fore_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "planetary_wheel vs aft_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "planetary_wheel vs trailing_radius_link",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "portal_gearbox vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "portal_gearbox vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "planetary_wheel vs bogie_track_belt",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_upper_boom",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+0.0deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_lower_arm",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "planetary_wheel vs hull_belly_envelope",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "planetary_wheel vs fore_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "planetary_wheel vs aft_coilover_upper",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "planetary_wheel vs trailing_radius_link",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "portal_gearbox vs fore_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "portal_gearbox vs aft_coilover_spring",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "planetary_wheel vs bogie_track_belt",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_upper_boom",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "corner_bump_steer+25.2deg",
+      "pair": "planetary_wheel vs worst_jounced_bogie_lower_arm",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw0_tilt-36",
+      "pair": "solar_wing_right vs solar_wing_left",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw0_tilt-36",
+      "pair": "solar_wing_right vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw0_tilt+0",
+      "pair": "solar_wing_right vs solar_wing_left",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw0_tilt+0",
+      "pair": "solar_wing_right vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw0_tilt+36",
+      "pair": "solar_wing_right vs solar_wing_left",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw0_tilt+36",
+      "pair": "solar_wing_right vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw45_tilt-36",
+      "pair": "solar_wing_right vs solar_wing_left",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw45_tilt-36",
+      "pair": "solar_wing_right vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw45_tilt+0",
+      "pair": "solar_wing_right vs solar_wing_left",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw45_tilt+0",
+      "pair": "solar_wing_right vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw45_tilt+36",
+      "pair": "solar_wing_right vs solar_wing_left",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw45_tilt+36",
+      "pair": "solar_wing_right vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw90_tilt-36",
+      "pair": "solar_wing_right vs solar_wing_left",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw90_tilt-36",
+      "pair": "solar_wing_right vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw90_tilt+0",
+      "pair": "solar_wing_right vs solar_wing_left",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw90_tilt+0",
+      "pair": "solar_wing_right vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw90_tilt+36",
+      "pair": "solar_wing_right vs solar_wing_left",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "solar_yaw90_tilt+36",
+      "pair": "solar_wing_right vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az0_el24",
+      "pair": "radio_dish vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az0_el24",
+      "pair": "radio_dish vs lidar_mast",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az0_el24",
+      "pair": "radio_dish vs scanner_emitter_fwd",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az0_el24",
+      "pair": "radio_dish vs scanner_emitter_yaw28",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az0_el60",
+      "pair": "radio_dish vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az0_el60",
+      "pair": "radio_dish vs lidar_mast",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az0_el60",
+      "pair": "radio_dish vs scanner_emitter_fwd",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az0_el60",
+      "pair": "radio_dish vs scanner_emitter_yaw28",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az90_el24",
+      "pair": "radio_dish vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az90_el24",
+      "pair": "radio_dish vs lidar_mast",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az90_el24",
+      "pair": "radio_dish vs scanner_emitter_fwd",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az90_el24",
+      "pair": "radio_dish vs scanner_emitter_yaw28",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az90_el60",
+      "pair": "radio_dish vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az90_el60",
+      "pair": "radio_dish vs lidar_mast",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az90_el60",
+      "pair": "radio_dish vs scanner_emitter_fwd",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az90_el60",
+      "pair": "radio_dish vs scanner_emitter_yaw28",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az180_el24",
+      "pair": "radio_dish vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az180_el24",
+      "pair": "radio_dish vs lidar_mast",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az180_el24",
+      "pair": "radio_dish vs scanner_emitter_fwd",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az180_el24",
+      "pair": "radio_dish vs scanner_emitter_yaw28",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az180_el60",
+      "pair": "radio_dish vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az180_el60",
+      "pair": "radio_dish vs lidar_mast",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az180_el60",
+      "pair": "radio_dish vs scanner_emitter_fwd",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az180_el60",
+      "pair": "radio_dish vs scanner_emitter_yaw28",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az270_el24",
+      "pair": "radio_dish vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az270_el24",
+      "pair": "radio_dish vs lidar_mast",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az270_el24",
+      "pair": "radio_dish vs scanner_emitter_fwd",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az270_el24",
+      "pair": "radio_dish vs scanner_emitter_yaw28",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az270_el60",
+      "pair": "radio_dish vs roof_deck",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az270_el60",
+      "pair": "radio_dish vs lidar_mast",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az270_el60",
+      "pair": "radio_dish vs scanner_emitter_fwd",
+      "overlap_mm3": 0.0,
+      "passed": true
+    },
+    {
+      "pose": "dish_az270_el60",
+      "pair": "radio_dish vs scanner_emitter_yaw28",
+      "overlap_mm3": 0.0,
+      "passed": true
+    }
+  ]
+}
