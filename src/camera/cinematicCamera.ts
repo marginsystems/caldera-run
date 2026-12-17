@@ -1,3 +1,4 @@
+import { directorPose, SWEEP_SECONDS } from './director.ts';
 import * as THREE from 'three';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
 import { clamp, lerp, smoothstep, stepSpring, wrapAngle, type SpringAxis } from '../sim/math.ts';
@@ -54,7 +55,6 @@ export class CinematicCamera {
   private smoothedYaw = Math.PI;
   private initialized = false;
   private directorTimer = 0;
-  private directorShot = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     canvas.addEventListener('pointerdown', (e) => {
@@ -91,6 +91,10 @@ export class CinematicCamera {
     this.mode = MODE_ORDER[(idx + 1) % MODE_ORDER.length]!;
     this.directorTimer = 0;
     if (this.mode === 'chase') {
+      // Cut back to chase without springing through the cab from a front view.
+      this.initialized = false;
+      this.orbitYawSmooth = 0.68;
+      this.orbitPitchSmooth = 0.42;
       this.targetYawOffset = 0.68;
       this.targetPitchOffset = 0.42;
     } else if (this.mode === 'bogie') {
@@ -159,44 +163,14 @@ export class CinematicCamera {
       targetFov = 37;
       lookAhead = 4.6;
     } else if (this.mode === 'director') {
-      // Film-grade X-video auto-showcase director: 4 sweeping hero compositions with silky gimbal motion!
-      this.directorTimer += safeDt;
-      if (this.directorTimer > 7.2) {
-        this.directorTimer = 0;
-        this.directorShot = (this.directorShot + 1) % 4;
-      }
-      const sweep = Math.sin(this.directorTimer * 0.36) * 0.20;
-      if (this.directorShot === 0) {
-        // Shot 1: Elevated 3/4 Mars vista hero sweep (shows low faceted hull, hydraulic legs & stratified canyon)
-        orbitYaw = this.smoothedYaw + Math.PI + 0.66 + sweep;
-        orbitPitch = 0.38;
-        dist = 23.5;
-        targetFov = 36;
-        lookAhead = 2.2;
-      } else if (this.directorShot === 1) {
-        // Shot 2: Dramatic rear-stern 3/4 tracking shot (showcases sculpted taillights, cryo tanks, camber & heat)
-        orbitYaw = this.smoothedYaw + Math.PI - 0.36 + sweep * 0.7;
-        orbitPitch = 0.16;
-        dist = 17.8;
-        targetFov = 38;
-        lookAhead = 1.6;
-        lookYOffset = 0.25;
-      } else if (this.directorShot === 2) {
-        // Shot 3: Low broadside suspension hero pass (all 8 independent hydraulic arms & tracked bogies in action)
-        orbitYaw = this.smoothedYaw + Math.PI + 1.38 + sweep * 0.65;
-        orbitPitch = 0.08;
-        dist = 16.5;
-        targetFov = 32;
-        lookAhead = 0.4;
-        lookYOffset = -0.45;
-      } else {
-        // Shot 4: Reverse front 3/4 armored windshield & spinning turbines dolly
-        orbitYaw = this.smoothedYaw + 0.52 - sweep * 0.85;
-        orbitPitch = 0.18;
-        dist = 18.8;
-        targetFov = 36;
-        lookAhead = -0.6;
-      }
+      this.directorTimer = (this.directorTimer + safeDt) % SWEEP_SECONDS;
+      const pose = directorPose(this.directorTimer, camera.aspect, inGallery);
+      orbitYaw = this.smoothedYaw + Math.PI + pose.yaw;
+      orbitPitch = pose.pitch;
+      dist = pose.distance;
+      targetFov = pose.fov;
+      lookAhead = pose.lead;
+      lookYOffset = -0.42;
     }
 
     const cp = Math.cos(orbitPitch);
