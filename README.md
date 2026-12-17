@@ -66,6 +66,7 @@ python cad/audit_cad_assembly.py
 - `G`: Toggle Guided Cruise autopilot
 - `T`: Toggle Slow Motion (`0.28x`)
 - `C`: Cycle camera mode (`Hero Chase` / `Low Bogie` / `Tactical 3/4` / `AAA Director`)
+  - For a continuous 40-second sweep, press `C` three times from Hero Chase, then `V` to hide the HUD. The first pass shows the roof, the return follows the suspension.
 - `V`: Toggle Clean Cinema Mode (hides HUD)
 - Mouse Drag / Scroll: Free orbit and zoom
 - `B`: Toggle Bounce-Light Sidecar + Cycles 6B Lightmap (live A/B comparison)
