@@ -43,6 +43,9 @@ npm test
 ```bash
 # 1. Regenerate OpenCASCADE B-Rep STEP/STL assemblies and run the 236-check + z-fight audit
 python cad/build_research_hull.py
+# Separate field-service kit, exported directly to one vertex-colored GLB.
+# Tested with build123d 0.13.0, bd-warehouse 0.4.0 and trimesh 5.2.5.
+python cad/build_service_kit.py
 python cad/build_research_machinery.py
 python cad/build_wheel_and_portal.py
 python cad/build_bogie_and_linkage.py
@@ -63,6 +66,7 @@ python cad/audit_cad_assembly.py
 - `G`: Toggle Guided Cruise autopilot
 - `T`: Toggle Slow Motion (`0.28x`)
 - `C`: Cycle camera mode (`Hero Chase` / `Low Bogie` / `Tactical 3/4` / `AAA Director`)
+  - For a continuous 40-second sweep, press `C` three times from Hero Chase, then `V` to hide the HUD. The first pass shows the roof, the return follows the suspension.
 - `V`: Toggle Clean Cinema Mode (hides HUD)
 - Mouse Drag / Scroll: Free orbit and zoom
 - `B`: Toggle Bounce-Light Sidecar + Cycles 6B Lightmap (live A/B comparison)
@@ -75,3 +79,5 @@ python cad/audit_cad_assembly.py
 ## License
 
 MIT ([LICENSE](./LICENSE))
+
+For high-resolution captures, append `?quality=native` to the play URL to render at device pixel ratio up to 2. By default, supersampling is limited to about 4.1 million pixels, with a floor of one sample per CSS pixel on high-DPI displays. Both modes retain hardware MSAA and SMAA where available.
