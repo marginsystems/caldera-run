@@ -56,3 +56,19 @@ test('startup manifest accounts for every byte and preserves geometry and image 
   }
   assert.deepEqual(models, readdirSync('public/models').filter(n => n.endsWith('.glb')).sort().map(n => 'models/' + n));
 });
+
+test('bootstrap stays inline and resolves runtime and CSS from a nested arcade path', async () => {
+  const { build } = await import('vite');
+  const { output } = await build({ logLevel: 'silent', build: { write: false } });
+  const html = output.find(item => item.fileName === 'index.html').source;
+  assert.doesNotMatch(html, /<script[^>]+src=/);
+  const code = html.match(/<script type="module">([\s\S]+?)<\/script>/)?.[1];
+  assert.ok(code);
+  const root = 'https://example.org/b/release/';
+  for (const ext of ['.css', '.js']) {
+    const chunk = output.find(item => item.fileName.startsWith('assets/main-') && item.fileName.endsWith(ext));
+    const relative = './' + chunk.fileName;
+    assert.ok(code.includes(ext === '.js' ? `import("${relative}")` : relative));
+    assert.equal(new URL(relative, root).href, root + chunk.fileName);
+  }
+});

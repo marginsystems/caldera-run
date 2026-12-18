@@ -38,6 +38,12 @@ Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Guide
 
 **4. Keep small edges steady.** The [renderer](./src/render/stage.ts) combines multisampling where supported with SMAA and texel-snapped shadows. By default, it limits extra sampling on large displays. For high-resolution captures, [request native resolution locally](http://127.0.0.1:5195/?quality=native) at up to 2× device pixel ratio.
 
+## Startup and asset delivery
+
+The [Vite plugin](./build/startup.mjs) packs the 26 self-contained GLBs into one gzip archive. It converts embedded shading maps and the gallery lightmap to lossless WebP only when the file shrinks and the decoded pixels match. Development uses the original files under `public/`. Add new runtime resources to the plugin when expanding the game.
+
+The production HTML includes the small [loader](./src/startup.ts) so it can start without another network request. It downloads that archive and four terrain and lighting maps alongside the runtime. The meter counts bytes read for those five files, excluding JavaScript and audio. Scene assembly and first-frame rendering have separate status messages. Retry reloads the page after a failure or 25 seconds without an update.
+
 ## Listen to the suspension
 
 Press **M** to enable sound, then **J** to hear the crawler lift before it moves. The same [mix](./src/audio/driveMix.ts) runs during play. Try coasting, braking and climbing in reverse. Engine pitch follows speed and throttle, the pump follows strut velocity, and only grounded bogies contribute track clatter. Pause silences the drive. A showcase started from pause plays independently and returns to silence.

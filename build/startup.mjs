@@ -62,6 +62,22 @@ export function startup() {
         .replace('<!-- boot-landscape -->', `<style>#boot-overlay{--landscape:url("${image}")}</style>`);
     },
     resolveId(id) { if (id === 'virtual:payload') return '\0virtual:payload'; },
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const page = bundle['index.html'];
+        if (!page) return; // Worker build
+        const entry = Object.values(bundle).find(item => item.type === 'chunk' && item.isEntry);
+        if (!entry || entry.fileName.includes('/') || entry.code.length > 32000) {
+          this.error('Expected a small startup module next to index.html');
+        }
+        const tag = `<script type="module" crossorigin src="./${entry.fileName}"></script>`;
+        if (!page.source.includes(tag)) this.error('Startup module tag missing from index.html');
+        const code = entry.code.replace(/<\/script/gi, '<\\/script');
+        page.source = page.source.replace(tag, () => `<script type="module">${code}</script>`);
+        delete bundle[entry.fileName];
+      },
+    },
     async load(id) {
       if (id !== '\0virtual:payload') return;
       const files = [];

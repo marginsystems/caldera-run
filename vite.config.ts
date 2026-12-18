@@ -13,6 +13,9 @@ export default defineConfig({
   },
   build: {
     copyPublicDir: false,
+    // The bootstrap is inlined into index.html. Resolve its dynamic imports
+    // from the same directory both before and after inlining.
+    rollupOptions: { output: { entryFileNames: '[name]-[hash].js' } },
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 900,
