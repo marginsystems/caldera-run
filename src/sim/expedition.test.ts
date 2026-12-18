@@ -24,6 +24,16 @@ test('expedition lifts on the brakes, drives over the ridge and repeats across f
         const { x, y, z } = camera.position;
         assert.ok(y > collisionHeightAt(x, z));
         assert.ok(camera.quaternion.toArray().every(Number.isFinite));
+        // Leave a margin below the tires in both full-vehicle shots at 16:9.
+        if ((take.time >= 4 && take.time < 8) || take.time >= 15) {
+          camera.updateMatrixWorld();
+          for (const unit of s.units) {
+            if (!unit.grounded) continue;
+            const patch = new THREE.Vector3(unit.contactX, unit.contactY, unit.contactZ).project(camera);
+            assert.ok(Math.abs(patch.x) < .95 && Math.abs(patch.y) < .95 && Math.abs(patch.z) < 1,
+              `contact outside frame at ${take.time}s: ${patch.toArray()}`);
+          }
+        }
         debris.update(s, 1 / fps);
         maxChips = Math.max(maxChips, debris.mesh.count);
         if (i === 7 * fps) {

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Heavy articulated crawler demo with Coastline-grade HDR/AgX/volumetric pipeline and real 3-bounce diffuse SH probe Global Illumination.",
+  "description": "Three.js planetary crawler demo with Rapier vehicle physics, parametric CAD and Blender Cycles lighting.",
   "scripts": {
     "dev": "vite --port 5195",
     "build": "tsc -p tsconfig.json && vite build",

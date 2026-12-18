@@ -183,11 +183,13 @@ async function main(): Promise<void> {
   let take: Expedition | null = null;
   let restoreMachinery: (() => void) | undefined;
   let takeTracks: TireTrackSystem | undefined;
+  let savedFill = stage.hemiLight.intensity;
   const savedCamera = stage.camera.clone();
   function toggleTake(): void {
     if (take) {
       take.dispose();
       take = null;
+      stage.hemiLight.intensity = savedFill;
       restoreMachinery?.();
       restoreMachinery = undefined;
       const aspect = stage.camera.aspect;
@@ -207,6 +209,9 @@ async function main(): Promise<void> {
       }
       savedCamera.copy(stage.camera);
       take = new Expedition();
+      // Lift the shaded hubs without changing sun exposure or the driving view.
+      savedFill = stage.hemiLight.intensity;
+      stage.hemiLight.intensity = 1.05;
       restoreMachinery = crawlerView.parkForTake();
       bounce.setWetness(0);
       lastTime = performance.now();

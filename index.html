@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CALDERA RUN // Exo-Research Pod CR-07</title>
+    <title>Caldera Run | Three.js planetary crawler driving game</title>
+    <meta name="description" content="Drive CR-07 across volcanic ridges in an open-source Three.js game. Explore 120 Hz Rapier suspension, CAD-built machinery and Blender Cycles lighting." />
     <link rel="stylesheet" href="/src/ui/hud.css" />
   </head>
   <body>
@@ -126,9 +127,9 @@
           <button id="help-close">×</button>
         </div>
         <div class="help-body">
-          <p><strong>Simulation:</strong> 120 Hz zero-overlap articulated heavy crawler with 4 oversized steerable corner wheels, 4 independently pitching mid-belly tracked bogies, dual telescoping hydraulic struts, and shared canyon heightfield/SDF contact.</p>
-          <p><strong>Hybrid Bounced Light:</strong> Offline Blender 4.4 Metal Cycles 6-bounce path-traced lightmaps + crevice AO paired with a live Web Worker bounce-light volume (<code>@marginsystems/bounce-light</code>) delivering dynamic directional diffuse and wet-specular bounce onto the moving crawler and terrain.</p>
-          <p><strong>Rendering:</strong> HalfFloat HDR multisampled render pass, texel-snapped PCF shadows, GTAO + Poisson denoise, raymarched volumetric shafts, guarded HDR bloom, and AgX + Coastline filmic grading.</p>
+          <p><strong>Suspension</strong> · Press J to watch CR-07 lift and drive. Rapier updates the four steering wheels and four tracked bogies 120 times per second.</p>
+          <p><strong>From CAD to Three.js</strong> · We modelled the moving parts in Open CASCADE and baked contact shading in Blender Cycles. Use the low camera to inspect the linkages.</p>
+          <p><strong>Lighting</strong> · Jump to the Spillway Gallery with 3. Press B to compare the baked light on the concrete and the worker-computed bounce on the crawler. L moves the sun.</p>
           <div class="help-keys">
             <div><kbd>WASD</kbd> / Arrows: Drive &amp; Steer</div>
             <div><kbd>Shift</kbd>: Overdrive Turbo Boost (twin exhaust afterburners, 112 km/h)</div>

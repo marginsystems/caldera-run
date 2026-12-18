@@ -1,50 +1,71 @@
-# CALDERA RUN // Exo-Research Pod CR-07
+# Caldera Run
 
-Play live on Open Web Arcade:
-- Direct play: https://caldera-run.openwebarcade.com
-- Listing: https://openwebarcade.com/games/caldera-run
+[Play in your browser](https://caldera-run.openwebarcade.com) · [Open Web Arcade listing](https://openwebarcade.com/games/caldera-run) · [Development clip on X](https://x.com/marginsystems/status/2133787568873541669)
 
-**CALDERA RUN** is a Three.js + Rapier3D planetary heavy-crawler driving showcase built with an OpenCASCADE B-Rep mechanical CAD pipeline, Blender 4.4 Metal GPU Cycles AO and 6-bounce GI lightmaps, and a live `@marginsystems/bounce-light` Web Worker sidecar.
+Drive CR-07, a planetary research crawler with four steering wheels and four tracked bogies, across six volcanic checkpoints. Caldera Run is an open-source **Three.js and Rapier vehicle simulation** written in TypeScript. The repository includes the parametric CAD scripts, Blender baking tools and ready-to-load models.
 
-## Key Engineering Highlights (`v4.3.0`)
+[![CR-07 driving over a basalt ridge with its suspension extended](./cover.jpg)](https://caldera-run.openwebarcade.com)
 
-1. **Multi-Body Rapier3D Suspension & Full-CAD Corner Articulation (`src/sim/rapierEngine.ts`, `src/sim/crawlerSim.ts`)**:
-   - 120 Hz Rapier3D WASM multi-body physics driving 4 steerable 3.12 m planetary wheels (with rear counter-steer and viscoelastic tire deflection) plus 4 independently pitching mid-belly caterpillar track bogies on straight telescoping hydraulic struts.
-   - Single unified OpenCASCADE central differential and forged A-frame drop-subframe cradle (`hero_hull.glb`), forged I-beam swing-axle beams (`hero_swing_axle.glb`) with integrated twin-coilover clevis bridges, inboard trailing radius links, and machined portal drop-gearboxes (`hero_portal.glb`).
-2. **OpenCASCADE B-Rep Mechanical CAD & Automated Audits (`cad/`)**:
-   - Parametric Build123d / OCCT CAD scripts (`cad/build_research_hull.py`, `cad/build_research_machinery.py`, `cad/build_wheel_and_portal.py`, `cad/build_bogie_and_linkage.py`) authoring chamfered stealth hull modules, separated recessed EVA airlock and gooseneck roof-access service ladder, faceted chamfered scanner turret, sun-tracking solar wings, revolved deep-space radio dish, and spinning LiDAR/anemometer mast.
-   - `cad/audit_cad_assembly.py` verifies **236/236** multi-pose OpenCASCADE boolean intersection checks (`0.0000 mm^3` overlap across full droop/bump and `+-25.2 deg` steering lock) plus a triangle-plane coplanar z-fighting gate (`0` issues across all assemblies).
-3. **Hybrid Real Bounced Light + Blender Cycles 6-Bounce Spillway Gallery (`src/gi/`, `blender/`)**:
-   - Live `@marginsystems/bounce-light` Web Worker sidecar computing directional diffuse and wet-specular bounce across the moving crawler, terrain, and Tidal Reef.
-   - 2-pass 2048x2048 Blender 4.4 Metal Cycles 6-bounce lightmap and AO for the Spillway Gallery (`public/models/spillway_gallery.glb`), plus Cycles AO baked onto every vehicle GLB.
-4. **HDR Filmic Pipeline & AAA Spring-Gimbal Cameras (`src/render/stage.ts`, `src/camera/cinematicCamera.ts`)**:
-   - Multisampled HalfFloat HDR, texel-snapped 4K shadows, GTAO, raymarched volumetric air shafts, screen-space RTG heat shimmer, domain-warped FBM wispy desert dust, guarded half-res bloom, and AgX Mars Dusk / Cobalt Dusk / Basalt Steppe grading.
-   - `Hero Chase`, `Low Bogie`, `Tactical 3/4`, and `AAA Director` cameras, plus HUD-free **Clean Cinema Mode** (`V`).
+**Press J for the 30-second expedition.** Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
 
-## Run Locally
+## Run locally
 
-```bash
-npm install
+Use Node.js 22.18+ or 24 LTS and npm. The tests run TypeScript directly in Node. The [GLB models](./public/models) ship with the project, so you can start without Python or Blender.
+
+```sh
+git clone https://github.com/marginsystems/caldera-run.git
+cd caldera-run
+npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:5195`.
+Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Guided cruise starts automatically with audio muted. Press a driving key to take over.
 
-## Checks & Tests
+| Command | What it does |
+| --- | --- |
+| `npm test` | Exercises suspension, lighting, camera paths and expedition playback |
+| `npm run typecheck` | Checks TypeScript without bundling |
+| `npm run build` | Type-checks and builds the static site in `dist/` |
+| `npm run preview` | Serves the production build locally |
+
+## How we built the crawler
+
+**1. Start with the joints.** We modelled the hull, wheel hubs and linkages in Python with build123d and Open CASCADE. The [assembly audit](./cad/audit_cad_assembly.py) checks moving parts for intersections at different steering and suspension positions. Blender Cycles bakes ambient occlusion into the exported parts. The [field-service kit](./cad/build_service_kit.py) takes a shorter path from CAD solids to one vertex-coloured GLB.
+
+**2. Drive the model from physics.** [Rapier](./src/sim/rapierEngine.ts) steps at 120 Hz. The [vehicle view](./src/vehicle/crawlerView.ts) uses the simulated poses to animate wheels, track assemblies and telescoping struts. Switch to the low camera with C and press T to watch a bogie pitch as the front tire clears a rock.
+
+**3. Split the lighting work.** The [Cycles bake](./blender/bake_spillway_mars_cycles.py) captures indirect light on the fixed Spillway Gallery. A [Web Worker](./src/gi/calderaBounce.ts) computes a light volume the moving crawler samples. Jump to the gallery with 3 and press B to switch both layers off and on. Press L to move the sun and recalculate the volume.
+
+**4. Keep small edges steady.** The [renderer](./src/render/stage.ts) combines multisampling where supported with SMAA and texel-snapped shadows. By default, it limits extra sampling on large displays. For high-resolution captures, [request native resolution locally](http://127.0.0.1:5195/?quality=native) at up to 2× device pixel ratio.
+
+## Try a first change
+
+- **Direct a shot.** Change the eye or focus offsets in [expeditionCamera.ts](./src/camera/expeditionCamera.ts) and press J. The [expedition test](./src/sim/expedition.test.ts) checks terrain clearance and tire framing at two playback rates.
+- **Change the route.** Start with the checkpoints and terrain in [worldLayout.ts](./src/sim/worldLayout.ts). Use the number keys to jump between zones.
+- **Change the drive.** Edit the throttle and suspension preload curves in [expedition.ts](./src/sim/expedition.ts) to experiment without changing manual controls.
+
+## Controls
+
+| Action | Keys |
+| --- | --- |
+| Drive, steer, brake, boost | WASD or arrows, Space, Shift |
+| Guided cruise, slow motion, seismic pulse | G, T, F |
+| Camera, orbit, zoom, hide HUD | C, drag, scroll, V |
+| Start or leave the expedition | J · Esc also exits |
+| Toggle bounce lighting, cycle sun presets | B, L |
+| Jump to a checkpoint, recover | 1–6, R |
+| Pause, toggle sound, help | P, M, H |
+
+For a longer tracking shot, press C three times from Hero Chase to enter Director mode. Press V to hide the instruments.
+
+## Optional CAD and Blender rebuild
+
+Run these from the repository root. They write generated files, including models under `public/models/`. The commands below use the macOS Blender 4.4 executable and Metal baking setup. The service kit was tested with build123d 0.13.0, bd-warehouse 0.4.0 and trimesh 5.2.5.
 
 ```bash
-npm run typecheck
-npm run build
-npm test
-```
-
-## Rebuild CAD & Blender Cycles Assets
-
-```bash
-# 1. Regenerate OpenCASCADE B-Rep STEP/STL assemblies and run the 236-check + z-fight audit
+# 1. Regenerate OpenCASCADE B-Rep STEP/STL assemblies and run the intersection and coplanar-face audit
 python cad/build_research_hull.py
 # Separate field-service kit, exported directly to one vertex-colored GLB.
-# Tested with build123d 0.13.0, bd-warehouse 0.4.0 and trimesh 5.2.5.
 python cad/build_service_kit.py
 python cad/build_research_machinery.py
 python cad/build_wheel_and_portal.py
@@ -57,28 +78,6 @@ python cad/audit_cad_assembly.py
 /Applications/Blender.app/Contents/MacOS/Blender --background --python blender/bake_spillway_mars_cycles.py
 ```
 
-## Controls
-
-- `W A S D` / Arrows: Drive & steer
-- `Shift`: Overdrive boost
-- `F`: Fire twin seismic pulse
-- `Space`: Brake
-- `G`: Toggle Guided Cruise autopilot
-- `T`: Toggle Slow Motion (`0.28x`)
-- `C`: Cycle camera mode (`Hero Chase` / `Low Bogie` / `Tactical 3/4` / `AAA Director`)
-  - For a continuous 40-second sweep, press `C` three times from Hero Chase, then `V` to hide the HUD. The first pass shows the roof, the return follows the suspension.
-- `J` starts a 30-second HUD-free expedition take. Choose lighting with `L` first. Press `J` or `Esc` to exit early. Your run resumes automatically with its previous timer, tracks and pause state. Use a screen recorder to save the take.
-- `V`: Toggle Clean Cinema Mode (hides HUD)
-- Mouse Drag / Scroll: Free orbit and zoom
-- `B`: Toggle Bounce-Light Sidecar + Cycles 6B Lightmap (live A/B comparison)
-- `L`: Cycle lighting preset (`MARS DUSK` / `COBALT DUSK` / `BASALT STEPPE`)
-- `1`-`6`: Jump to course zones (`1` Basalt Saddle .. `6` Spire Outpost)
-- `R`: Reset crawler
-- `M`: Toggle Web Audio (starts muted)
-- `P`: Pause simulation
-
 ## License
 
-MIT ([LICENSE](./LICENSE))
-
-For high-resolution captures, append `?quality=native` to the play URL to render at device pixel ratio up to 2. By default, supersampling is limited to about 4.1 million pixels, with a floor of one sample per CSS pixel on high-DPI displays. Both modes retain hardware MSAA and SMAA where available.
+[MIT](./LICENSE) · Margin Systems
