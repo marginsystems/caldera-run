@@ -1,6 +1,8 @@
+import { startup } from './build/startup.mjs';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  plugins: [startup()],
   base: './',
   worker: {
     format: 'es',
@@ -10,6 +12,7 @@ export default defineConfig({
     port: 5195,
   },
   build: {
+    copyPublicDir: false,
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 900,

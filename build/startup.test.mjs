@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
+import sharp from 'sharp';
+import { startup } from './startup.mjs';
+
+function model(data) {
+  assert.equal(data.readUInt32LE(8), data.length);
+  const end = 20 + data.readUInt32LE(12);
+  const json = JSON.parse(data.toString('utf8', 20, end));
+  const views = json.bufferViews.map(({ byteOffset = 0, byteLength }) =>
+    data.subarray(end + 8 + byteOffset, end + 8 + byteOffset + byteLength));
+  return { json, views };
+}
+
+async function pixelsEqual(a, b) {
+  const decode = data => sharp(data).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const [left, right] = await Promise.all([decode(a), decode(b)]);
+  assert.equal(left.info.width, right.info.width);
+  assert.equal(left.info.height, right.info.height);
+  assert.ok(left.data.equals(right.data), 'decoded pixels must match');
+}
+
+test('startup manifest accounts for every byte and preserves geometry and image pixels', async () => {
+  const plugin = startup();
+  plugin.configResolved({ command: 'build' });
+  const files = new Map();
+  plugin.emitFile = ({ fileName, source }) => files.set('./' + fileName, source);
+  const manifest = JSON.parse((await plugin.load('\0virtual:payload')).slice('export default '.length));
+  const models = [];
+  for (const file of manifest) {
+    const data = files.get(file.url);
+    assert.equal(data.length, file.bytes);
+    if (!file.models) {
+      const original = readFileSync('public/' + file.path);
+      if (!data.equals(original)) await pixelsEqual(original, data);
+      continue;
+    }
+    const pack = gunzipSync(data);
+    let offset = 0;
+    for (const part of file.models) {
+      models.push(part.path);
+      const before = model(readFileSync('public/' + part.path));
+      const after = model(pack.subarray(offset, offset + part.bytes));
+      offset += part.bytes;
+      assert.deepEqual(after.json.accessors, before.json.accessors);
+      assert.deepEqual(after.json.meshes, before.json.meshes);
+      assert.equal(after.views.length, before.views.length);
+      for (const [i, view] of before.views.entries()) {
+        if (before.json.images?.some(image => image.bufferView === i)) await pixelsEqual(view, after.views[i]);
+        else assert.ok(view.equals(after.views[i]), part.path + ' changed geometry');
+      }
+    }
+    assert.equal(offset, pack.length);
+  }
+  assert.deepEqual(models, readdirSync('public/models').filter(n => n.endsWith('.glb')).sort().map(n => 'models/' + n));
+});

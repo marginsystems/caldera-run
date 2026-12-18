@@ -1,0 +1,101 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import sharp from 'sharp';
+
+const maps = ['spillway_lightmap.png', 'terrain_rock_4k.webp', 'terrain_sand_4k.webp', 'terrain_cycles_gi.webp'];
+
+export async function lossless(png) {
+  const webp = await sharp(png).webp({ lossless: true, effort: 4 }).toBuffer();
+  if (webp.length >= png.length) return png;
+  const pixels = data => sharp(data).ensureAlpha().raw().toBuffer();
+  return (await pixels(png)).equals(await pixels(webp)) ? webp : png;
+}
+
+// Only rewrite the self-contained GLB layout exported by our CAD pipeline.
+// Leave the BIN offsets intact. The outer gzip stream collapses zero padding.
+export async function optimizeModel(glb) {
+  const end = 20 + glb.readUInt32LE(12);
+  const json = JSON.parse(glb.toString('utf8', 20, end));
+  if (json.images?.length !== 1 || json.images[0].mimeType !== 'image/png') return glb;
+  const image = json.images[0];
+  const view = json.bufferViews[image.bufferView];
+  if (!view || view.buffer !== 0) return glb;
+  const bin = Buffer.from(glb.subarray(end + 8));
+  const start = view.byteOffset ?? 0;
+  const png = bin.subarray(start, start + view.byteLength);
+  const webp = await lossless(png);
+  if (webp === png) return glb;
+
+  png.fill(0);
+  webp.copy(bin, start);
+  view.byteLength = webp.length;
+  image.mimeType = 'image/webp';
+  for (const texture of json.textures) {
+    if (texture.source !== 0) continue;
+    texture.extensions ??= {};
+    texture.extensions.EXT_texture_webp = { source: 0 };
+    delete texture.source;
+  }
+  for (const key of ['extensionsUsed', 'extensionsRequired']) {
+    json[key] = [...new Set([...(json[key] ?? []), 'EXT_texture_webp'])];
+  }
+  const body = Buffer.from(JSON.stringify(json));
+  const padded = Buffer.alloc(Math.ceil(body.length / 4) * 4, 32);
+  body.copy(padded);
+  const result = Buffer.concat([glb.subarray(0, 20), padded, glb.subarray(end, end + 8), bin]);
+  result.writeUInt32LE(result.length, 8);
+  result.writeUInt32LE(padded.length, 12);
+  return result;
+}
+
+export function startup() {
+  let production;
+  return {
+    name: 'caldera-startup',
+    configResolved(config) { production = config.command === 'build'; },
+    async transformIndexHtml(html) {
+      const photo = await sharp('cover.jpg').resize(1000).webp({ quality: 66 }).toBuffer();
+      const css = readFileSync('src/ui/boot.css', 'utf8');
+      const image = 'data:image/webp;base64,' + photo.toString('base64');
+      return html.replace('<!-- boot-style -->', `<style>${css}</style>`)
+        .replace('<!-- boot-landscape -->', `<style>#boot-overlay{--landscape:url("${image}")}</style>`);
+    },
+    resolveId(id) { if (id === 'virtual:payload') return '\0virtual:payload'; },
+    async load(id) {
+      if (id !== '\0virtual:payload') return;
+      const files = [];
+      const models = readdirSync('public/models').filter(n => n.endsWith('.glb')).sort();
+      if (!production) {
+        const paths = [...models.map(n => 'models/' + n), ...maps.map(n => 'textures/' + n)];
+        for (const path of paths) {
+          this.addWatchFile('public/' + path);
+          files.push({ path, url: './' + path, bytes: readFileSync('public/' + path).length });
+        }
+      } else {
+        const emit = (name, source) => {
+          const hash = createHash('sha256').update(source).digest('hex').slice(0, 12);
+          const fileName = 'assets/' + hash + '-' + name;
+          this.emitFile({ type: 'asset', fileName, source });
+          return { url: './' + fileName, bytes: source.length };
+        };
+        const parts = await Promise.all(models.map(n => optimizeModel(readFileSync('public/models/' + n))));
+        const pack = gzipSync(Buffer.concat(parts), { level: 9 });
+        files.push({ ...emit('crawler.bin', pack), models: models.map((n, i) => ({
+          path: 'models/' + n, bytes: parts[i].length,
+        })) });
+        for (const name of maps) {
+          const path = 'textures/' + name;
+          const raw = readFileSync('public/' + path);
+          const data = name.endsWith('.png') ? await lossless(raw) : raw;
+          files.push({ path, ...emit(data === raw ? name : name.replace('.png', '.webp'), data) });
+        }
+        for (const name of readdirSync('public/audio').filter(n => n.endsWith('.wav'))) {
+          const fileName = 'audio/' + name;
+          this.emitFile({ type: 'asset', fileName, source: readFileSync('public/' + fileName) });
+        }
+      }
+      return 'export default ' + JSON.stringify(files);
+    },
+  };
+}

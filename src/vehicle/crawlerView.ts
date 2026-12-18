@@ -527,8 +527,8 @@ function patchGltfMaterials(
 }
 
 /** Load OpenCASCADE B-Rep CAD + Blender 4.4 Metal Cycles-baked GLB vehicle & research pod assemblies! */
-export async function loadCrawlerAssets(bounce: CalderaBounceSidecar): Promise<CrawlerAssetPack> {
-  const loader = new GLTFLoader();
+export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: THREE.LoadingManager): Promise<CrawlerAssetPack> {
+  const loader = new GLTFLoader(manager);
   const [
     hullGltf,
     serviceGltf,

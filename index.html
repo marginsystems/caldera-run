@@ -5,21 +5,68 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Caldera Run | Three.js planetary crawler driving game</title>
     <meta name="description" content="Drive CR-07 across volcanic ridges in an open-source Three.js game. Explore 120 Hz Rapier suspension, CAD-built machinery and Blender Cycles lighting." />
-    <link rel="stylesheet" href="/src/ui/hud.css" />
+    <!-- boot-style -->
   </head>
   <body>
     <canvas id="viewport"></canvas>
 
     <div id="boot-overlay">
-      <div class="boot-card">
-        <div class="boot-mark">C7</div>
-        <div class="boot-copy">
-          <div class="boot-title">CALDERA RUN</div>
-          <div class="boot-sub" id="boot-status">LOADING BLENDER CYCLES ASSETS &amp; BOUNCE-LIGHT SIDECAR...</div>
+      <div class="boot-row">
+        <div class="boot-brand">
+          <svg viewBox="0 0 36 28" aria-hidden="true"><path d="M2 4h22l4 5-6 5 6 5-4 5H2l4-6h13l2-2-2-2H8l4-5h7l2-2-2-2H6L2 4z"/></svg>
+          Margin Systems
+        </div>
+        <span class="boot-site">01 / Basalt Saddle</span>
+      </div>
+      <div>
+        <h1 class="boot-title">Caldera <span>Run</span></h1>
+        <div class="boot-row">
+          <span id="boot-status" role="status">Connecting to expedition</span>
+          <span id="boot-count" aria-hidden="true"></span>
+        </div>
+        <progress id="boot-progress" aria-label="Vehicle and terrain download"></progress>
+        <div class="boot-row boot-meta">
+          <span>CR-07 &nbsp; / &nbsp; Research pod</span>
+          <span id="boot-detail"></span>
+        </div>
+        <div id="boot-retry">
+          <button type="button" onclick="location.reload()">Retry</button>
+          <span class="boot-error" role="alert">Startup failed. Check your connection and WebGL support.</span>
+          <span class="boot-slow">Still waiting for data</span>
         </div>
       </div>
     </div>
 
+    <script>
+      // Keep recovery available even if the small entry module never arrives.
+      (() => {
+        const overlay = document.getElementById('boot-overlay');
+        function failed(event) {
+          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') {
+            overlay.classList.add('failed');
+          }
+        }
+        window.addEventListener('error', failed, true);
+        let timer;
+        const observer = new MutationObserver(records => {
+          if (overlay.classList.contains('done') || overlay.classList.contains('failed')) {
+            clearTimeout(timer);
+            observer.disconnect();
+            window.removeEventListener('error', failed, true);
+          } else if (records.some(record => record.type === 'childList')) {
+            watch();
+          }
+        });
+        function watch() {
+          clearTimeout(timer);
+          overlay.classList.remove('slow');
+          timer = setTimeout(() => overlay.classList.add('slow'), 25000);
+        }
+        observer.observe(overlay, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        watch();
+      })();
+    </script>
+    <!-- boot-landscape -->
     <div id="hud">
       <!-- Top Left: Brand -->
       <div class="hud-top-left">
@@ -177,6 +224,6 @@
       </div>
     </div>
 
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/startup.ts"></script>
   </body>
 </html>

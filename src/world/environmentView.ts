@@ -29,11 +29,11 @@ export interface EnvironmentObjects {
  * builds high-contrast fractured volcanic terrain, instanced debris & course flags (3 draw calls!),
  * natural Basalt Arch, shimmering Tidal Reef, and Spire Outpost.
  */
-export async function buildEnvironment(bounce: CalderaBounceSidecar): Promise<EnvironmentObjects> {
+export async function buildEnvironment(bounce: CalderaBounceSidecar, manager: THREE.LoadingManager): Promise<EnvironmentObjects> {
   const group = new THREE.Group();
   const concreteTex = createConcreteTextures();
-  const gltfLoader = new GLTFLoader();
-  const texLoader = new THREE.TextureLoader();
+  const gltfLoader = new GLTFLoader(manager);
+  const texLoader = new THREE.TextureLoader(manager);
 
   // Load Blender Cycles Spillway Gallery + 6-bounce lightmap, 2K Cycles full-map GI/AO,
   // and TRUE 4K (4096x4096) seamless basalt rock & wind-rippled sand textures in parallel!

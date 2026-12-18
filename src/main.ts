@@ -1,3 +1,5 @@
+import { LoadingManager } from 'three';
+import './ui/hud.css';
 import { Expedition, TAKE_SECONDS } from './sim/expedition.ts';
 import { frameExpedition } from './camera/expeditionCamera.ts';
 import { Gravel } from './fx/gravel.ts';
@@ -36,7 +38,7 @@ function getOwa(): OwaRuntime | undefined {
   return (window as unknown as { OWA?: OwaRuntime }).OWA;
 }
 
-async function main(): Promise<void> {
+export async function main(resolveAsset: (url: string) => string): Promise<void> {
   const bootStatus = document.getElementById('boot-status');
   const canvas = document.getElementById('viewport') as HTMLCanvasElement;
   const stage = new RenderStage(canvas);
@@ -53,15 +55,18 @@ async function main(): Promise<void> {
   const initialPreset = SUN_PRESETS[presetIndex]!;
   stage.applySunPreset(initialPreset);
 
-  if (bootStatus) bootStatus.textContent = 'INITIALIZING RAPIER3D WASM PHYSICS, CAD POD & BOUNCE-LIGHT SIDECAR...';
+  const manager = new LoadingManager().setURLModifier(resolveAsset);
 
   // Launch Rapier3D WASM + @marginsystems/bounce-light Web Worker IN PARALLEL with loading all CAD GLBs!
   const bouncePromise = bounce.bake(initialPreset);
   const [env, crawlerAssets] = await Promise.all([
-    buildEnvironment(bounce),
-    loadCrawlerAssets(bounce),
+    buildEnvironment(bounce, manager),
+    loadCrawlerAssets(bounce, manager),
     initRapierPhysics(),
   ]);
+  if (bootStatus) bootStatus.textContent = 'Rendering first frame';
+  // Paint the status before synchronous scene setup and shader compilation.
+  await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
   stage.scene.add(env.group);
 
   const crawlerView = new CrawlerView(bounce, crawlerAssets);
@@ -542,5 +547,3 @@ async function main(): Promise<void> {
 
   requestAnimationFrame(frame);
 }
-
-void main();

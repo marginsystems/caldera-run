@@ -1,0 +1,99 @@
+/* Inlined before any external request. Keep the HUD out of the first paint. */
+body { margin: 0; background: #121311 }
+#boot-overlay:not(.done) ~ * { display: none }
+#boot-overlay {
+  --signal: #ff6739;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  padding: 6vh 6vw;
+  padding-top: max(58px, 6vh);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #fff9ed;
+  background: #201e1b;
+  font: 600 clamp(10px, .85vw, 14px)/1.4 ui-monospace, Menlo, monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  transition: opacity .42s ease;
+}
+#boot-overlay.done { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .42s, visibility 0s .42s }
+#boot-overlay::before, #boot-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+#boot-overlay::before {
+  background: center 45% / cover no-repeat var(--landscape, none);
+  animation: approach 26s ease-out both;
+}
+#boot-overlay::after {
+  background: linear-gradient(0deg,#101211 0%,#101211ed 10%,#10121184 33%,transparent 60%,#15141385),
+    linear-gradient(90deg,#101211bd,transparent 66%);
+}
+@keyframes approach { from { transform: scale(1.075) } to { transform: scale(1) } }
+.boot-row { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+.boot-brand { display: flex; align-items: center; gap: 12px; letter-spacing: .18em }
+.boot-brand svg { width: 2.6em; fill: var(--signal) }
+.boot-title {
+  margin: 0 0 4vh -.045em;
+  font: 950 clamp(36px, min(10vw, 15vh), 176px)/.93 -apple-system, 'Arial Black', sans-serif;
+  letter-spacing: -.035em;
+}
+.boot-title span { color: var(--signal) }
+#boot-count { font: 600 clamp(23px, 2.7vw, 52px)/1 ui-monospace, Menlo, monospace; letter-spacing: -.07em }
+#boot-progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  margin: 1.8vh 0;
+  border: 0;
+  height: 5px;
+  background: #ffffff38;
+  color: var(--signal);
+  accent-color: var(--signal);
+}
+#boot-progress::-webkit-progress-bar { background: transparent }
+#boot-progress::-webkit-progress-value { background: var(--signal) }
+#boot-progress::-moz-progress-bar { background: var(--signal) }
+.boot-meta { color: #cbc7bd; font-size: .9em; letter-spacing: .08em }
+#boot-status::before {
+  content: '';
+  display: inline-block;
+  width: .63em;
+  height: .63em;
+  margin-right: .9em;
+  background: var(--signal);
+  animation: ping 1.5s infinite alternate;
+}
+@keyframes ping { to { opacity: .3 } }
+#boot-retry { display: none; margin-top: 12px; align-items: center; gap: 12px }
+#boot-retry button {
+  color: #151413;
+  background: var(--signal);
+  border: 0;
+  padding: 9px 16px;
+  text-transform: uppercase;
+  font: inherit;
+  cursor: pointer;
+}
+#boot-overlay:is(.failed,.slow) #boot-retry { display: flex }
+#boot-overlay.failed #boot-status, #boot-overlay.failed .boot-slow { display: none }
+#boot-overlay:not(.failed) .boot-error { display: none }
+@media (max-width: 590px) {
+  #boot-overlay { letter-spacing: .04em }
+  .boot-brand { letter-spacing: .09em }
+  .boot-site { display: none }
+  .boot-title { font-size: min(11vw, 12vh) }
+  .boot-meta { letter-spacing: 0 }
+}
+@media (max-height: 460px) {
+  #boot-overlay { padding: 16px 5vw 16px 65px }
+  .boot-title { margin-bottom: 2vh }
+}
+@media (prefers-reduced-motion: reduce) {
+  #boot-overlay::before, #boot-status::before { animation: none }
+}
