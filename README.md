@@ -38,6 +38,12 @@ Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Guide
 
 **4. Keep small edges steady.** The [renderer](./src/render/stage.ts) combines multisampling where supported with SMAA and texel-snapped shadows. By default, it limits extra sampling on large displays. For high-resolution captures, [request native resolution locally](http://127.0.0.1:5195/?quality=native) at up to 2× device pixel ratio.
 
+## Listen to the suspension
+
+Press **M** to enable sound, then **J** to hear the crawler lift before it moves. The same [mix](./src/audio/driveMix.ts) runs during play. Try coasting, braking and climbing in reverse. Engine pitch follows speed and throttle, the pump follows strut velocity, and only grounded bogies contribute track clatter. Pause silences the drive. A showcase started from pause plays independently and returns to silence.
+
+The seven [local samples](./public/audio) come from the ElevenLabs effects generated for the expedition film. The five loops have crossfaded seams. The brake and latch play on braking and hard landings. The browser loads the samples on first unmute and mixes them with Web Audio synthesis. No API key or external audio service is needed.
+
 ## Try a first change
 
 - **Direct a shot.** Change the eye or focus offsets in [expeditionCamera.ts](./src/camera/expeditionCamera.ts) and press J. The [expedition test](./src/sim/expedition.test.ts) checks terrain clearance and tire framing at two playback rates.

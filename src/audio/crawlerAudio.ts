@@ -1,9 +1,10 @@
 import type { CrawlerState } from '../sim/crawlerSim.ts';
 import { clamp } from '../sim/math.ts';
-import { WORLD_BOUNDS } from '../sim/worldLayout.ts';
+import { driveMix } from './driveMix.ts';
+import { Machinery } from './machinery.ts';
 
 /**
- * Procedural industrial crawler Web Audio soundscape:
+ * Sampled machinery layered with a procedural Web Audio soundscape.
  * - Heavy low-RPM diesel/electric turbine hum + overdrive jet turbine spool on Shift boost
  * - Filtered volcanic gravel & Tidal Reef splash scaled by speed
  * - Pneumatic hydraulic piston hiss on rapid suspension travel
@@ -12,6 +13,8 @@ import { WORLD_BOUNDS } from '../sim/worldLayout.ts';
  */
 export class CrawlerAudio {
   muted = true;
+  private paused = false;
+  private machinery?: Machinery;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private engineOsc: OscillatorNode | null = null;
@@ -22,6 +25,19 @@ export class CrawlerAudio {
   private gravelFilter: BiquadFilterNode | null = null;
   private hydroGain: GainNode | null = null;
 
+  setPaused(paused: boolean): void {
+    if (paused === this.paused) return;
+    this.paused = paused;
+    this.syncVolume();
+  }
+
+  private syncVolume(): void {
+    this.machinery?.reset();
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(this.muted || this.paused ? 0 : .28, this.ctx.currentTime, .025);
+    }
+  }
+
   toggleMute(): boolean {
     this.muted = !this.muted;
     if (!this.muted) {
@@ -30,9 +46,7 @@ export class CrawlerAudio {
         void this.ctx.resume();
       }
     }
-    if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.28, this.ctx.currentTime, 0.06);
-    }
+    this.syncVolume();
     return this.muted;
   }
 
@@ -47,6 +61,7 @@ export class CrawlerAudio {
     master.gain.value = 0;
     master.connect(ctx.destination);
     this.master = master;
+    this.machinery = new Machinery(ctx, master);
 
     // Deep industrial crawler engine hum
     const engFilter = ctx.createBiquadFilter();
@@ -127,7 +142,7 @@ export class CrawlerAudio {
   }
 
   playRailgun(): void {
-    if (this.muted || !this.ctx || !this.master) return;
+    if (this.muted || this.paused || !this.ctx || !this.master) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -143,7 +158,7 @@ export class CrawlerAudio {
   }
 
   playCheckpoint(isFinish = false): void {
-    if (this.muted || !this.ctx || !this.master) return;
+    if (this.muted || this.paused || !this.ctx || !this.master) return;
     const now = this.ctx.currentTime;
     const notes = isFinish ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880.0];
     notes.forEach((hz, idx) => {
@@ -164,7 +179,7 @@ export class CrawlerAudio {
 
   update(state: CrawlerState): void {
     if (
-      this.muted ||
+      this.muted || this.paused ||
       !this.ctx ||
       !this.engineOsc ||
       !this.subOsc ||
@@ -178,20 +193,18 @@ export class CrawlerAudio {
     }
     const now = this.ctx.currentTime;
     const speedNorm = clamp(Math.abs(state.forwardSpeed) / 26, 0, 1.25);
-    const freq = 38 + speedNorm * 48 + (state.boosting ? 22 : 0);
+    const mix = driveMix(state);
+    this.machinery?.update(state, mix);
+    const freq = 38 + 12 * mix.load + speedNorm * 48 + (state.boosting ? 22 : 0);
     this.engineOsc.frequency.setTargetAtTime(freq, now, 0.05);
     this.subOsc.frequency.setTargetAtTime(freq * 0.5, now, 0.05);
 
     this.turboOsc.frequency.setTargetAtTime(state.boosting ? 210 + speedNorm * 160 : 100, now, 0.08);
     this.turboGain.gain.setTargetAtTime(state.boosting ? 0.16 : 0, now, 0.06);
 
-    const inWater = state.z < -112 && state.z > -174 && state.y < WORLD_BOUNDS.waterY + 3.2;
-    this.gravelFilter.frequency.setTargetAtTime(inWater ? 920 + speedNorm * 900 : 280 + speedNorm * 650, now, 0.06);
-    this.gravelGain.gain.setTargetAtTime(Math.min(0.24, speedNorm * (inWater ? 0.22 : 0.16)), now, 0.06);
-
-    let strutActivity = 0;
-    for (const u of state.units) strutActivity += Math.abs(u.lengthVel);
-    const hydro = clamp((strutActivity - 1.2) * 0.014, 0, 0.14);
-    this.hydroGain.gain.setTargetAtTime(hydro, now, 0.04);
+    const noise = (.035 + .08 * speedNorm) * mix.gravel + (.09 + .12 * speedNorm) * mix.splash;
+    this.gravelFilter.frequency.setTargetAtTime(280 + speedNorm * 650 + mix.splash * 900, now, .06);
+    this.gravelGain.gain.setTargetAtTime(noise, now, .06);
+    this.hydroGain.gain.setTargetAtTime(.065 * mix.pump, now, .04);
   }
 }

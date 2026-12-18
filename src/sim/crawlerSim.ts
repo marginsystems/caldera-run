@@ -264,6 +264,8 @@ export interface CrawlerState {
   cameraImpulse: number;
   boostFuel: number;
   boosting: boolean;
+  driveThrottle: number;
+  braking: boolean;
   turretRecoil: number;
   topSpeedKmh: number;
   currentAirTime: number;
@@ -428,6 +430,8 @@ export function createCrawlerState(startZ = 152): CrawlerState {
     cameraImpulse: 0,
     boostFuel: 1.0,
     boosting: false,
+    driveThrottle: 0,
+    braking: false,
     turretRecoil: 0,
     topSpeedKmh: 0,
     currentAirTime: 0,
@@ -446,6 +450,9 @@ export function teleportCrawlerToZ(state: CrawlerState, targetZ: number): void {
   const slope = spineSlopeX(targetZ);
   const yaw = Math.PI + Math.atan2(-slope, 1);
   const ty = safeSpawnHullY(tx, targetZ, yaw);
+  state.driveThrottle = 0;
+  state.braking = false;
+  state.boosting = false;
   state.rapierRig.teleportTo(tx, ty, targetZ, yaw);
   syncStateFromRapier(state, 1 / 120);
   state.steerAngle = 0;
@@ -660,6 +667,8 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
     state.boostFuel = Math.min(1, state.boostFuel + dt * 0.22);
   }
 
+  state.driveThrottle = brake ? 0 : throttle;
+  state.braking = brake;
   const prevForwardSpeed = state.forwardSpeed;
 
   // Execute real Rapier3D WASM multi-body physics step!

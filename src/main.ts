@@ -196,7 +196,6 @@ async function main(): Promise<void> {
       stage.camera.copy(savedCamera);
       stage.camera.aspect = aspect;
       stage.camera.updateProjectionMatrix();
-      audio.update(sim);
       canvas.style.removeProperty('opacity');
       stage.markShadowDirty();
       env.update(simTime, sim.z);
@@ -231,6 +230,13 @@ async function main(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     const code = e.code;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (code === 'KeyM') {
+      if (!e.repeat) {
+        audio.toggleMute();
+        syncHudFlags();
+      }
+      return;
+    }
     if (code === 'KeyJ' || take) {
       e.preventDefault();
       if (!e.repeat && (code === 'KeyJ' || code === 'Escape')) toggleTake();
@@ -272,9 +278,6 @@ async function main(): Promise<void> {
         recoverCrawler(sim);
         cam.snapTo(sim, stage.camera);
       }
-    } else if (code === 'KeyM') {
-      audio.toggleMute();
-      syncHudFlags();
     } else if (code === 'KeyP' || code === 'Escape') {
       paused = !paused;
       syncHudFlags();
@@ -451,7 +454,6 @@ async function main(): Promise<void> {
       gravel.update(take.state, t - before);
       takeTracks!.update(take.state);
       motes.update(take.state.x, take.state.y, take.state.z, t);
-      audio.update(take.state);
       canvas.style.opacity = String(smoothstep(0, .55, t) * (1 - smoothstep(29, TAKE_SECONDS, t)));
     } else if (!paused) {
       const timeScale = slowmo ? 0.28 : 1.0;
@@ -514,11 +516,12 @@ async function main(): Promise<void> {
       tracks.update(sim);
       turretFx.update(dt);
       motes.update(sim.x, sim.y, sim.z, simTime);
-      audio.update(sim);
     }
 
     bounce.update(now * 0.001);
     const active = take?.state ?? sim;
+    audio.setPaused(paused && !take);
+    audio.update(active);
     const clock = take?.time ?? simTime;
     crawlerView.sync(active, clock, stage.getPreset().dir, viewDt, take?.time);
     if (take) frameExpedition(stage.camera, active, clock);
