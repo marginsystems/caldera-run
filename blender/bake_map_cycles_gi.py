@@ -70,24 +70,15 @@ def main():
     setup_cycles_metal(samples=256)
     scene = bpy.context.scene
 
-    # Warm golden canyon sky + low sun matching Caldera Run's default Low Sun preset
+    # Lighting is assigned from the runtime presets before each indirect bake.
     world = bpy.data.worlds.new('CalderaCyclesWorld')
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes.get('Background')
-    bg.inputs['Color'].default_value = (0.36, 0.44, 0.56, 1.0)
-    bg.inputs['Strength'].default_value = 0.55
-
-    # Directional sunlight (Three.js dir=(0.46, 0.56, -0.69) -> Blender (0.46, +0.69, 0.56))
     sun_data = bpy.data.lights.new('CalderaSun', type='SUN')
-    sun_data.energy = 6.2
-    sun_data.color = (1.0, 0.87, 0.68)
     sun_data.angle = math.radians(2.2)
     sun_obj = bpy.data.objects.new('CalderaSun', sun_data)
-    # Point from sun direction toward origin
     from mathutils import Vector
-    sun_dir = Vector((0.46, 0.69, 0.56)).normalized()
-    sun_obj.rotation_euler = (-sun_dir).to_track_quat('-Z', 'Y').to_euler()
     bpy.context.collection.objects.link(sun_obj)
 
     # 1) Import EXACT terrain.obj (matching Three.js WORLD_BOUNDS UV space 1:1!)
@@ -194,14 +185,20 @@ def main():
         print(f'[CYCLES MAP BAKE] Saved {tmp_png.name} ({tmp_png.stat().st_size / 1024:.1f} KB)')
         return tmp_png
 
-    # Bake 1: Pure INDIRECT 6-bounce irradiance (no direct sun, no albedo multiply -> pure bounced light!)
-    # Set terrain albedo to white (1,1,1) ONLY on pass 1? Wait: keeping warm ochre on indirect bounce
-    # lets the canyon floor bounce warm golden light onto rocks/walls and back onto floor; using pass_filter={'INDIRECT'}
-    # gives exact incoming bounced light (independent of albedo)!
-    gi_png = bake_pass('DIFFUSE', {'INDIRECT'}, 'terrain_cycles_gi', is_color=True)
+    # Match the game sun in Blender coordinates, preserving the original
+    # exposure calibration. Approximate the sky dome by its hemispheric mean.
+    for preset in data['presets']:
+        x, y, z = preset['dir']
+        sun_obj.rotation_euler = (-Vector((x, -z, y))).to_track_quat('-Z', 'Y').to_euler()
+        sun_data.color = preset['sunColor']
+        sun_data.energy = 6.2 * preset['sunIntensity'] / 3.65
+        sky = [(a+b)/2 for a, b in zip(preset['skyZenith'], preset['skyHorizon'])]
+        bg.inputs['Color'].default_value = (*sky, 1.0)
+        bg.inputs['Strength'].default_value = 1.0
+        bake_pass('DIFFUSE', {'INDIRECT'}, 'terrain_cycles_' + preset['id'], is_color=True)
 
-    # Bake 2: Real raytraced Blender Cycles Ambient & Boulder Contact Occlusion (every single rock & archway!)
-    ao_png = bake_pass('AO', None, 'terrain_cycles_ao', is_color=False)
+    # Static geometry shares the same occlusion under all three skies.
+    bake_pass('AO', None, 'terrain_cycles_ao', is_color=False)
 
     print('[CYCLES MAP GI] COMPLETE!')
 

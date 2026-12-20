@@ -27,6 +27,7 @@ import { smoothstep } from './sim/math.ts';
 import { CHECKPOINTS } from './sim/worldLayout.ts';
 import { HudController } from './ui/hud.ts';
 import { CrawlerView, loadCrawlerAssets } from './vehicle/crawlerView.ts';
+import { terrainLighting } from './gi/terrainLighting.ts';
 import { buildEnvironment } from './world/environmentView.ts';
 
 interface OwaRuntime {
@@ -129,10 +130,12 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     syncGiLabel(fpsSmoothed);
   };
 
+  const lighting = terrainLighting(env.setTerrainLight);
   const cycleSunPreset = () => {
     presetIndex = (presetIndex + 1) % SUN_PRESETS.length;
     const preset = SUN_PRESETS[presetIndex]!;
     stage.applySunPreset(preset);
+    void lighting.select(preset.id);
     env.waterMaterial.uniforms['uSunDir']!.value.set(preset.dir[0], preset.dir[1], preset.dir[2]);
     env.waterMaterial.uniforms['uSkyColor']!.value.setRGB(preset.skyHorizon[0], preset.skyHorizon[1], preset.skyHorizon[2]);
     void bounce.bake(preset, () => syncGiLabel(fpsSmoothed));
@@ -448,6 +451,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   hud.update(sim);
   hud.hideBoot();
   getOwa()?.ready?.();
+  // Give the first playable frame a chance to paint before any optional I/O.
+  requestAnimationFrame(() => setTimeout(() => void lighting.warm(), 1500));
 
   const input: ControlInput = { throttle: 0, steer: 0, brake: false, guided: true };
   let fpsPrintAccum = 0;

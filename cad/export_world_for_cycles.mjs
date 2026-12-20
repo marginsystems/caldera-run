@@ -3,6 +3,7 @@
  * all 2,400 physical boulders, and architectural boxes from src/sim/worldLayout.ts
  * so Blender 4.4 Metal GPU Cycles bakes bit-exact 6-bounce map GI & boulder contact occlusion!
  */
+import { SUN_PRESETS } from '../src/gi/bounceGI.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -65,6 +66,7 @@ fs.writeFileSync(
   path.join(OUT_DIR, 'world_scene.json'),
   JSON.stringify({
     bounds: WORLD_BOUNDS,
+    presets: SUN_PRESETS,
     archBoxes: WORLD_ARCH.boxes,
     boulders: boulders.map((b) => ({
       x: Number(b.x.toFixed(3)),

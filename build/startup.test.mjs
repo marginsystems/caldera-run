@@ -64,6 +64,14 @@ test('bootstrap stays inline and resolves runtime and CSS from a nested arcade p
   assert.doesNotMatch(html, /<script[^>]+src=/);
   const code = html.match(/<script type="module">([\s\S]+?)<\/script>/)?.[1];
   assert.ok(code);
+  // Alternate sun maps ship as separate assets, never as startup dependencies.
+  for (const preset of ['cobalt-twilight', 'overcast-steppe']) {
+    const map = output.find(item => item.fileName.startsWith('assets/' + preset + '-') && item.fileName.endsWith('.webp'));
+    assert.ok(map);
+    assert.ok(!html.includes(map.fileName));
+  }
+  assert.ok(readFileSync('public/textures/terrain_cycles_gi.webp').length <= 4553002,
+    'Mars Dusk must stay within the previous boot map budget');
   const root = 'https://example.org/b/release/';
   for (const ext of ['.css', '.js']) {
     const chunk = output.find(item => item.fileName.startsWith('assets/main-') && item.fileName.endsWith(ext));
@@ -71,4 +79,38 @@ test('bootstrap stays inline and resolves runtime and CSS from a nested arcade p
     assert.ok(code.includes(ext === '.js' ? `import("${relative}")` : relative));
     assert.equal(new URL(relative, root).href, root + chunk.fileName);
   }
+});
+
+test('late terrain light cannot overwrite the selected sky and a failed warmup retries', async t => {
+  const { terrainLighting } = await import('../src/gi/terrainLighting.ts');
+  const previous = globalThis.Image;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.Image;
+    else globalThis.Image = previous;
+  });
+  globalThis.Image = class { async decode() {} };
+  let resolveCobalt;
+  let attempts = 0;
+  const cobalt = new Promise(resolve => { resolveCobalt = resolve; });
+  const requests = t.mock.method(globalThis, 'fetch', async url => {
+    if (url.pathname.includes('cobalt')) return cobalt;
+    if (++attempts === 1) return new Response(null, { status: 503 });
+    return new Response('steppe');
+  });
+  const applied = [];
+  const lights = terrainLighting(map => applied.push(map));
+  assert.equal(requests.mock.callCount(), 0);
+  const warm = lights.warm();
+  const first = lights.select('cobalt-twilight');
+  assert.equal(requests.mock.callCount(), 1);
+  await lights.select('mars-dusk');
+  resolveCobalt(new Response('cobalt'));
+  await Promise.all([warm, first]);
+  assert.deepEqual(applied, [null, null]);
+  await lights.select('overcast-steppe');
+  assert.ok(applied.at(-1).isTexture);
+  assert.equal(attempts, 2);
+  await lights.select('cobalt-twilight');
+  assert.equal(requests.mock.callCount(), 3);
+  assert.ok(applied.at(-1).isTexture);
 });
