@@ -589,6 +589,15 @@ kbd {
   letter-spacing: 0.14em;
 }
 
+#finish-goal { color: #ede9e0; font: 13px/1.4 ui-monospace, monospace; }
+.finish-badge[data-medal="Gold"] { color: #ffdb80; }
+.finish-badge[data-medal="Silver"] { color: #c9deec; }
+.finish-badge[data-medal="Bronze"] { color: #efae83; }
+.finish-badge[data-medal]:not([data-medal=""]) { border-color: currentColor; background: #ffffff0a; }
+@media (max-height: 440px) {
+  #finish-modal { overflow-y: auto; align-items: safe center; }
+  .finish-card { padding: 10px; gap: 6px; }
+}
 .finish-grid {
   width: 100%;
   margin-top: 4px;

@@ -1,3 +1,4 @@
+import { finishResult } from './medals.ts';
 import { CAMERA_MODE_LABELS, type CameraMode } from '../camera/cinematicCamera.ts';
 import type { GiDebugMode, GiStats } from '../gi/bounceGI.ts';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
@@ -128,12 +129,16 @@ export class HudController {
     }, 2300);
   }
 
-  showFinish(elapsed: number, bestSec: number | null, isNewPb: boolean, topSpeedKmh: number, peakAirTime: number): void {
-    this.finishTimeEl.textContent = formatRunTime(elapsed);
-    this.finishBadgeEl.textContent = isNewPb ? 'NEW PERSONAL BEST!' : 'COURSE COMPLETE';
+  showFinish(elapsed: number, bestSec: number | null, isNewPb: boolean, topSpeedKmh: number, peakAirTime: number, eligible: boolean): void {
+    const { medal, goal } = finishResult(elapsed, eligible);
+    const ms = Math.round(elapsed * 1000);
+    this.finishTimeEl.textContent = `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${((ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`;
+    this.finishBadgeEl.dataset.medal = medal;
+    this.finishBadgeEl.textContent = [medal.toUpperCase(), isNewPb ? 'NEW PERSONAL BEST!' : 'COURSE COMPLETE'].filter(Boolean).join(' · ');
+    document.getElementById('finish-goal')!.textContent = goal;
     this.finishTopSpeedEl.textContent = `${Math.round(topSpeedKmh)} KM/H`;
     this.finishAirTimeEl.textContent = `${peakAirTime.toFixed(1)} S`;
-    this.finishBestEl.textContent = bestSec !== null ? formatRunTime(bestSec) : formatRunTime(elapsed);
+    this.finishBestEl.textContent = bestSec !== null ? formatRunTime(bestSec) : '—';
     this.finishModal.classList.remove('hidden');
   }
 

@@ -495,7 +495,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
         reportedFinish = true;
         audio.playCheckpoint(true);
         let isNewPb = false;
-        if (!usedZoneJump && sim.courseElapsed > 5) {
+        const eligible = !usedZoneJump && sim.courseElapsed > 5;
+        if (eligible) {
           if (bestTimeSec === null || sim.courseElapsed < bestTimeSec) {
             bestTimeSec = sim.courseElapsed;
             isNewPb = true;
@@ -508,7 +509,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
           }
           getOwa()?.score?.(Math.round(sim.courseElapsed * 1000), { unit: 'ms', board: 'caldera-run-time' });
         }
-        hud.showFinish(sim.courseElapsed, bestTimeSec, isNewPb, sim.topSpeedKmh, sim.peakAirTime);
+        hud.showFinish(sim.courseElapsed, bestTimeSec, isNewPb, sim.topSpeedKmh, sim.peakAirTime, eligible);
         getOwa()?.event?.('course_complete', { elapsed: Number(sim.courseElapsed.toFixed(2)), guided });
       }
 

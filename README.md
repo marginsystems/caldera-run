@@ -1,10 +1,10 @@
 # Caldera Run
 
-[Play in your browser](https://caldera-run.openwebarcade.com) · [Open Web Arcade listing](https://openwebarcade.com/games/caldera-run) · [Development clip on X](https://x.com/marginsystems/status/2133787568873541669)
+[Play in your browser](https://playcalderarun.com) · [Open Web Arcade listing](https://openwebarcade.com/games/caldera-run) · [Development clip on X](https://x.com/marginsystems/status/2133787568873541669)
 
 Drive CR-07, a planetary research crawler with four steering wheels and four tracked bogies, across six volcanic checkpoints. Caldera Run is an open-source **Three.js and Rapier vehicle simulation** written in TypeScript. The repository includes the parametric CAD scripts, Blender baking tools and ready-to-load models.
 
-[![CR-07 driving over a basalt ridge with its suspension extended](./cover.jpg)](https://caldera-run.openwebarcade.com)
+[![CR-07 driving over a basalt ridge with its suspension extended](./cover.jpg)](https://playcalderarun.com)
 
 **Press J for the 30-second expedition.** Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
 
