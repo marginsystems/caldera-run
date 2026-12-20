@@ -17,15 +17,13 @@ import {
   createCrawlerState,
   initRapierPhysics,
   recoverCrawler,
-  resetCourseRun,
   stepCrawler,
   teleportCrawlerToZ,
   triggerTurretRecoil,
   type ControlInput,
 } from './sim/crawlerSim.ts';
 import { smoothstep } from './sim/math.ts';
-import { PaceRover } from './world/paceRover.ts';
-import { CHECKPOINTS, RIM_GATES } from './sim/worldLayout.ts';
+import { Patrols } from './world/patrols.ts';
 import { HudController } from './ui/hud.ts';
 import { CrawlerView, loadCrawlerAssets } from './vehicle/crawlerView.ts';
 import { SkyBlend } from './gi/skyBlend.ts';
@@ -34,8 +32,6 @@ import { buildEnvironment } from './world/environmentView.ts';
 
 interface OwaRuntime {
   ready?: () => void;
-  score?: (value: number, opts?: { unit?: string; board?: string }) => void;
-  event?: (name: string, data?: Record<string, unknown>) => void;
 }
 
 function getOwa(): OwaRuntime | undefined {
@@ -53,7 +49,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   let presetIndex = 0;
   let giEnabled = true;
   let tracksDown = false;
-  let guided = true;
+  let guided = false;
   let slowmo = false;
   let paused = false;
 
@@ -98,20 +94,9 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   const cam = new CinematicCamera(canvas);
   const audio = new CrawlerAudio();
 
-  const paceRover = new PaceRover();
-  stage.scene.add(paceRover.group);
-  let pbKey = 'caldera.pb.seconds';
-  let bestTimeSec = readBest();
-  function readBest(): number | null {
-    try {
-      const parsed = Number(localStorage.getItem(pbKey));
-      if (Number.isFinite(parsed) && parsed > 5) return parsed;
-    } catch {
-      // Ignore restricted sandbox storage
-    }
-    return null;
-  }
-
+  const alert = document.getElementById('patrol-alert')!;
+  const patrols = new Patrols(sim, () => audio.playRailgun());
+  stage.scene.add(patrols.group);
   const keys = new Set<string>();
   const giStatsEl = document.getElementById('gi-stats');
 
@@ -154,25 +139,13 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     applyGiState();
   };
 
-  const startNewRun = () => {
-    tracksDown = false;
-    resetCourseRun(sim);
-    tracks.reset();
-    lastReportedCp = 0;
-    reportedFinish = false;
-    usedZoneJump = false;
-    guided = false;
-    hud.hideFinish();
-    cam.snapTo(sim, stage.camera);
-    syncHudFlags();
-  };
-
-  const sight = new SurveyAim(canvas, () => fireRailgunPulse());
+  const sight = new SurveyAim(canvas, () => fireRailgunPulse(), patrols.trace);
   let lastPulseAt = -10;
   const fireRailgunPulse = () => {
     if (paused || take || cam.mode === 'cab' || simTime - lastPulseAt < 0.38) return;
     lastPulseAt = simTime;
-    const shot = turretFx.fireFromTurret(crawlerView.barrelPivot);
+    const shot = turretFx.fireFromTurret(crawlerView.barrelPivot, patrols.trace);
+    patrols.strike(shot.target);
     triggerTurretRecoil(sim, shot.direction);
     audio.playRailgun();
   };
@@ -195,23 +168,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       cam.cycleMode();
       syncHudFlags();
     },
-    onRunAgain: startNewRun,
   });
-  hud.setBestTime(bestTimeSec);
-
-  const routeButton = document.getElementById('btn-route')!;
-  function changeRoute() {
-    if (take) return;
-    const rim = sim.gates !== RIM_GATES;
-    sim.gates = rim ? RIM_GATES : CHECKPOINTS;
-    pbKey = rim ? 'caldera.rim.seconds' : 'caldera.pb.seconds';
-    bestTimeSec = readBest();
-    hud.setBestTime(bestTimeSec);
-    routeButton.textContent = rim ? '7 · CALDERA RUN' : '7 · RIM RALLY';
-    startNewRun();
-    hud.showSplitToast(rim ? 'RIM RALLY · BEAT THE BLUE GHOST' : 'CALDERA RUN · SPIRE OUTPOST');
-  }
-  routeButton.addEventListener('click', changeRoute);
   const syncHudFlags = () => {
     hud.setFlags(guided, slowmo, audio.muted, paused, cam.mode);
   };
@@ -252,7 +209,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       lastTime = performance.now();
     }
     document.body.classList.toggle('expedition', !!take);
-    turretFx.group.visible = !take;
+    turretFx.group.visible = patrols.group.visible = !take;
     keys.clear();
     tracks.mesh.visible = !take;
     if (takeTracks) {
@@ -298,8 +255,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     }
 
     if (e.repeat) return;
-    if (code === 'Digit7') changeRoute();
-    else if (code === 'KeyQ') {
+    if (code === 'KeyQ') {
       toggleTracks();
     } else if (code === 'KeyF') {
       fireRailgunPulse();
@@ -318,12 +274,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       cam.cycleMode();
       syncHudFlags();
     } else if (code === 'KeyR') {
-      if (sim.courseComplete) {
-        startNewRun();
-      } else {
-        recoverCrawler(sim);
-        cam.snapTo(sim, stage.camera);
-      }
+      recoverCrawler(sim);
+      cam.snapTo(sim, stage.camera);
     } else if (code === 'KeyP' || code === 'Escape') {
       paused = !paused;
       syncHudFlags();
@@ -331,19 +283,13 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       hud.toggleHelp();
     } else if (code === 'KeyV') {
       hud.toggleCinemaMode();
-    } else if (code >= 'Digit1' && code <= 'Digit6') {
-      const idx = Number(code.slice(5)) - 1;
-      const cp = sim.gates[idx];
-      if (cp) {
-        usedZoneJump = true;
-        hud.hideFinish();
-        teleportCrawlerToZ(sim, cp.z + 10);
-        sim.checkpointIndex = idx;
-        sim.courseComplete = false;
-        lastReportedCp = idx;
-        reportedFinish = false;
-        cam.snapTo(sim, stage.camera);
-      }
+    } else if (/^Digit[1-7]$/.test(code) && !paused) {
+      guided = false;
+      const zones = [130,62,-12,-78,-132,-176,540];
+      teleportCrawlerToZ(sim, zones[Number(code.slice(5))-1]);
+      tracks.reset();
+      cam.snapTo(sim, stage.camera);
+      syncHudFlags();
     }
   });
 
@@ -357,9 +303,6 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   let lastTime = performance.now();
   let simTime = 0;
   let fpsSmoothed = 60;
-  let lastReportedCp = 0;
-  let reportedFinish = false;
-  let usedZoneJump = false;
 
   void bouncePromise.then((stats) => {
     if (stats) {
@@ -402,6 +345,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     stepSim: (seconds: number, boost = false) => {
       const steps = Math.max(1, Math.round(seconds * 120));
       for (let i = 0; i < steps; i++) {
+        patrols.step(1/120);
         stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown }, 1 / 120);
         if (i % 4 === 0) {
           env.wake.update(sim, 4 / 120);
@@ -409,6 +353,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
           tracks.update(sim);
         }
       }
+      patrols.sync();
       simTime += seconds;
       turretFx.update(Math.min(0.08, seconds));
       motes.update(sim.x, sim.y, sim.z, simTime);
@@ -442,9 +387,6 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     jumpToZ: (z: number, yawOffset = 0.62, pitchOffset = 0.22, zoom = 1.0, camMode: CameraMode = 'chase') => {
       cam.mode = camMode;
       teleportCrawlerToZ(sim, z);
-      const nextCp = sim.gates.findIndex((cp) => cp.z <= z + 14);
-      sim.checkpointIndex = nextCp >= 0 ? nextCp : sim.gates.length - 1;
-      sim.courseComplete = false;
       cam.setOrbit(yawOffset, pitchOffset, zoom);
       const wetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
       bounce.setWetness(wetness);
@@ -480,7 +422,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   // Give the first playable frame a chance to paint before any optional I/O.
   requestAnimationFrame(() => setTimeout(() => void lighting.warm(), 1500));
 
-  const input: ControlInput = { throttle: 0, steer: 0, brake: false, guided: true };
+  const input: ControlInput = { throttle: 0, steer: 0, brake: false, guided: false };
   let fpsPrintAccum = 0;
 
   function frame(now: number): void {
@@ -530,40 +472,10 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
       let substeps = 0;
       while (accum >= FIXED_DT && substeps < 14) {
+        patrols.step(FIXED_DT);
         stepCrawler(sim, input, FIXED_DT);
         accum -= FIXED_DT;
         substeps++;
-      }
-
-      if (sim.checkpointIndex > lastReportedCp) {
-        const cleared = sim.gates[sim.checkpointIndex - 1];
-        lastReportedCp = sim.checkpointIndex;
-        if (cleared && !sim.courseComplete) {
-          hud.showSplitToast(`${cleared.name} · ${sim.courseElapsed.toFixed(1)}S`);
-          audio.playCheckpoint(false);
-        }
-        getOwa()?.event?.('checkpoint', { index: sim.checkpointIndex, elapsed: Number(sim.courseElapsed.toFixed(2)) });
-      }
-      if (sim.courseComplete && !reportedFinish) {
-        reportedFinish = true;
-        audio.playCheckpoint(true);
-        let isNewPb = false;
-        const eligible = !usedZoneJump && sim.courseElapsed > 5;
-        if (eligible) {
-          if (bestTimeSec === null || sim.courseElapsed < bestTimeSec) {
-            bestTimeSec = sim.courseElapsed;
-            isNewPb = true;
-            hud.setBestTime(bestTimeSec);
-            try {
-              localStorage.setItem(pbKey, bestTimeSec.toFixed(2));
-            } catch {
-              // Ignore restricted storage
-            }
-          }
-          if (sim.gates === CHECKPOINTS) getOwa()?.score?.(Math.round(sim.courseElapsed * 1000), { unit: 'ms', board: 'caldera-run-time' });
-        }
-        hud.showFinish(sim.courseElapsed, bestTimeSec, isNewPb, sim.topSpeedKmh, sim.peakAirTime, eligible, sim.gates === RIM_GATES);
-        getOwa()?.event?.('course_complete', { route: sim.gates === RIM_GATES ? 'rim' : 'caldera', elapsed: Number(sim.courseElapsed.toFixed(2)), guided });
       }
 
       // Ramp Neon's bounce-light wet-specular sheen smoothly when splashing through the Tidal Reef!
@@ -574,6 +486,9 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       dust.update(sim, dt);
       gravel.update(sim, dt);
       tracks.update(sim);
+      patrols.sync();
+      const warning = patrols.units.some(u => u.status === 'hostile');
+      if (alert.hidden === warning) alert.hidden = !warning;
       turretFx.update(dt);
       motes.update(sim.x, sim.y, sim.z, simTime);
     }
@@ -590,7 +505,6 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     if (take) frameExpedition(stage.camera, active, clock);
     else cam.update(sim, stage.camera, rawDt, simTime);
     sight.update(crawlerView, stage.camera, active, !take && !paused && cam.mode !== 'cab', viewDt);
-    paceRover.update(!take && sim.gates === RIM_GATES && !usedZoneJump, sim.courseElapsed);
     const heatLive = crawlerView.getHeatShimmerData();
     if (heatLive) stage.setEngineHeatVents(heatLive.vents, heatLive.heatStrength, heatLive.trailDir);
     if (take || !paused) stage.markShadowDirty();

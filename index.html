@@ -69,6 +69,7 @@
     <!-- boot-landscape -->
     <div id="hud">
       <span id="survey-mark" hidden></span>
+      <span id="patrol-alert" role="status" hidden>HOSTILE PATROL</span>
       <!-- Top Left: Brand -->
       <div class="hud-top-left">
         <div class="brand-badge">
@@ -82,26 +83,8 @@
         </div>
       </div>
 
-      <!-- Top Center: Checkpoint Compass & Course Progress -->
-      <div class="hud-top-center">
-        <div class="waypoint-row">
-          <span class="waypoint-arrow" id="wp-arrow">▲</span>
-          <span class="waypoint-label" id="wp-label">BASALT SADDLE</span>
-          <span class="waypoint-dot">·</span>
-          <span class="waypoint-dist" id="wp-dist">84 M</span>
-        </div>
-        <div class="waypoint-segments" id="wp-segments"></div>
-        <div class="run-timer-row">
-          <span id="run-timer">00:00.0</span>
-          <span class="run-best" id="run-best"></span>
-        </div>
-        <div class="split-toast" id="split-toast"></div>
-        <div class="course-banner" id="course-banner">COURSE COMPLETE</div>
-      </div>
-
       <!-- Top Right: Controls / Status -->
       <div class="hud-top-right">
-        <button class="icon-btn" id="btn-route" title="Switch course and restart (7)">7 · RIM RALLY</button>
         <button class="icon-btn" id="btn-gi" title="Toggle Real 3-Bounce Diffuse GI (B)">
           <span class="pill-dot on" id="gi-dot"></span>
           <span id="gi-label">GI 3B</span>
@@ -151,6 +134,7 @@
         <span class="key-group"><kbd>Shift</kbd> Boost</span>
         <span class="key-group"><kbd>Q</kbd> AWD / ATD</span>
         <span class="key-group"><kbd>G</kbd> <span id="hint-guided">Guided</span></span>
+        <span class="key-group"><kbd>F</kbd> Fire</span>
         <span class="key-group"><kbd>T</kbd> <span id="hint-slowmo">Slow-mo</span></span>
         <span class="key-group"><kbd>B</kbd> Bounce</span>
         <span class="key-group"><kbd>L</kbd> Sun</span>
@@ -196,38 +180,10 @@
             <div><kbd>Mouse Drag / Scroll</kbd>: Free Orbit &amp; Zoom anytime</div>
             <div><kbd>B</kbd>: Toggle Bounce-Light Sidecar + Cycles 6B Lightmap (A/B)</div>
             <div><kbd>L</kbd>: Cycle Sun Angle &amp; Live-Rebake Bounce Worker</div>
-            <div><kbd>7</kbd> Switch between Rim Rally and the original run. Beat the blue ghost in 29 seconds.</div>
-            <div><kbd>1-6</kbd>: Jump Directly to Any Course Zone</div>
-            <div><kbd>R</kbd>: Recover Vehicle to Course Spine</div>
+            <div><kbd>7</kbd> Highlands · Patrols only return fire when hit. Land three hits to disable one.</div>
+            <div><kbd>1–6</kbd> Visit canyon landmarks</div>
+            <div><kbd>R</kbd> Recover nearby</div>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Finish Run Summary Modal -->
-    <div id="finish-modal" class="hidden">
-      <div class="finish-card">
-        <div class="finish-kicker">SPIRE OUTPOST REACHED // CR-07</div>
-        <div class="finish-time" id="finish-time">00:00.0</div>
-        <div class="finish-badge" id="finish-badge">COURSE COMPLETE</div>
-        <div id="finish-goal"></div>
-        <div class="finish-grid">
-          <div class="finish-stat">
-            <span class="finish-val" id="finish-topspeed">00 KM/H</span>
-            <span class="finish-lbl">TOP SPEED</span>
-          </div>
-          <div class="finish-stat">
-            <span class="finish-val" id="finish-airtime">0.0 S</span>
-            <span class="finish-lbl">PEAK AIRTIME</span>
-          </div>
-          <div class="finish-stat">
-            <span class="finish-val" id="finish-best">--:--.-</span>
-            <span class="finish-lbl">PERSONAL BEST</span>
-          </div>
-        </div>
-        <div class="finish-actions">
-          <button class="finish-btn primary" id="btn-run-again">NEW RUN [R]</button>
-          <button class="finish-btn" id="btn-keep-roaming">FREE ROAM</button>
         </div>
       </div>
     </div>

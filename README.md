@@ -2,7 +2,7 @@
 
 [Play in your browser](https://playcalderarun.com) · [Open Web Arcade listing](https://openwebarcade.com/games/caldera-run) · [Development clip on X](https://x.com/marginsystems/status/2133787568873541669)
 
-Drive CR-07, a planetary research crawler with four steering wheels and four tracked bogies, across six volcanic checkpoints. Caldera Run is an open-source **Three.js and Rapier vehicle simulation** written in TypeScript. The repository includes the parametric CAD scripts, Blender baking tools and ready-to-load models.
+Drive CR-07, a planetary research crawler with four steering wheels and four tracked bogies, through an open volcanic valley. Caldera Run is an open-source **Three.js and Rapier vehicle simulation** written in TypeScript. The repository includes the parametric CAD scripts, Blender baking tools and ready-to-load models.
 
 [![CR-07 driving over a basalt ridge with its suspension extended](./cover.jpg)](https://playcalderarun.com)
 
@@ -10,25 +10,11 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 **Stuck on a rock?** Press **Q** or click the drive selector. ATD lowers and powers the tracks and disengages the wheels. Use W/S to pull and A/D to pivot. Switch back to AWD to lift the tracks and drive on tires.
 
-## Can you beat 25 seconds?
+## Explore the valley
 
-[Play Caldera Run](https://playcalderarun.com/) in a desktop browser. CR-07 starts in guided cruise with sound muted. Press **W** or **↑** to take the wheel, steer with **A/D** or **←/→**, and hold **Shift** to boost. Watch the checkpoint arrow as you cross the island from Basalt Saddle to Spire Outpost.
+Start in free roam. Drive with **WASD**, boost with **Shift**, recover with **R**, or switch on guided cruise with **G**. Keys **1–6** jump to canyon landmarks, **7** takes you into the highlands.
 
-| Medal | Finish all six checkpoints in |
-| --- | --- |
-| Gold | 25.000 seconds or less |
-| Silver | 35.000 seconds or less |
-| Bronze | 50.000 seconds or less |
-
-The finish card shows your time to the millisecond and the gap to the next medal. A run of 25.475 seconds earns silver. Shave off 0.475 seconds for gold.
-
-Press **R** after finishing to start a fresh manual run, or choose **Free Roam** to explore. During a run, **R** recovers the crawler. Jumping to a zone with **1–6** turns that run into practice and skips medals, personal bests and leaderboard submissions. Finish and start a new run to compete again.
-
-## Rim Rally
-
-Press **7** or click **Rim Rally** to start in the highlands. Race through six flag pairs to Rim Pass before the blue pace rover disappears at 29 seconds. The rover follows a fixed route and you can pass through it. The highlands connect directly to the canyon. Keep driving after the finish to explore, or press **7** again to restart the original course. Rim times stay on this device and never enter the original leaderboard.
-
-Move the mouse to turn the survey turret. The range marker follows the barrel, which turns at up to 108° per second. Click or press **F** to fire in its current direction. Twin tracers light the hull, the chassis pushes back and a terrain strike throws up sparks and dust. The pulse is a survey tool and does no damage.
+Look for a patrol near Basalt Saddle and another in the highlands. They leave you alone unless hit. Aim with the mouse and wait for the range marker to show a rover. Click or press **F** to fire along the barrel. A red light warns of return fire. Break line of sight behind a ridge, drive away, or land three hits to temporarily disable the rover. Incoming pulses knock the crawler around without ending your drive.
 
 ## Run locally
 
@@ -41,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Guided cruise starts automatically with audio muted. Press a driving key to take over.
+Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Audio starts muted.
 
 | Command | What it does |
 | --- | --- |
@@ -56,7 +42,7 @@ Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Guide
 
 **2. Drive the model from physics.** [Rapier](./src/sim/rapierEngine.ts) steps at 120 Hz. The [vehicle view](./src/vehicle/crawlerView.ts) uses the simulated poses to animate wheels, track assemblies and telescoping struts. Switch to the low camera with C and press T to watch a bogie pitch as the front tire clears a rock.
 
-The terrain uses 256-sample Cycles irradiance and contact occlusion. The 2048 × 3584 bake follows the 240 × 440 m course, with roughly 12 cm between samples in each direction. Three.js r187 decodes the sRGB lighting before filtering and leaves occlusion in linear alpha. Rebuild both with `node cad/export_world_for_cycles.mjs`, run Blender in background mode with `--python blender/bake_map_cycles_gi.py`, then run `node blender/pack_terrain.mjs`.
+The terrain uses 256-sample Cycles irradiance and contact occlusion. The 2048 × 3584 bake follows the original 240 × 440 m canyon, with roughly 12 cm between samples in each direction. Three.js r187 decodes the sRGB lighting before filtering and leaves occlusion in linear alpha. Rebuild both with `node cad/export_world_for_cycles.mjs`, run Blender in background mode with `--python blender/bake_map_cycles_gi.py`, then run `node blender/pack_terrain.mjs`.
 
 The public build includes an original flight suit. The hosted game uses a separately supplied cockpit torso. For a custom production build, `CALDERA_CABIN_GLB` accepts a Y-up, forward +Z seated torso with its origin at the hips and no arms. The steering rig supplies arms and gloves.
 
@@ -79,7 +65,7 @@ The seven [local samples](./public/audio) come from the ElevenLabs effects gener
 ## Try a first change
 
 - **Direct a shot.** Change the eye or focus offsets in [expeditionCamera.ts](./src/camera/expeditionCamera.ts) and press J. The [expedition test](./src/sim/expedition.test.ts) checks terrain clearance and tire framing at two playback rates.
-- **Change the route.** Start with the checkpoints and terrain in [worldLayout.ts](./src/sim/worldLayout.ts). Use the number keys to jump between zones.
+- **Change the route.** Start with the terrain in [worldLayout.ts](./src/sim/worldLayout.ts). Use the number keys to jump between zones.
 - **Change the drive.** Edit the throttle and suspension preload curves in [expedition.ts](./src/sim/expedition.ts) to experiment without changing manual controls.
 
 ## Controls
@@ -87,13 +73,13 @@ The seven [local samples](./public/audio) come from the ElevenLabs effects gener
 | Action | Keys |
 | --- | --- |
 | AWD / ATD | Q or drive selector |
-| Survey pulse | Aim with pointer, click or press F to mark the surface. No damage. |
+| Survey pulse | Aim with the pointer, click or press F. A hit alerts the rover. |
 | Drive, steer, brake, boost | WASD or arrows, Space, Shift |
 | Guided cruise, slow motion, seismic pulse | G, T, F |
 | Camera, orbit, zoom, hide HUD | C, drag, scroll, V |
 | Start or leave the expedition | J · Esc also exits |
 | Toggle bounce lighting, cycle sun presets | B, L |
-| Jump to a checkpoint, recover | 1–6, R |
+| Canyon landmarks, highlands, recover | 1–6, 7, R |
 | Pause, toggle sound, help | P, M, H |
 
 Press **C** four times from Hero Chase for the Flight Deck windshield view.

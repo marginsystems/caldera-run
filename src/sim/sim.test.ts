@@ -18,11 +18,9 @@ before(async () => {
   await initRapierPhysics();
 });
 import {
-  CHECKPOINTS,
   collisionHeightAt,
   getWorldBoulders,
   raycastWorld,
-  spineX,
   terrainHeightAt,
   type RayHit,
 } from './worldLayout.ts';
@@ -138,11 +136,6 @@ test('Spillway Gallery roof and skylight openings match exact raycast geometry',
   const underSkylight = raycastWorld(-4, 4, -9, 0, 1, 0, 50, hit);
   assert.equal(underSkylight, false, 'Expected open skylight ray at Z=-9 to escape to sky');
 
-  for (const cp of CHECKPOINTS) {
-    assert.ok(Math.abs(cp.x - spineX(cp.z)) < 1e-6);
-    assert.ok(Number.isFinite(terrainHeightAt(cp.x, cp.z)));
-  }
-
   const sim = createCrawlerState();
   teleportCrawlerToZ(sim, -20);
   assert.ok(sim.y > terrainHeightAt(sim.x, sim.z) + 1.5);
@@ -167,7 +160,6 @@ test('ZERO wheel, bogie, or hull penetration into terrain ridges or boulders acr
       worstBogiePen = Math.max(worstBogiePen, a.maxBogiePenetration);
       worstHullPen = Math.max(worstHullPen, a.maxHullPenetration);
     }
-    if (sim.courseComplete) break;
   }
 
   assert.ok(
@@ -586,25 +578,6 @@ test('Reef contact displaces water, emits spray, then settles', async () => {
   }
 });
 
-test('Rim Rally is drivable end to end and leaves the original gates independent', async () => {
-  const {RIM_GATES,CHECKPOINTS} = await import('./worldLayout.ts');
-  const {resetCourseRun} = await import('./crawlerSim.ts');
-  const s = createCrawlerState();
-  try {
-    s.gates = RIM_GATES;
-    resetCourseRun(s);
-    for (let tick=0; tick<120*50 && !s.courseComplete; tick++) {
-      stepCrawler(s,{throttle:0,steer:0,brake:false,guided:true},1/120);
-    }
-    assert.ok(s.courseComplete, JSON.stringify([s.x,s.y,s.z,s.checkpointIndex]));
-    assert.equal(s.checkpointIndex,6);
-    s.gates = CHECKPOINTS;
-    resetCourseRun(s);
-    assert.equal(s.checkpointIndex,0);
-    assert.ok(Math.abs(s.z-152)<1); // Suspension settles on the slope during teleport.
-  } finally { s.rapierRig.world.free(); }
-});
-
 test('traverse follows the shortest arc and firing kicks the hull against the bore', async () => {
   const {slewTurret,triggerTurretRecoil} = await import('./crawlerSim.ts');
   const s = createCrawlerState();
@@ -618,4 +591,57 @@ test('traverse follows the shortest arc and firing kicks the hull against the bo
     triggerTurretRecoil(s,{x:1,y:0,z:0});
     assert.ok(body.linvel().x<before-.4 && body.linvel().x>before-.6);
   } finally { s.rapierRig.world.free(); }
+});
+
+test('patrol shots require a direct hit, clear sight and an active rover', async () => {
+  const {Patrols}=await import('../world/patrols.ts');
+  const {Vector3}=await import('three');
+  const s=createCrawlerState(152,true);
+  try {
+    let shots=0;
+    const ai=new Patrols(s,()=>shots++);
+    const [first,second]=ai.units;
+    function tick(seconds:number) {
+      for(let i=0;i<seconds*120;i++) {
+        ai.step(1/120);
+        stepCrawler(s,{throttle:0,steer:0,brake:true,guided:false},1/120);
+      }
+      ai.sync();
+    }
+    const start=first.model.chassis.position.clone();
+    const other=second.model.chassis.position.clone();
+    tick(1);
+    assert.ok(first.model.chassis.position.distanceTo(start)>2);
+    assert.ok(second.model.chassis.position.distanceTo(other)>2);
+    assert.equal(shots,0);
+    const from=new Vector3(s.x,s.y+3,s.z);
+    const dir=first.model.chassis.position.clone().sub(from).normalize();
+    ai.strike(ai.trace(from,new Vector3(0,1,0))?.target);
+    assert.equal(first.status,'neutral');
+    const hit=ai.trace(from,dir);
+    assert.equal(hit?.target,0);
+    assert.ok(hit);
+    ai.strike(hit.target);
+    assert.equal(first.status,'hostile');
+    assert.equal(second.status,'neutral');
+    tick(1);
+    assert.equal(shots,0);
+    tick(3);
+    assert.ok(shots>0);
+    ai.strike(0);
+    ai.strike(0);
+    assert.equal(first.status,'offline');
+    const count=shots;
+    tick(2);
+    assert.equal(shots,count);
+    teleportCrawlerToZ(s,540);
+    tick(1);
+    assert.equal(second.status,'neutral');
+    ai.strike(1);
+    tick(4);
+    assert.ok(shots>count);
+    teleportCrawlerToZ(s,-80);
+    tick(1);
+    assert.equal(second.status,'neutral');
+  } finally {s.rapierRig.world.free();}
 });

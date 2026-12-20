@@ -6,8 +6,7 @@ import { spineX } from './worldLayout.ts';
 export const TAKE_SECONDS = 30;
 const HZ = 120;
 
-// Give the take its own physics world. Live course timing, input, and score
-// reporting remain suspended until the player returns to the original rig.
+// Keep the live crawler and patrols suspended during the showcase.
 export class Expedition {
   readonly state = createCrawlerState(182);
   private tick = 0;

@@ -8,7 +8,7 @@ import { Machinery } from './machinery.ts';
  * - Heavy low-RPM diesel/electric turbine hum + overdrive jet turbine spool on Shift boost
  * - Filtered volcanic gravel & Tidal Reef splash scaled by speed
  * - Pneumatic hydraulic piston hiss on rapid suspension travel
- * - Punchy seismic railgun thump (F) and crisp checkpoint telemetry chime
+ * - Punchy seismic railgun thump (F)
  * Starts muted cleanly so browser autoplay & automated tests stay silent!
  */
 export class CrawlerAudio {
@@ -155,26 +155,6 @@ export class CrawlerAudio {
     g.connect(this.master);
     osc.start(now);
     osc.stop(now + 0.32);
-  }
-
-  playCheckpoint(isFinish = false): void {
-    if (this.muted || this.paused || !this.ctx || !this.master) return;
-    const now = this.ctx.currentTime;
-    const notes = isFinish ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880.0];
-    notes.forEach((hz, idx) => {
-      if (!this.ctx || !this.master) return;
-      const t0 = now + idx * 0.085;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(hz, t0);
-      g.gain.setValueAtTime(0.18, t0);
-      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
-      osc.connect(g);
-      g.connect(this.master);
-      osc.start(t0);
-      osc.stop(t0 + 0.26);
-    });
   }
 
   update(state: CrawlerState): void {

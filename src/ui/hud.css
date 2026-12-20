@@ -73,86 +73,6 @@ body {
   color: rgba(242, 241, 236, 0.65);
 }
 
-/* Top Center Waypoint Bar */
-.hud-top-center {
-  position: absolute;
-  top: 22px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
-}
-
-.waypoint-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-}
-
-.waypoint-arrow {
-  display: inline-block;
-  color: #e84b26;
-  font-size: 11px;
-  transition: transform 0.08s linear;
-}
-
-.waypoint-dot {
-  opacity: 0.45;
-}
-
-.waypoint-dist {
-  color: rgba(242, 241, 236, 0.85);
-}
-
-.waypoint-segments {
-  display: flex;
-  gap: 5px;
-}
-
-.wp-seg {
-  width: 24px;
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.25);
-  transition: background 0.25s ease;
-}
-
-.wp-seg.done {
-  background: #e84b26;
-}
-
-.wp-seg.active {
-  background: rgba(232, 75, 38, 0.72);
-  box-shadow: 0 0 8px rgba(232, 75, 38, 0.65);
-}
-
-.course-banner {
-  margin-top: 8px;
-  padding: 6px 16px;
-  border-radius: 5px;
-  background: rgba(20, 22, 22, 0.82);
-  border: 1px solid rgba(232, 75, 38, 0.6);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity 0.35s ease, transform 0.35s ease;
-}
-
-.course-banner.show {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 /* Top Right Icon Controls */
 .hud-top-right {
   position: absolute;
@@ -489,45 +409,6 @@ kbd {
   }
 }
 
-/* Live Run Timer & Split Toast */
-.run-timer-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: rgba(242, 241, 236, 0.85);
-}
-
-.run-best {
-  color: rgba(232, 75, 38, 0.95);
-  font-size: 10px;
-}
-
-.split-toast {
-  margin-top: 4px;
-  padding: 4px 12px;
-  border-radius: 4px;
-  background: rgba(16, 18, 18, 0.72);
-  border: 1px solid rgba(232, 75, 38, 0.55);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #f4f2ec;
-  opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity 0.25s ease, transform 0.25s ease;
-  pointer-events: none;
-}
-
-.split-toast.show {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 /* Overdrive Boost Thermal Bar */
 .boost-block {
   display: flex;
@@ -558,137 +439,24 @@ kbd {
   box-shadow: 0 0 10px rgba(255, 160, 56, 0.85);
 }
 
-/* Course Finish Summary Card */
-#finish-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 32;
-  display: grid;
-  place-items: center;
-  background: rgba(10, 12, 12, 0.56);
-  backdrop-filter: blur(6px);
-}
-
-#finish-modal.hidden {
-  display: none;
-}
-
-.finish-card {
-  width: min(440px, calc(100vw - 32px));
-  padding: 24px 26px;
-  border-radius: 10px;
-  background: rgba(20, 22, 22, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  text-align: center;
-}
-
-.finish-kicker {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  color: rgba(242, 241, 236, 0.62);
-}
-
-.finish-time {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 46px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  color: #f6f4ee;
-}
-
-.finish-badge {
-  padding: 4px 10px;
-  border-radius: 4px;
-  background: rgba(232, 75, 38, 0.2);
-  border: 1px solid rgba(232, 75, 38, 0.65);
-  color: #ff9d78;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-}
-
-#finish-goal { color: #ede9e0; font: 13px/1.4 ui-monospace, monospace; }
-.finish-badge[data-medal="Gold"] { color: #ffdb80; }
-.finish-badge[data-medal="Silver"] { color: #c9deec; }
-.finish-badge[data-medal="Bronze"] { color: #efae83; }
-.finish-badge[data-medal]:not([data-medal=""]) { border-color: currentColor; background: #ffffff0a; }
-@media (max-height: 440px) {
-  #finish-modal { overflow-y: auto; align-items: safe center; }
-  .finish-card { padding: 10px; gap: 6px; }
-}
-.finish-grid {
-  width: 100%;
-  margin-top: 4px;
-  padding: 12px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.finish-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.finish-val {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 15px;
-  font-weight: 800;
-  color: #f2f1ec;
-}
-
-.finish-lbl {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: rgba(242, 241, 236, 0.55);
-}
-
-.finish-actions {
-  margin-top: 6px;
-  display: flex;
-  gap: 10px;
-}
-
-.finish-btn {
-  height: 36px;
-  padding: 0 18px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f2f1ec;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  cursor: pointer;
-}
-
-.finish-btn.primary {
-  background: #e84b26;
-  border-color: #ff7c57;
-  color: #fff;
-}
-
 /* Keep the previous HUD, cinema and modal states intact across a take. */
 body.expedition { background: black; cursor: none; }
 body.expedition #hud,
-body.expedition #finish-modal,
 body.expedition #help-modal { display: none; }
 body.expedition #viewport { pointer-events: none; }
+
+#patrol-alert {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffc3a6;
+  padding: 6px 12px;
+  border-left: 2px solid #ff5627;
+  background: #381b16d9;
+  font: 700 11px ui-monospace, monospace;
+  letter-spacing: .16em;
+}
 
 #survey-mark {
   position:absolute;
@@ -713,13 +481,7 @@ body.expedition #viewport { pointer-events: none; }
   box-shadow:0 0 3px #001218;
 }
 
-#btn-route { position: absolute; right: 0; top: 40px; white-space: nowrap; }
-@media (max-width: 1100px) {
-  .hud-top-center { top: 70px; min-width: 340px; }
-}
 @media (max-width: 700px) {
   .hud-top-left { display: none; }
   .hud-top-right { right: 8px; top: 8px; }
-  .hud-top-center { top: 86px; }
-  .waypoint-row { font-size: 10px; }
 }

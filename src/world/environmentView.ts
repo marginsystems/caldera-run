@@ -5,7 +5,6 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { CalderaBounceSidecar } from '../gi/calderaBounce.ts';
 import { clamp, fbm2, hash2 } from '../sim/math.ts';
 import {
-  CHECKPOINTS, RIM_GATES,
   getWorldBoulders,
   spineX,
   TERRAIN_MESH_SPEC,
@@ -29,7 +28,7 @@ export interface EnvironmentObjects {
 
 /**
  * Loads the Blender 4.4 Cycles-baked Spillway Gallery GLB + 6-bounce path-traced lightmap,
- * builds high-contrast fractured volcanic terrain, instanced debris & course flags (3 draw calls!),
+ * builds high-contrast fractured volcanic terrain, instanced debris,
  * natural Basalt Arch, shimmering Tidal Reef, and Spire Outpost.
  */
 export async function buildEnvironment(bounce: CalderaBounceSidecar, manager: THREE.LoadingManager): Promise<EnvironmentObjects> {
@@ -967,95 +966,6 @@ float rockHeightVal = 0.5;
     buildRockChunk(heroBuckets[c]!.indices, true);
     buildRockChunk(cobbleBuckets[c]!.indices, false);
   }
-
-  // ------------------------------------------------------------------
-  // 6) INSTANCED COURSE FLAGS & STAKES (3 draw calls total instead of 420!)
-  // ------------------------------------------------------------------
-  const matPole = new THREE.MeshStandardMaterial({ color: 0xd8d8d4, roughness: 0.5, metalness: 0.35 });
-  const matFlagRed = new THREE.MeshStandardMaterial({ color: 0xe03a1e, roughness: 0.65, side: THREE.DoubleSide });
-  const matFlagWhite = new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.65, side: THREE.DoubleSide });
-  bounce.patch(matPole);
-  bounce.patch(matFlagRed);
-  bounce.patch(matFlagWhite);
-
-  const poleMats: THREE.Matrix4[] = [];
-  const redMats: THREE.Matrix4[] = [];
-  const whiteMats: THREE.Matrix4[] = [];
-  const beaconCapMats: THREE.Matrix4[] = [];
-
-  const pushFlag = (fx: number, fy: number, fz: number, h: number, side: number, withCloth: boolean, clothScale = 1) => {
-    dummy.position.set(fx, fy + h * 0.5, fz);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, h, 1);
-    dummy.updateMatrix();
-    poleMats.push(dummy.matrix.clone());
-
-    // Crisp HDR glowing trail marker LED beacon cap atop every guide stake!
-    dummy.position.set(fx, fy + h + 0.09, fz);
-    dummy.rotation.set(0, 0, 0);
-    const capScale = withCloth ? 1.25 : 0.9;
-    dummy.scale.set(capScale, capScale, capScale);
-    dummy.updateMatrix();
-    beaconCapMats.push(dummy.matrix.clone());
-
-    if (withCloth) {
-      dummy.position.set(fx + side * 0.58 * clothScale, fy + h - 0.36 * clothScale, fz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(clothScale, clothScale, 1);
-      dummy.updateMatrix();
-      redMats.push(dummy.matrix.clone());
-
-      dummy.position.set(fx + side * 0.58 * clothScale, fy + h - 0.36 * clothScale, fz + 0.02);
-      dummy.scale.set(clothScale * 0.32, clothScale, 1);
-      dummy.updateMatrix();
-      whiteMats.push(dummy.matrix.clone());
-    }
-  };
-
-  for (let fz = 613; fz >= -190; fz -= 16) {
-    if (Math.abs(fz + 23) < 30) continue;
-    const sx = spineX(fz);
-    for (const side of [-1, 1] as const) {
-      const fx = sx + side * (11.5 + hash2(fz, side * 13) * 3.5);
-      const fy = terrainHeightAt(fx, fz);
-      const isMajor = Math.abs(fz) % 32 === 0;
-      pushFlag(fx, fy, fz, isMajor ? 3.2 : 1.5, side, isMajor, 1.0);
-    }
-  }
-  for (const cp of [...CHECKPOINTS, ...RIM_GATES]) {
-    if (Math.abs(cp.z + 23) < 30) continue;
-    for (const side of [-1, 1] as const) {
-      const fx = cp.x + side * 10.5;
-      const fy = terrainHeightAt(fx, cp.z);
-      pushFlag(fx, fy, cp.z, 4.4, side, true, 1.35);
-    }
-  }
-
-  const instPoles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.06, 1, 6), matPole, Math.max(1, poleMats.length));
-  poleMats.forEach((m, i) => instPoles.setMatrixAt(i, m));
-  instPoles.instanceMatrix.needsUpdate = true;
-  group.add(instPoles);
-
-  const instRed = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.15, 0.62), matFlagRed, Math.max(1, redMats.length));
-  redMats.forEach((m, i) => instRed.setMatrixAt(i, m));
-  instRed.instanceMatrix.needsUpdate = true;
-  group.add(instRed);
-
-  const instWhite = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.15, 0.62), matFlagWhite, Math.max(1, whiteMats.length));
-  whiteMats.forEach((m, i) => instWhite.setMatrixAt(i, m));
-  instWhite.instanceMatrix.needsUpdate = true;
-  group.add(instWhite);
-
-  const matTrailLed = new THREE.MeshStandardMaterial({
-    color: 0xff8040,
-    emissive: new THREE.Color(1.0, 0.34, 0.07),
-    emissiveIntensity: 3.6,
-    roughness: 0.16,
-  });
-  const instBeaconCaps = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.095, 0.095, 0.18, 8), matTrailLed, Math.max(1, beaconCapMats.length));
-  beaconCapMats.forEach((m, i) => instBeaconCaps.setMatrixAt(i, m));
-  instBeaconCaps.instanceMatrix.needsUpdate = true;
-  group.add(instBeaconCaps);
 
   // ------------------------------------------------------------------
   // 7) SHIMMERING TURQUOISE TIDAL REEF WATER BASIN WITH SHORELINE FOAM

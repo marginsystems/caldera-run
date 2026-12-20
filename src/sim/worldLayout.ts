@@ -13,14 +13,6 @@ export const WORLD_BOUNDS = {
   waterY: -1.72,
 } as const;
 
-export interface Checkpoint {
-  readonly id: number;
-  readonly name: string;
-  readonly x: number;
-  readonly z: number;
-  readonly radius: number;
-}
-
 export interface WorldBox {
   readonly id: string;
   readonly kind: 'arch' | 'tunnel-wall' | 'tunnel-roof' | 'tunnel-pillar' | 'outpost' | 'beacon-frame';
@@ -181,21 +173,6 @@ export function terrainSurfaceAt(x: number, z: number): TerrainSurfaceSample {
   return { height, sand, waterDepth, albedo: [r, g, b] };
 }
 
-export const CHECKPOINTS: readonly Checkpoint[] = [
-  { id: 1, name: 'BASALT SADDLE', x: spineX(120), z: 120, radius: 16 },
-  { id: 2, name: 'THE ARCHWAY', x: spineX(52), z: 52, radius: 16 },
-  { id: 3, name: 'SPILLWAY GALLERY', x: spineX(-22), z: -22, radius: 15 },
-  { id: 4, name: 'HIGH BASIN', x: spineX(-88), z: -88, radius: 16 },
-  { id: 5, name: 'TIDAL REEF', x: spineX(-142), z: -142, radius: 17 },
-  { id: 6, name: 'SPIRE OUTPOST', x: spineX(-186), z: -186, radius: 18 },
-];
-
-export const RIM_START = 618;
-export const PACE_SECONDS = 29;
-const names = ['ASH CREST', 'SPLIT RIDGE', 'THE NEEDLE', 'WIND CUT', 'GLASS FLATS', 'RIM PASS'];
-export const RIM_GATES: readonly Checkpoint[] = [565, 493, 421, 349, 277, 205].map((z, i) =>
-  ({ id: i + 1, name: names[i], x: spineX(z), z, radius: 12 }));
-
 export interface WorldArchitecture {
   readonly boxes: readonly WorldBox[];
   readonly emissiveLights: readonly EmissiveLight[];
@@ -205,7 +182,7 @@ export function buildWorldArchitecture(): WorldArchitecture {
   const boxes: WorldBox[] = [];
   const emissiveLights: EmissiveLight[] = [];
 
-  // 1) NATURAL BASALT ROCK ARCH spanning checkpoint 2 (Z = +52)
+  // 1) NATURAL BASALT ROCK ARCH at the canyon bend (Z = +52)
   const archX = spineX(52);
   const archBaseY = terrainHeightAt(archX, 52);
   const basaltCol: [number, number, number] = [0.13, 0.135, 0.15];

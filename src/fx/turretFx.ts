@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { raycastWorld, type RayHit } from '../sim/worldLayout.ts';
+export type Trace = (origin: THREE.Vector3, direction: THREE.Vector3) =>
+  { distance: number; normal: THREE.Vector3; target?: number } | null;
 
 function softSpot() {
   const pixels = new Uint8Array(64*64*4).fill(255);
@@ -56,21 +57,18 @@ export class TurretPulseFx {
     return makeShot(g,this.map);
   });
   private next = 0;
-  private readonly hitScratch: RayHit = {
-    hit:false,t:0,x:0,y:0,z:0,nx:0,ny:1,nz:0,ar:0,ag:0,ab:0,er:0,eg:0,eb:0,
-  };
 
   constructor() { this.group.add(this.light); }
 
-  fireFromTurret(pivot: THREE.Object3D) {
+  fireFromTurret(pivot: THREE.Object3D, trace: Trace) {
     pivot.updateWorldMatrix(true,false);
     const matrix = pivot.matrixWorld;
     const direction = new THREE.Vector3(0,0,1).transformDirection(matrix);
     const o = new THREE.Vector3(0,.02,2.48).applyMatrix4(matrix);
     const shot = this.shots[this.next++ % this.shots.length];
-    const h = this.hitScratch;
-    shot.hit = raycastWorld(o.x,o.y,o.z,direction.x,direction.y,direction.z,195,h);
-    shot.end.copy(o).addScaledVector(direction,shot.hit ? h.t : 195);
+    const h = trace(o,direction);
+    shot.hit = !!h;
+    shot.end.copy(o).addScaledVector(direction,h?.distance ?? 195);
     shot.age = 0;
     shot.group.visible = true;
     for (const {mesh,side,start} of shot.beams) {
@@ -80,8 +78,8 @@ export class TurretPulseFx {
     this.light.position.copy(o);
     this.light.color.setHex(0x82dbff);
     this.light.intensity = 75;
-    if (shot.hit) {
-      const n = new THREE.Vector3(h.nx,h.ny,h.nz).normalize();
+    if (h) {
+      const n = h.normal;
       const rotation = new THREE.Quaternion().setFromUnitVectors(up,n);
       shot.surface.copy(shot.end).addScaledVector(n,.35);
       for (const p of shot.debris) {
@@ -93,7 +91,7 @@ export class TurretPulseFx {
       }
     }
     this.draw(shot);
-    return {hit:shot.hit,hitPoint:shot.end.clone(),direction};
+    return {hit:shot.hit,hitPoint:shot.end.clone(),direction,target:h?.target};
   }
 
   update(dt:number) {
