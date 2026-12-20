@@ -57,7 +57,7 @@ export async function buildEnvironment(bounce: CalderaBounceSidecar, manager: TH
   terrainCyclesGi.wrapS = THREE.ClampToEdgeWrapping;
   terrainCyclesGi.wrapT = THREE.ClampToEdgeWrapping;
   terrainCyclesGi.flipY = true; // Matches Blender UV v=0 (bottom) -> minZ, v=1 (top) -> maxZ 1:1!
-  terrainCyclesGi.colorSpace = THREE.NoColorSpace; // Raw sRGB decode handled in shader + linear Alpha AO
+  terrainCyclesGi.colorSpace = THREE.SRGBColorSpace; // Decode RGB before filtering. Alpha stores linear occlusion.
   terrainCyclesGi.anisotropy = 8;
   terrainCyclesGi.needsUpdate = true;
 
@@ -305,7 +305,7 @@ vec3 terWorldN = terN;
         `#include <emissivemap_fragment>
 {
   // 1) Real Blender 4.4 Metal Cycles 6-bounce full-map indirect GI (balanced against Basalt Run moody grade)
-  vec3 cyclesLinearGi = pow(max(terCyclesSample.rgb, vec3(0.0)), vec3(2.2)) * uCyclesGiEnabled;
+  vec3 cyclesLinearGi = terCyclesSample.rgb * uCyclesGiEnabled;
   totalEmissiveRadiance += diffuseColor.rgb * cyclesLinearGi * 0.62;
 
   // 2) Grounded physical Fresnel reflection inside wet puddles (rich amber/cyan reflections without blinding white hotspots!)

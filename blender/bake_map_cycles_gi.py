@@ -1,17 +1,7 @@
+"""Bake six-bounce indirect light and contact occlusion over the 240 x 440 m terrain.
+Run node cad/export_world_for_cycles.mjs first, then this script in Blender
+background mode, then node blender/pack_terrain.mjs to combine RGB and AO.
 """
-Blender 4.4 Apple Silicon Metal GPU Cycles 6-Bounce Full-Map GI & Occlusion Baker!
-
-Imports the exact 350m Caldera Run terrain mesh, all 2,400 physical boulders,
-the Basalt Arch, Spillway Gallery + emissive amber/cyan strips, and Spire Outpost,
-then path-traces TWO real Blender Cycles 2048x2048 maps onto the terrain UV space:
-  1. `public/textures/terrain_cycles_gi.webp` (RGB = 6-bounce indirect diffuse lightmap + skylight bleed,
-     captured by baking Cycles DIFFUSE indirect-only + emissive strip contribution -> zero double-direct lighting!)
-  2. `public/textures/terrain_cycles_ao.webp` (Real Cycles raytraced sky/boulder/archway contact occlusion!)
-
-Run:
-  /Applications/Blender.app/Contents/MacOS/Blender --background --python blender/bake_map_cycles_gi.py
-"""
-
 from __future__ import annotations
 import json
 import math
@@ -77,7 +67,7 @@ def make_diffuse_mat(name: str, rgb: tuple[float, float, float], emission=None, 
 
 def main():
     reset_scene()
-    setup_cycles_metal(samples=96)
+    setup_cycles_metal(samples=256)
     scene = bpy.context.scene
 
     # Warm golden canyon sky + low sun matching Caldera Run's default Low Sun preset
@@ -171,13 +161,13 @@ def main():
         o2.scale = (0.35, 3.2, 1.2)
         o2.data.materials.append(mat_cyan)
 
-    # 5) Bake 2048x2048 Cycles 6-Bounce Indirect GI + Emissive Bounce Lightmap onto terrain UV!
-    tex_size = 2048
+    # 5) Bake 2048x3584 Cycles 6-Bounce Indirect GI + Emissive Bounce Lightmap onto terrain UV!
+    width, height = 2048, 3584
     nt = mat_ter.node_tree
     bsdf = nt.nodes.get('Principled BSDF')
 
     def bake_pass(bake_type: str, pass_filter: set[str] | None, out_name: str, is_color: bool):
-        img = bpy.data.images.new(name=out_name, width=tex_size, height=tex_size, alpha=False, float_buffer=False)
+        img = bpy.data.images.new(name=out_name, width=width, height=height, alpha=False, float_buffer=False)
         img.colorspace_settings.name = 'sRGB' if is_color else 'Non-Color'
         for n in nt.nodes:
             n.select = False
@@ -190,7 +180,7 @@ def main():
         terrain_obj.select_set(True)
         bpy.context.view_layer.objects.active = terrain_obj
 
-        print(f'[CYCLES MAP BAKE] Baking {out_name} ({tex_size}x{tex_size}, {bake_type})...')
+        print(f'[CYCLES MAP BAKE] Baking {out_name} ({width}x{height}, {bake_type})...')
         if pass_filter is not None:
             bpy.ops.object.bake(type=bake_type, pass_filter=pass_filter, margin=4)
         else:

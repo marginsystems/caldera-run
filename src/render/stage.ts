@@ -455,7 +455,10 @@ function createSkyDome(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUn
   return { mesh, uniforms };
 }
 
-const SHADOW_FRUSTUM_HALF = 34;
+// r187 applies PCF offsets independently per axis. Match the light's
+// projection aspect to the texture so one snap step is valid on both axes.
+const SHADOW_FRUSTUM_HALF = 32;
+const SHADOW_HEIGHT_RATIO = 7 / 8;
 const SHADOW_MAP_SIZE = 4096;
 
 export class RenderStage {
@@ -494,7 +497,7 @@ export class RenderStage {
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 0.79;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
 
     this.scene = new THREE.Scene();
@@ -511,16 +514,17 @@ export class RenderStage {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const glRenderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) ?? '');
     this.isSoftwareGl = /swiftshader|llvmpipe|software|mesa|subzero/i.test(glRenderer);
-    this.shadowMapSize = this.isSoftwareGl ? 1024 : SHADOW_MAP_SIZE;
+    this.shadowMapSize = Math.min(this.renderer.capabilities.maxTextureSize,
+      this.isSoftwareGl ? 1024 : SHADOW_MAP_SIZE);
 
     // Texel-snapped directional shadow map with zero edge crawl
     this.sunLight = new THREE.DirectionalLight(0xffe0b8, 5.4);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
+    this.sunLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize * SHADOW_HEIGHT_RATIO);
     this.sunLight.shadow.camera.left = -SHADOW_FRUSTUM_HALF;
     this.sunLight.shadow.camera.right = SHADOW_FRUSTUM_HALF;
-    this.sunLight.shadow.camera.top = SHADOW_FRUSTUM_HALF;
-    this.sunLight.shadow.camera.bottom = -SHADOW_FRUSTUM_HALF;
+    this.sunLight.shadow.camera.top = SHADOW_FRUSTUM_HALF * SHADOW_HEIGHT_RATIO;
+    this.sunLight.shadow.camera.bottom = -SHADOW_FRUSTUM_HALF * SHADOW_HEIGHT_RATIO;
     this.sunLight.shadow.camera.near = 6;
     this.sunLight.shadow.camera.far = 185;
     this.sunLight.shadow.bias = -0.00024;

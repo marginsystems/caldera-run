@@ -50,13 +50,13 @@ Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Guide
 
 **2. Drive the model from physics.** [Rapier](./src/sim/rapierEngine.ts) steps at 120 Hz. The [vehicle view](./src/vehicle/crawlerView.ts) uses the simulated poses to animate wheels, track assemblies and telescoping struts. Switch to the low camera with C and press T to watch a bogie pitch as the front tire clears a rock.
 
-The terrain uses 96-sample Cycles irradiance and contact occlusion. Rebuild both with `node cad/export_world_for_cycles.mjs`, run Blender in background mode with `--python blender/bake_map_cycles_gi.py`, then run `node blender/pack_terrain.mjs`.
+The terrain uses 256-sample Cycles irradiance and contact occlusion. The 2048 × 3584 bake follows the 240 × 440 m course, with roughly 12 cm between samples in each direction. Three.js r187 decodes the sRGB lighting before filtering and leaves occlusion in linear alpha. Rebuild both with `node cad/export_world_for_cycles.mjs`, run Blender in background mode with `--python blender/bake_map_cycles_gi.py`, then run `node blender/pack_terrain.mjs`.
 
 The public build includes an original flight suit. The hosted game uses a separately supplied cockpit torso. For a custom production build, `CALDERA_CABIN_GLB` accepts a Y-up, forward +Z seated torso with its origin at the hips and no arms. The steering rig supplies arms and gloves.
 
 **3. Split the lighting work.** The [Cycles bake](./blender/bake_spillway_mars_cycles.py) captures indirect light on the fixed Spillway Gallery. A [Web Worker](./src/gi/calderaBounce.ts) computes a light volume the moving crawler samples. Jump to the gallery with 3 and press B to switch both layers off and on. Press L to move the sun and recalculate the volume.
 
-**4. Keep small edges steady.** The [renderer](./src/render/stage.ts) combines multisampling where supported with SMAA and texel-snapped shadows. By default, it limits extra sampling on large displays. For high-resolution captures, [request native resolution locally](http://127.0.0.1:5195/?quality=native) at up to 2× device pixel ratio.
+**4. Keep small edges steady.** The [renderer](./src/render/stage.ts) combines multisampling where supported with SMAA and texel-snapped shadows. The 4096 × 3584 sun map uses r187’s corrected rectangular PCF filtering over a 64 × 56 m area around the crawler. By default, it limits extra sampling on large displays. For high-resolution captures, [request native resolution locally](http://127.0.0.1:5195/?quality=native) at up to 2× device pixel ratio.
 
 ## Startup and asset delivery
 
