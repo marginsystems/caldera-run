@@ -1,3 +1,4 @@
+import { FADE_SECONDS, ease } from './skyBlend.ts';
 import type { MeshStandardMaterial } from 'three';
 import { createBounceArrival, type BounceArrival } from '../three-kit/bounce-light/arrival.ts';
 import {
@@ -216,6 +217,8 @@ export function buildCalderaBounceScene(preset: SunPreset): BounceScene {
     settings: {
       bounds: { minX, maxX, minZ, maxZ },
       ground,
+      // Keep even dim pages so all three skies share atlas coordinates.
+      pageThreshold: 0,
       pageMetres: 20,
       innerCells: 10,
       dirInnerCells: 5,
@@ -236,6 +239,7 @@ export class CalderaBounceSidecar {
   readonly uniforms: BounceUniforms;
   private gpuVolume: BounceGpuVolume | null = null;
   private readonly arrival: BounceArrival;
+  private fade: { elapsed: number; channels: { from: Uint8Array; to: Uint8Array; out: Uint8Array }[] } | null = null;
   private abort: AbortController | null = null;
   private enabled = true;
   private snapped = false;
@@ -256,6 +260,7 @@ export class CalderaBounceSidecar {
     this.abort?.abort();
     this.abort = new AbortController();
     this.snapped = false;
+    this.fade = null;
     const token = this.arrival.begin();
     const scene = buildCalderaBounceScene(preset);
 
@@ -263,9 +268,20 @@ export class CalderaBounceSidecar {
       signal: this.abort.signal,
       useWorker: true,
     });
-    if (!volume) return null;
+    if (!volume || !this.arrival.isCurrent(token)) return null;
 
-    this.gpuVolume = installBounceVolume(this.uniforms, volume, this.gpuVolume);
+    const current = this.gpuVolume?.volume;
+    if (current && current.pageData.length === volume.pageData.length &&
+        current.pageData.every((v, i) => v === volume.pageData[i])) {
+      // Reuse the installed textures. Snapshot their visible values on retarget.
+      this.fade = { elapsed: 0, channels: [
+        { from: current.irradianceData.slice(), to: volume.irradianceData, out: current.irradianceData },
+        { from: current.directionData.slice(), to: volume.directionData, out: current.directionData },
+      ] };
+      this.snapped = true;
+    } else {
+      this.gpuVolume = installBounceVolume(this.uniforms, volume, this.gpuVolume);
+    }
     this.statsValue = volume.stats;
     this.arrival.markReady(token);
     if (this.enabled) {
@@ -292,7 +308,17 @@ export class CalderaBounceSidecar {
     setBounceWetness(this.uniforms, wet);
   }
 
-  update(wallSeconds: number): void {
+  update(wallSeconds: number, dt: number): void {
+    if (this.fade && this.gpuVolume) {
+      this.fade.elapsed = Math.min(FADE_SECONDS, this.fade.elapsed + dt);
+      const t = ease(this.fade.elapsed / FADE_SECONDS);
+      for (const { from, to, out } of this.fade.channels) {
+        for (let i = 0; i < out.length; i++) out[i] = Math.round(from[i]! + (to[i]! - from[i]!) * t);
+      }
+      this.gpuVolume.irradiance.needsUpdate = true;
+      this.gpuVolume.direction.needsUpdate = true;
+      if (t === 1) this.fade = null;
+    }
     if (!this.enabled) {
       setBounceStrength(this.uniforms, 0);
       return;

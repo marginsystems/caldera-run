@@ -38,3 +38,35 @@ test('@marginsystems/bounce-light sidecar bakes non-empty Spillway, Canyon, and 
     `Expected turquoise blue/green dominance over Tidal Reef (${reef.irradiance.join(', ')})`,
   );
 });
+
+test('all sun bakes share page coordinates for in-place fades', () => {
+  const volumes = SUN_PRESETS.map(p => bakeBounceLight(buildCalderaBounceScene(p)));
+  const first = volumes[0]!;
+  for (const v of volumes.slice(1)) {
+    assert.deepEqual(v.pageData, first.pageData);
+    assert.equal(v.minPageX, first.minPageX);
+    assert.equal(v.minPageZ, first.minPageZ);
+    assert.equal(v.pageCols, first.pageCols);
+    assert.equal(v.atlasCols, first.atlasCols);
+    assert.equal(v.irradianceData.length, first.irradianceData.length);
+    assert.equal(v.directionData.length, first.directionData.length);
+  }
+});
+
+test('retargeting the sun preserves the visible sky and a unit light direction', async () => {
+  const { SkyBlend, FADE_SECONDS } = await import('./skyBlend.ts');
+  const sky = new SkyBlend();
+  sky.start(1);
+  sky.advance(FADE_SECONDS / 2);
+  const midway = sky.sample();
+  assert.deepEqual(sky.weights, [0.5, 0.5, 0]);
+  sky.start(2);
+  assert.deepEqual(sky.sample().dir, midway.dir);
+  assert.deepEqual(sky.sample().skyHorizon, midway.skyHorizon);
+  for (let i = 0; i < 101; i++) {
+    sky.advance(FADE_SECONDS / 100);
+    assert.ok(Math.abs(Math.hypot(...sky.sample().dir) - 1) < 1e-6);
+  }
+  assert.deepEqual(sky.weights, [0, 0, 1]);
+  assert.equal(sky.advance(1), false);
+});

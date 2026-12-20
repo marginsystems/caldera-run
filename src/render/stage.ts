@@ -477,7 +477,12 @@ export class RenderStage {
   private readonly smaaPass: SMAAPass;
   private readonly skyUniforms: Record<string, THREE.IUniform>;
   private readonly pmrem: THREE.PMREMGenerator;
-  private envRT: THREE.WebGLRenderTarget | null = null;
+  private readonly skies: THREE.WebGLRenderTarget[] = [];
+  private readonly skyMix = {
+    skyB: { value: null as THREE.Texture | null },
+    skyC: { value: null as THREE.Texture | null },
+    skyWeights: { value: new THREE.Vector3(1, 0, 0) },
+  };
   private currentPreset!: SunPreset;
   private readonly isSoftwareGl: boolean;
   private readonly shadowMapSize: number;
@@ -568,7 +573,9 @@ export class RenderStage {
     window.addEventListener('resize', () => this.resize());
   }
 
-  applySunPreset(preset: SunPreset): void {
+  applySunPreset(preset: SunPreset, weights: readonly number[]): void {
+    this.skyMix.skyWeights.value.fromArray(weights);
+    this.scenePass.shadowDirty = true;
     this.currentPreset = preset;
     this.sunVec.set(preset.dir[0], preset.dir[1], preset.dir[2]).normalize();
     // Build orthonormal basis for light-space texel snapping
@@ -605,20 +612,62 @@ export class RenderStage {
       preset.skyZenith[2] * 0.55 + preset.skyHorizon[2] * 0.45,
     );
 
+  }
+
+  // Capture one filtered cubemap per visited endpoint, never one per frame.
+  prepareSky(index: number, preset: SunPreset): void {
+    if (this.skies[index]) return;
     const envScene = new THREE.Scene();
     const envSky = createSkyDome();
-    envSky.uniforms['uSunDir']!.value.copy(this.sunVec);
+    envSky.uniforms['uSunDir']!.value.set(...preset.dir);
     envSky.uniforms['uZenith']!.value.setRGB(preset.skyZenith[0], preset.skyZenith[1], preset.skyZenith[2]);
     envSky.uniforms['uHorizon']!.value.setRGB(preset.skyHorizon[0], preset.skyHorizon[1], preset.skyHorizon[2]);
     envSky.uniforms['uSunColor']!.value.setRGB(preset.sunColor[0], preset.sunColor[1], preset.sunColor[2]);
     envScene.add(envSky.mesh);
-    this.envRT?.dispose();
-    this.envRT = this.pmrem.fromScene(envScene, 0.035);
-    this.scene.environment = this.envRT.texture;
+    const target = this.pmrem.fromScene(envScene, 0.035);
+    this.skies[index] = target;
+    this.scene.environment = this.skies[0]!.texture;
+    this.skyMix.skyB.value = this.skies[1]?.texture ?? this.skies[0]!.texture;
+    this.skyMix.skyC.value = this.skies[2]?.texture ?? this.skies[0]!.texture;
     this.scene.environmentIntensity = 0.34;
     this.scenePass.shadowDirty = true;
     envSky.mesh.geometry.dispose();
     (envSky.mesh.material as THREE.Material).dispose();
+  }
+
+  // Retain the standard material's roughness-dependent r187 PMREM sampling.
+  bindSkyReflections(): void {
+    const seen = new Set<THREE.Material>();
+    const uniforms = this.skyMix;
+    const ibl = THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll(
+      'textureLod( envMap,', 'sampleSky(');
+    this.scene.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+        if (!(material instanceof THREE.MeshStandardMaterial) || material.envMap || seen.has(material)) continue;
+        seen.add(material);
+        const prior = material.onBeforeCompile.bind(material);
+        const key = material.customProgramCacheKey();
+        material.customProgramCacheKey = () => key + '-sky-mix';
+        material.onBeforeCompile = (shader, renderer) => {
+          prior(shader, renderer);
+          Object.assign(shader.uniforms, uniforms);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>', `
+            #ifdef ENVMAP_TYPE_PMREM
+            uniform samplerCube skyB, skyC;
+            uniform vec3 skyWeights;
+            vec4 sampleSky(vec3 dir, float level) {
+              vec4 radiance = vec4(0.);
+              if (skyWeights.x > 0.) radiance += skyWeights.x * textureLod(envMap, dir, level);
+              if (skyWeights.y > 0.) radiance += skyWeights.y * textureLod(skyB, dir, level);
+              if (skyWeights.z > 0.) radiance += skyWeights.z * textureLod(skyC, dir, level);
+              return radiance;
+            }
+            #endif
+          ` + ibl);
+        };
+      }
+    });
   }
 
   setAirEnabled(on: boolean): void {

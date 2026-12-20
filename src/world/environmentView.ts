@@ -22,7 +22,7 @@ export interface EnvironmentObjects {
   readonly waterMaterial: THREE.ShaderMaterial;
   readonly radarDish: THREE.Object3D;
   readonly galleryLights: THREE.PointLight[];
-  readonly setTerrainLight: (map: THREE.Texture | null) => void;
+  readonly setTerrainLight: (cobalt: THREE.Texture | null, steppe: THREE.Texture | null, weights: readonly number[]) => void;
   readonly setBakedLightmapEnabled: (on: boolean) => void;
   readonly update: (time: number, crawlerZ: number) => void;
 }
@@ -108,7 +108,8 @@ export async function buildEnvironment(bounce: CalderaBounceSidecar, manager: TH
     uSandTex: { value: sandTex4k },
     uTerrainGi: { value: terrainCyclesGi },
     uAlternateLight: { value: terrainCyclesGi as THREE.Texture },
-    uUseAlternate: { value: false },
+    uSteppeLight: { value: terrainCyclesGi as THREE.Texture },
+    uLightWeights: { value: new THREE.Vector3(1, 0, 0) },
     uCyclesGiEnabled: { value: 1.0 },
     uTime: { value: 0.0 },
     uWorldMin: { value: new THREE.Vector2(WORLD_BOUNDS.minX, WORLD_BOUNDS.minZ) },
@@ -144,7 +145,8 @@ uniform sampler2D uRockTex;
 uniform sampler2D uSandTex;
 uniform sampler2D uTerrainGi;
 uniform sampler2D uAlternateLight;
-uniform bool uUseAlternate;
+uniform sampler2D uSteppeLight;
+uniform vec3 uLightWeights;
 uniform float uCyclesGiEnabled;
 uniform float uTime;
 uniform vec2 uWorldMin;
@@ -209,7 +211,9 @@ float terSandTex = clamp(terSand4k.r * 0.78 + terSandMicro * 0.22, 0.0, 1.0);
 
 vec2 terGiUv = clamp((vTerPos.xz - uWorldMin) / uWorldSize, vec2(0.001), vec2(0.999));
 vec4 terCyclesSample = texture2D(uTerrainGi, terGiUv);
-if (uUseAlternate) terCyclesSample.rgb = texture2D(uAlternateLight, terGiUv).rgb;
+terCyclesSample.rgb *= uLightWeights.x;
+if (uLightWeights.y > 0.0) terCyclesSample.rgb += uLightWeights.y * texture2D(uAlternateLight, terGiUv).rgb;
+if (uLightWeights.z > 0.0) terCyclesSample.rgb += uLightWeights.z * texture2D(uSteppeLight, terGiUv).rgb;
 float terCyclesAo = mix(1.0, clamp(0.32 + terCyclesSample.a * 0.78, 0.30, 1.04), uCyclesGiEnabled);
 
 // Deterministic wet puddle basins & damp porous seepage (Spillway Gallery, Canyon hollows, Tidal Reef!)
@@ -1153,9 +1157,10 @@ float rockHeightVal = 0.5;
     waterMaterial,
     radarDish,
     galleryLights,
-    setTerrainLight(map) {
-      terrainUniforms.uAlternateLight.value = map ?? terrainCyclesGi;
-      terrainUniforms.uUseAlternate.value = map !== null;
+    setTerrainLight(cobalt, steppe, weights) {
+      terrainUniforms.uAlternateLight.value = cobalt ?? terrainCyclesGi;
+      terrainUniforms.uSteppeLight.value = steppe ?? terrainCyclesGi;
+      terrainUniforms.uLightWeights.value.fromArray(weights);
     },
     setBakedLightmapEnabled(on: boolean) {
       terrainUniforms.uCyclesGiEnabled.value = on ? 1.0 : 0.0;

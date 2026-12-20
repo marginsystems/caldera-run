@@ -1,3 +1,5 @@
+import { SkyBlend } from './skyBlend.ts';
+import { SUN_PRESETS } from './bounceGI.ts';
 import { SRGBColorSpace, Texture } from 'three';
 
 const maps = new Map([
@@ -5,12 +7,13 @@ const maps = new Map([
   ['overcast-steppe', new URL('./overcast-steppe.webp', import.meta.url)],
 ]);
 
-// Keep the two optional files compressed until selected. Only one additional
-// texture should ever be resident on the GPU alongside the default GI/AO map.
-export function terrainLighting(apply: (map: Texture | null) => void) {
+// Only retain decoded maps while contributing to the visible blend.
+export function terrainLighting(apply: (cobalt: Texture | null, steppe: Texture | null, weights: readonly number[]) => void) {
   const cache = new Map<string, Promise<Blob>>();
   let generation = 0;
-  let active: Texture | null = null;
+  const blend = new SkyBlend();
+  const textures = new Map<number, Texture>();
+  let waiting = false;
 
   function download(id: string, url: URL, priority: RequestPriority) {
     const pending = cache.get(id);
@@ -35,13 +38,27 @@ export function terrainLighting(apply: (map: Texture | null) => void) {
         catch { /* Selection will retry. Optional maps never block play. */ }
       }
     },
+    update(dt: number) {
+      if (waiting || !blend.advance(dt)) return;
+      const w = blend.weights;
+      for (const [index, map] of textures) {
+        if (w[index] === 0) {
+          textures.delete(index);
+          map.dispose();
+        }
+      }
+      apply(textures.get(1) ?? null, textures.get(2) ?? null, w);
+    },
     async select(id: string) {
       const token = ++generation;
-      apply(null);
-      active?.dispose();
-      active = null;
+      const index = SUN_PRESETS.findIndex(p => p.id === id);
       const url = maps.get(id);
-      if (!url) return;
+      waiting = false;
+      if (!url || textures.has(index)) {
+        blend.start(url ? index : 0);
+        return;
+      }
+      waiting = true;
       let src: string | undefined;
       try {
         const blob = await download(id, url, 'high');
@@ -50,17 +67,20 @@ export function terrainLighting(apply: (map: Texture | null) => void) {
         image.src = src = URL.createObjectURL(blob);
         await image.decode();
         if (token !== generation) return;
-        active = new Texture(image);
+        const active = new Texture(image);
         active.colorSpace = SRGBColorSpace;
         active.anisotropy = 8;
         active.needsUpdate = true;
-        apply(active);
+        textures.set(index, active);
+        blend.start(index);
       } catch (error) {
         if (token === generation) {
           cache.delete(id);
+          blend.start(0);
           console.warn('Using default terrain lighting for', id, error);
         }
       } finally {
+        if (token === generation) waiting = false;
         if (src) URL.revokeObjectURL(src);
       }
     },
