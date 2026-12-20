@@ -4,16 +4,17 @@ import type { CrawlerState } from '../sim/crawlerSim.ts';
 import { clamp, lerp, smoothstep, stepSpring, wrapAngle, type SpringAxis } from '../sim/math.ts';
 import { raycastWorld, terrainHeightAt, type RayHit } from '../sim/worldLayout.ts';
 
-export type CameraMode = 'chase' | 'bogie' | 'tactical' | 'director';
+export type CameraMode = 'chase' | 'bogie' | 'tactical' | 'director' | 'cab';
 
 export const CAMERA_MODE_LABELS: Record<CameraMode, string> = {
   chase: 'Hero Chase',
   bogie: 'Low Bogie',
   tactical: 'Tactical 3/4',
   director: 'AAA Director',
+  cab: 'Flight Deck',
 };
 
-const MODE_ORDER: readonly CameraMode[] = ['chase', 'bogie', 'tactical', 'director'];
+const MODE_ORDER: readonly CameraMode[] = ['chase', 'bogie', 'tactical', 'director', 'cab'];
 
 /**
  * AAA Spring-Gimbal Cinematic Camera Controller:
@@ -121,6 +122,17 @@ export class CinematicCamera {
   }
 
   update(state: CrawlerState, camera: THREE.PerspectiveCamera, dt: number, elapsed: number): void {
+    if (this.mode === 'cab') {
+      camera.quaternion.set(state.qx,state.qy,state.qz,state.qw);
+      camera.position.set(-.60,1.67,8.45).applyQuaternion(camera.quaternion);
+      camera.position.x += state.x;
+      camera.position.y += state.y;
+      camera.position.z += state.z;
+      camera.rotateX(-.04);
+      camera.fov = 21;
+      camera.updateProjectionMatrix();
+      return;
+    }
     const safeDt = Math.min(dt, 0.05);
     this.idleSinceDrag += safeDt;
 

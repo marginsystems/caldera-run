@@ -223,6 +223,7 @@ export interface RapierStepInput {
   readonly kneel?: number;
   readonly boost: boolean;
   readonly trackAssist?: number;
+  readonly trackDrive?: boolean;
   readonly travel?: number;
 }
 
@@ -752,6 +753,10 @@ export class RapierCrawlerRig {
       if (input.brake) {
         w.spinJoint.setMotorMaxForce(cfg.wheelBrakeMaxTorque);
         w.spinJoint.configureMotorVelocity(0, 95000);
+      } else if (input.trackDrive) {
+        // Disengage the axle clutch completely, including motor drag.
+        w.spinJoint.setMotorMaxForce(0);
+        w.spinJoint.configureMotorVelocity(0, 0);
       } else if (Math.abs(effThrottle) > 0.03) {
         w.spinJoint.setMotorMaxForce(maxTorque);
         w.spinJoint.configureMotorVelocity(targetOmega, 130000);
@@ -797,6 +802,7 @@ export class RapierCrawlerRig {
           true,
         );
       }
+      if (travel !== undefined && !input.trackDrive && !input.brake) continue;
       const bq = bg.bogieBody.rotation();
       const bFwd = rotateVecByQuat({ x: 0, y: 0, z: 1 }, bq);
       const bRight = rotateVecByQuat({ x: 1, y: 0, z: 0 }, bq);
@@ -811,7 +817,7 @@ export class RapierCrawlerRig {
           ? clamp(1 - Math.max(0, vLong) / topSpeed, 0, 1)
           : clamp(1 - Math.max(0, -vLong) / cfg.maxReverseSpeed, 0, 1);
         const thrust = (input.boost ? cfg.bogieBoostThrust : cfg.bogieDriveThrust) * effThrottle * (0.45 + 0.55 * headroom);
-        fLong = thrust;
+        fLong = input.trackDrive ? thrust * Math.min(1, headroom * 5) : thrust;
       } else {
         fLong = -vLong * 650;
       }
@@ -822,7 +828,7 @@ export class RapierCrawlerRig {
       const command = clamp(effThrottle + bg.side * input.steer, -1, 1);
       if (assist > 0 && command !== 0) {
         const pull = pivot ? clamp(command * 200000 - vLong * 60000, -220000, 220000)
-          : command * 105000 - vLong * 5000;
+          : command * 180000 - vLong * 9500;
         fLong += (pull - fLong) * assist;
       }
       // Track grousers resist sideways sliding cleanly without snagging forward motion
@@ -1069,7 +1075,7 @@ export class RapierCrawlerRig {
       const command = input ? clamp(input.throttle + bg.side * input.steer, -1, 1) : 0;
       const slip = input && assist && command !== 0 && this.prevGrounded[bg.unitIndex]
         ? clamp(command * 4 - vTrack, -1.5, 1.5) * assist : 0;
-      bg.spinPhase += ((vTrack + slip) / 0.50) * dt;
+      if (this.prevGrounded[bg.unitIndex]) bg.spinPhase += ((vTrack + slip) / 0.50) * dt;
 
       const c = queryContact(bg.colliders, bt, bq, 0.50);
       const wasG = this.prevGrounded[bg.unitIndex]!;

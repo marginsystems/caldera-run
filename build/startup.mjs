@@ -96,6 +96,11 @@ export function startup() {
           return { url: './' + fileName, bytes: source.length };
         };
         const parts = await Promise.all(models.map(n => optimizeModel(readFileSync('public/models/' + n))));
+        // Optional seated torso is included only in the playable payload.
+        if (process.env.CALDERA_CABIN_GLB) {
+          parts.push(readFileSync(process.env.CALDERA_CABIN_GLB));
+          models.push('cabin.glb');
+        }
         const pack = gzipSync(Buffer.concat(parts), { level: 9 });
         files.push({ ...emit('crawler.bin', pack), models: models.map((n, i) => ({
           path: 'models/' + n, bytes: parts[i].length,

@@ -328,7 +328,7 @@ function createVolumetricAirPass(depthTexture: THREE.DepthTexture): ShaderPass {
         float hMask = 0.0;
         if (uHeatStrength > 0.01) {
           hMask = max(
-            max(heatPlumeMask(vUv, depth, uHeatVent0, uHeatWind), heatPlumeMask(vUv, depth, uHeatVent1, uHeatWind)),
+            heatPlumeMask(vUv, depth, uHeatVent1, uHeatWind),
             heatPlumeMask(vUv, depth, uHeatVent2, uHeatWind)
           );
         }

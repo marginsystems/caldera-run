@@ -689,3 +689,26 @@ body.expedition #hud,
 body.expedition #finish-modal,
 body.expedition #help-modal { display: none; }
 body.expedition #viewport { pointer-events: none; }
+
+#survey-mark {
+  position:absolute;
+  transform:translate(-50%,14px);
+  font:600 11px ui-monospace,monospace;
+  text-shadow:0 1px 3px #001218;
+  color:#aaffff;
+  white-space:nowrap;
+  pointer-events:none;
+}
+#survey-mark::before {
+  content:"";
+  position:absolute;
+  left:50%;
+  top:-14px;
+  transform:translate(-50%,-50%);
+  width:16px;
+  height:16px;
+  border:1.5px solid currentColor;
+  border-radius:50%;
+  background:radial-gradient(circle,currentColor 1.6px,transparent 2px);
+  box-shadow:0 0 3px #001218;
+}

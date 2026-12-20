@@ -443,16 +443,16 @@ test('REAL 6-DOF 2-MASS SUSPENSION PHYSICS: static mid-stroke equilibrium, smoot
   assert.ok(maxAirUnits >= 4, `Expected wheels to lift off ridges at high speed, maxAirUnits=${maxAirUnits}`);
 });
 
-test('middle tracks pull CR-07 over a course boulder where ordinary drive stalls', () => {
+test('ATD pulls CR-07 over a course boulder where AWD stalls', () => {
   // Centre the front right bogie over the same basalt rock in two fresh worlds.
   const rock = getWorldBoulders().find(b => Math.abs(b.x + 1.016) < 0.01 && Math.abs(b.z + 141.434) < 0.01)!;
   function distance(tracks: boolean) {
-    const s = createCrawlerState();
+    const s = createCrawlerState(152, true);
     try {
-      s.rapierRig.teleportTo(rock.x + 2, collisionHeightAt(rock.x, rock.z) + 4, rock.z + 2, Math.PI);
+      s.rapierRig.teleportTo(rock.x + 2, collisionHeightAt(rock.x, rock.z) + 4, rock.z + 2, Math.PI, 0);
       for (let i = 0; i < 100; i++) stepCrawler(s, { guided: false, brake: true, throttle: 0, steer: 0 }, 1 / 120);
       const start = s.z;
-      for (let i = 0; i < 120; i++) stepCrawler(s, { guided: false, brake: false, throttle: 1, steer: 0, tracks }, 1 / 120);
+      for (let i = 0; i < 120; i++) stepCrawler(s, { guided: false, brake: false, throttle: 1, steer: 0, tracksDown: tracks }, 1 / 120);
       return start - s.z;
     } finally { s.rapierRig.dispose(); }
   }
@@ -464,12 +464,12 @@ test('opposing treads pivot both ways from rest and release cleanly', () => {
   for (const steer of [-1, 1]) {
     const s = createCrawlerState();
     try {
-      const input = { guided: false, brake: false, throttle: 0, steer, tracks: true };
+      const input = { guided: false, brake: false, throttle: 0, steer, tracksDown: true };
       const start = s.yaw;
       for (let i = 0; i < 240; i++) stepCrawler(s, input, 1 / 120);
       assert.ok(-steer * Math.sin(s.yaw - start) > 0.25);
       for (const b of s.rapierRig.bogies) assert.ok(b.spinPhase * b.side * steer > 0);
-      for (const override of [{ tracks: false }, { brake: true }, { guided: true }, { boost: true }]) {
+      for (const override of [{ tracksDown: false }, { brake: true }, { guided: true }, { boost: true }]) {
         stepCrawler(s, { ...input, ...override }, 1 / 120);
         assert.equal(s.trackAssist, 0);
       }
@@ -481,19 +481,19 @@ test('opposing treads pivot both ways from rest and release cleanly', () => {
   }
 });
 
-test('Player hydraulics stow, jack the wheels clear, retract and deploy temporarily for E', () => {
+test('Player hydraulics stow, jack the wheels clear, retract and stay latched', () => {
   const s = createCrawlerState(-20, true);
   const pods = s.units.filter(u => u.spec.kind === 'bogie');
   const wheels = s.units.filter(u => u.spec.kind === 'wheel');
-  function run(tracksDown: boolean, tracks = false) {
+  function run(tracksDown: boolean) {
     for (let i=0; i<360; i++) {
-      stepCrawler(s, {guided:false, brake:false, steer:0, throttle:0, tracksDown, tracks}, 1/120);
+      stepCrawler(s, {guided:false, brake:false, steer:0, throttle:0, tracksDown}, 1/120);
     }
   }
   try {
     assert.ok(pods.every(u => !u.grounded), 'stowed at spawn');
-    for (const temporary of [false, true]) {
-      run(!temporary, temporary);
+    for (let cycle=0; cycle<2; cycle++) {
+      run(true);
       assert.ok(pods.every(u => u.grounded));
       const lowestTyre = Math.min(...wheels.map(u => u.localPosY - u.spec.contactRadius));
       assert.ok(pods.every(u => u.localPosY - u.spec.contactRadius < lowestTyre - 0.1));

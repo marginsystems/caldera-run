@@ -77,7 +77,7 @@ def make_diffuse_mat(name: str, rgb: tuple[float, float, float], emission=None, 
 
 def main():
     reset_scene()
-    setup_cycles_metal(samples=48)
+    setup_cycles_metal(samples=96)
     scene = bpy.context.scene
 
     # Warm golden canyon sky + low sun matching Caldera Run's default Low Sun preset

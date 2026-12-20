@@ -1,3 +1,4 @@
+import { SurveyAim } from './vehicle/surveyAim.ts';
 import { LoadingManager } from 'three';
 import './ui/hud.css';
 import { Expedition, TAKE_SECONDS } from './sim/expedition.ts';
@@ -151,12 +152,13 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     syncHudFlags();
   };
 
+  const sight = new SurveyAim(canvas, () => fireRailgunPulse());
   let lastPulseAt = -10;
   const fireRailgunPulse = () => {
-    if (simTime - lastPulseAt < 0.38) return;
+    if (paused || take || cam.mode === 'cab' || simTime - lastPulseAt < 0.38) return;
     lastPulseAt = simTime;
     triggerTurretRecoil(sim);
-    crawlerView.sync(sim);
+    sight.update(crawlerView, stage.camera, sim, true);
     turretFx.fireFromTurret(crawlerView.barrelPivot);
     audio.playRailgun();
   };
@@ -261,7 +263,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     }
     keys.add(code);
 
-    if (code === 'KeyE' || code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' || code === 'ShiftLeft' || code === 'ShiftRight' || code.startsWith('Arrow')) {
+    if (code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' || code === 'ShiftLeft' || code === 'ShiftRight' || code.startsWith('Arrow')) {
       if (guided) {
         guided = false;
         syncHudFlags();
@@ -487,11 +489,10 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       input.steer = str;
       input.brake = keys.has('Space');
       input.guided = guided;
-      input.tracks = keys.has('KeyE');
       input.tracksDown = tracksDown;
-      const label = input.tracks ? 'E · TRACK DRIVE' : tracksDown
-        ? (sim.trackTravel < 0.999 ? 'LOWERING…' : 'Q · RAISE TRACKS')
-        : (sim.trackTravel > 0.001 ? 'RAISING…' : 'Q · LOWER TRACKS');
+      const label = tracksDown
+        ? (sim.trackTravel < 0.999 ? 'ATD · LOWERING…' : 'Q · ATD → AWD')
+        : (sim.trackTravel > 0.001 ? 'AWD · RAISING…' : 'Q · AWD → ATD');
       if (lift.textContent !== label) lift.textContent = label;
       lift.setAttribute('aria-pressed', String(tracksDown));
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -554,6 +555,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     crawlerView.sync(active, clock, stage.getPreset().dir, viewDt, take?.time);
     if (take) frameExpedition(stage.camera, active, clock);
     else cam.update(sim, stage.camera, rawDt, simTime);
+    sight.update(crawlerView, stage.camera, active, !take && !paused && cam.mode !== 'cab');
     const heatLive = crawlerView.getHeatShimmerData();
     if (heatLive) stage.setEngineHeatVents(heatLive.vents, heatLive.heatStrength, heatLive.trailDir);
     if (take || !paused) stage.markShadowDirty();

@@ -54,7 +54,7 @@ export class BlueExhaust {
     });
     for (const side of [-1,1]) {
       const jet = new THREE.Mesh(box, material);
-      jet.position.set(side*0.68, 2.32, -7.22);
+      jet.position.set(side*0.68, 2.418, -7.22);
       this.jets.add(jet);
     }
     parent.add(this.jets);

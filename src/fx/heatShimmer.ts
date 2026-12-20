@@ -24,7 +24,7 @@ export class EngineHeatShimmer {
   private readonly trailWorldDir = new THREE.Vector3(0, 1, 0);
   private readonly tmpWorldFwd = new THREE.Vector3();
   private readonly tmpWorldUp = new THREE.Vector3();
-  private smoothedHeat = 0.22;
+  private smoothedHeat = 0;
 
   constructor() {
     // Deep recessed RTG blackbody thermal core glow nested cleanly beneath the 5 active roof louvers
@@ -51,10 +51,10 @@ export class EngineHeatShimmer {
     dt: number,
   ): { vents: readonly THREE.Vector3[]; heatStrength: number; trailDir: THREE.Vector3 } {
     const speedAbs = Math.abs(forwardSpeed);
-    // Whisper-subtle thermal mirage at idle/crawl, rising cleanly during high-speed runs & Shift overdrive!
+    // Refraction is gated immediately on boost release.
     const targetHeat = boosting
       ? 1.25
-      : Math.min(0.68, 0.16 + speedAbs * 0.022);
+      : 0;
     this.smoothedHeat += (targetHeat - this.smoothedHeat) * Math.min(1, Math.max(0.05, dt * 4.0));
 
     // Gentle steady RTG blackbody core warmth beneath the 5 active roof louvers (zero distracting flicker!)
@@ -81,7 +81,7 @@ export class EngineHeatShimmer {
 
     return {
       vents: this.ventWorldPositions,
-      heatStrength: this.smoothedHeat,
+      heatStrength: boosting ? this.smoothedHeat : 0,
       trailDir: this.trailWorldDir,
     };
   }

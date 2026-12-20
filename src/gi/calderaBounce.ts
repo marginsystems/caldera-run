@@ -189,8 +189,8 @@ export function buildCalderaBounceScene(preset: SunPreset): BounceScene {
   const maxX = 56;
   const minZ = -212;
   const maxZ = 180;
-  const cols = 38;
-  const rows = 98;
+  const cols = 56;
+  const rows = 144;
   const heights = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) {
     const z = minZ + (r / (rows - 1)) * (maxZ - minZ);

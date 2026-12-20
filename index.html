@@ -68,6 +68,7 @@
     </script>
     <!-- boot-landscape -->
     <div id="hud">
+      <span id="survey-mark" hidden></span>
       <!-- Top Left: Brand -->
       <div class="hud-top-left">
         <div class="brand-badge">
@@ -124,7 +125,7 @@
 
       <!-- Bottom Left: Speed, Gear, Live 8-Bar Suspension Travel -->
       <div class="hud-bottom-left">
-        <button id="track-lift" type="button" aria-label="Toggle middle tracks" aria-pressed="false">Q · LOWER TRACKS</button>
+        <button id="track-lift" type="button" aria-label="Switch AWD / ATD" aria-pressed="false">Q · AWD → ATD</button>
         <div id="track-mode" hidden>TRACK DRIVE · W/S PULL · A/D PIVOT</div>
         <div class="speed-block">
           <span class="speed-num" id="speed-num">00</span>
@@ -147,7 +148,7 @@
       <div class="hud-bottom-center">
         <span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive</span>
         <span class="key-group"><kbd>Shift</kbd> Boost</span>
-        <span class="key-group"><kbd>E</kbd> Tracks</span>
+        <span class="key-group"><kbd>Q</kbd> AWD / ATD</span>
         <span class="key-group"><kbd>G</kbd> <span id="hint-guided">Guided</span></span>
         <span class="key-group"><kbd>T</kbd> <span id="hint-slowmo">Slow-mo</span></span>
         <span class="key-group"><kbd>B</kbd> Bounce</span>
@@ -181,10 +182,10 @@
           <p><strong>Lighting</strong> · Jump to the Spillway Gallery with 3. Press B to compare the baked light on the concrete and the worker-computed bounce on the crawler. L moves the sun.</p>
           <div class="help-keys">
             <div><kbd>WASD</kbd> / Arrows: Drive &amp; Steer</div>
-            <div><kbd>Q</kbd> Lower or raise middle tracks</div>
-            <div>Hold <kbd>E</kbd> at low speed: W/S pulls with the middle tracks, A/D pivots</div>
+            <div><kbd>Q</kbd> Switch wheel drive (AWD) and track drive (ATD)</div>
+            <div>In ATD at low speed: W/S pulls with the middle tracks, A/D pivots</div>
             <div><kbd>Shift</kbd>: Overdrive Turbo Boost (twin exhaust afterburners, 112 km/h)</div>
-            <div><kbd>F</kbd>: Fire Twin Railgun Seismic Pulse (barrel recoil &amp; shockwave)</div>
+            <div><kbd>F</kbd>: Fire seismic survey pulse · Aim with mouse or tap to fire</div>
             <div><kbd>Space</kbd>: Brake</div>
             <div><kbd>J</kbd> 30-second expedition showcase · J or Esc to return</div>
             <div><kbd>G</kbd>: Toggle Guided Cruise</div>

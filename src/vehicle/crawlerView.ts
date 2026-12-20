@@ -1,3 +1,5 @@
+import { Pilot } from './pilot.ts';
+import { AftHardware } from './aftHardware.ts';
 import { TrackRams } from './trackRams.ts';
 import { BlueExhaust } from '../fx/blueExhaust.ts';
 import * as THREE from 'three';
@@ -242,6 +244,7 @@ export interface CrawlerAssetPack {
   readonly wheelArmLink: THREE.Group;
   readonly coiloverUpper: THREE.Group;
   readonly coiloverLower: THREE.Group;
+  readonly pilot?: THREE.Group;
   readonly trackRam: THREE.Group;
   readonly coiloverSpring: THREE.Group;
   readonly cleatGeometry: THREE.BufferGeometry;
@@ -437,11 +440,11 @@ function patchGltfMaterials(
           metalness: 0.12,
           clearcoat: 0.85,
           clearcoatRoughness: 0.12,
-          reflectivity: 0.90,
+          reflectivity: 0.48,
           ior: 1.50,
           envMapIntensity: 2.0,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.23,
           depthWrite: true,
           side: THREE.FrontSide,
         });
@@ -489,7 +492,7 @@ function patchGltfMaterials(
         // Rich deep automotive ruby-crimson dual LED light-guide bars (ZERO pink-white AgX square blowout!)
         m.color.setHex(0xb81206);
         m.emissive.setRGB(1.0, 0.055, 0.012);
-        m.emissiveIntensity = 2.35;
+        m.emissiveIntensity = 4.5;
         m.roughness = 0.22;
       } else if (m.name === 'HullCabinGlow') {
         m.emissive.setRGB(1.0, 0.68, 0.30);
@@ -532,6 +535,7 @@ function patchGltfMaterials(
 export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: THREE.LoadingManager): Promise<CrawlerAssetPack> {
   const loader = new GLTFLoader(manager);
   const [
+    pilotGltf,
     hullGltf,
     serviceGltf,
     turretGltf,
@@ -559,6 +563,7 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
     coilSpringGltf,
     cleatGltf,
   ] = await Promise.all([
+    manager.resolveURL('./models/cabin.glb').startsWith('blob:') ? loader.loadAsync('./models/cabin.glb') : undefined,
     loader.loadAsync('./models/hero_hull.glb'),
     loader.loadAsync('./models/hero_service.glb'),
     loader.loadAsync('./models/hero_turret.glb'),
@@ -670,6 +675,7 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
     wheelArmLink: wheelArmLinkGltf.scene,
     coiloverUpper: coilUpperGltf.scene,
     coiloverLower: coilLowerGltf.scene,
+    pilot: pilotGltf?.scene,
     trackRam: trackRamGltf.scene,
     coiloverSpring: coilSpringGltf.scene,
     cleatGeometry,
@@ -715,6 +721,8 @@ export class CrawlerView {
   private readonly lidarSpinnerPivot = new THREE.Group();
   private readonly anemometerPivot = new THREE.Group();
   private readonly barrelRestPos = new THREE.Vector3();
+  private readonly pilot: Pilot;
+  private readonly aft: AftHardware;
   private readonly exhaust: BlueExhaust;
   private readonly trackRams: TrackRams;
   private readonly heatShimmer = new EngineHeatShimmer();
@@ -739,6 +747,8 @@ export class CrawlerView {
 
     // 1) OpenCASCADE B-Rep Pressurized Exo-Research Pod Hull GLB + Futuristic RTG Heat Shimmer FX!
     this.hullGroup.add(assets.hull);
+    this.pilot = new Pilot(this.hullGroup, assets.pilot);
+    this.aft = new AftHardware(this.hullGroup);
     this.hullGroup.add(this.heatShimmer.group);
 
     // Forward armored headlamp spotlight (sweeps cleanly across Spillway Gallery walls & sand!)
@@ -1031,7 +1041,8 @@ export class CrawlerView {
     const power = smoothstep(4, 6.8, takeTime);
     const beam = smoothstep(4.55, 4.85, takeTime);
     for (const [lamp, cue] of this.lamps) {
-      lamp.emissiveIntensity = cue.power * smoothstep(cue.start, cue.start + .24, takeTime);
+      const braking = state.braking && lamp.name === 'HullTaillight';
+      lamp.emissiveIntensity = (braking ? 2.4 : 1) * cue.power * smoothstep(cue.start, cue.start + .24, takeTime);
     }
     // Reuse the existing spotlight as a raking inspection light for the
     // opening macro shot. Switch back to the driving beam on the first cut.
@@ -1049,6 +1060,8 @@ export class CrawlerView {
     // Apply exact 3D Rapier3D hull orientation quaternion (zero Euler drift or gimbal artifacts!)
     this.root.quaternion.set(state.qx, state.qy, state.qz, state.qw);
 
+    this.pilot.update(state.steerAngle);
+    this.aft.update(state.braking, smoothstep(2.3, 2.54, takeTime));
     this.turretGroup.rotation.y = state.turretYaw;
     this.barrelPivot.rotation.x = state.turretPitch;
     // Physical seismic-pulse emitter recoil along local -Z when firing!
