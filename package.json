@@ -1,7 +1,7 @@
 {
   "name": "caldera-run",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Three.js planetary crawler demo with Rapier vehicle physics, parametric CAD and Blender Cycles lighting.",
   "scripts": {

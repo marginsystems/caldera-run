@@ -8,6 +8,20 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 **Press J for the 30-second expedition.** Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
 
+## Can you beat 25 seconds?
+
+[Play Caldera Run](https://playcalderarun.com/) in a desktop browser. CR-07 starts in guided cruise with sound muted. Press **W** or **↑** to take the wheel, steer with **A/D** or **←/→**, and hold **Shift** to boost. Watch the checkpoint arrow as you cross the island from Basalt Saddle to Spire Outpost.
+
+| Medal | Finish all six checkpoints in |
+| --- | --- |
+| Gold | 25.000 seconds or less |
+| Silver | 35.000 seconds or less |
+| Bronze | 50.000 seconds or less |
+
+The finish card shows your time to the millisecond and the gap to the next medal. A run of 25.475 seconds earns silver. Shave off 0.475 seconds for gold.
+
+Press **R** after finishing to start a fresh manual run, or choose **Free Roam** to explore. During a run, **R** recovers the crawler. Jumping to a zone with **1–6** turns that run into practice and skips medals, personal bests and leaderboard submissions. Finish and start a new run to compete again.
+
 ## Run locally
 
 Use Node.js 22.18+ or 24 LTS and npm. The tests run TypeScript directly in Node. The [GLB models](./public/models) ship with the project, so you can start without Python or Blender.
