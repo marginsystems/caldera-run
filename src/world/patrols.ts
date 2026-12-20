@@ -1,84 +1,17 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as T from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TurretPulseFx, type Trace } from '../fx/turretFx.ts';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
-import { spineX, terrainMeshHeightAt } from '../sim/worldLayout.ts';
-
-
-const height = terrainMeshHeightAt;
-
-// Bake the fixed trim into one vertex-coloured draw per assembly.
-function assembly(parent: T.Group) {
-  const parts: T.BufferGeometry[] = [];
-  return {
-    plate(color:number, x:number,y:number,z:number,w:number,h:number,d:number, tilt=0) {
-      const g = new RoundedBoxGeometry(w,h,d,1,Math.min(.11,h*.25,d*.25));
-      g.rotateX(tilt).translate(x,y,z);
-      const tint = new T.Color(color);
-      const colors = new Float32Array(g.attributes.position.count*3);
-      for (let i=0;i<colors.length;i+=3) tint.toArray(colors,i);
-      g.setAttribute('color',new T.BufferAttribute(colors,3));
-      parts.push(g);
-    },
-    build() {
-      const mesh = new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({
-        vertexColors:true,metalness:.42,roughness:.52,
-      }));
-      mesh.castShadow=mesh.receiveShadow=true;
-      parent.add(mesh);
-    },
-  };
-}
-
-function scout(paint:number) {
-  const chassis=new T.Group(), gun=new T.Group();
-  const steel=0x34383a, glass=0x12222b, trim=0xcac3a6;
-  const body=assembly(chassis);
-  body.plate(steel,0,-.36,0,3.2,.85,5.8);
-  body.plate(paint,0,.1,0,3.55,.76,5.45);
-  body.plate(glass,0,.65,.5,2.72,.62,2.82);
-  body.plate(paint,0,1,.5,2.9,.19,3);
-  body.plate(steel,0,.47,-1.86,2.64,.18,1.45);
-  for(let i=0;i<7;i++) body.plate(trim,0,.59,-2.42+.18*i,2.1,.06,.07);
-  for(const side of [-1,1]) {
-    body.plate(trim,side*1.08,.5,2.27,.27,.08,.8);
-    body.plate(steel,side*1.28,.67,1.85,.15,.65,.19);
-    body.plate(steel,side*1.4,1.06,-2,.055,1.55,.055);
-    for(const z of [-2,0,2]) body.plate(paint,side*1.89,.18,z,.91,.24,1.85);
-  }
-  body.build();
-  const wheels = new T.InstancedMesh(new T.CylinderGeometry(.91,.91,.76,20).rotateZ(Math.PI/2),
-    new T.MeshStandardMaterial({color:0x202024,roughness:.92}),6);
-  const hubs = new T.InstancedMesh(new T.CylinderGeometry(.51,.51,.82,10).rotateZ(Math.PI/2),
-    new T.MeshStandardMaterial({color:trim,metalness:.55}),6);
-  wheels.castShadow=true;
-  chassis.add(wheels,hubs,gun);
-  gun.position.set(0,1.48,.23);
-  const head=assembly(gun);
-  head.plate(steel,0,-.09,0,1.62,.65,1.85);
-  head.plate(paint,0,.24,0,1.68,.2,1.9);
-  for(const side of [-1,1]) {
-    head.plate(steel,side*.22,.02,1.67,.24,.24,1.56);
-    head.plate(trim,side*.22,.02,2.22,.34,.34,.42);
-  }
-  head.build();
-  const lamp=new T.MeshBasicMaterial();
-  for(const z of [-1,1]) {
-    const bar=new T.Mesh(new T.BoxGeometry(1.38,.15,.08),lamp);
-    bar.position.set(0,.16,.96*z);
-    gun.add(bar);
-  }
-  return {chassis,gun,lamp,wheels,hubs};
-}
+import { spineX } from '../sim/worldLayout.ts';
+import { ScoutSuspension } from '../sim/scoutSuspension.ts';
+import { scout } from './scoutModel.ts';
 
 class Patrol {
   readonly model: ReturnType<typeof scout>;
   readonly body: RAPIER.RigidBody;
   readonly fx = new TurretPulseFx();
   private phase = 1;
-  private readonly wheel = new T.Object3D();
+  readonly suspension = new ScoutSuspension();
   private cooldown = 0;
   private alert = 0;
   private hits = 0;
@@ -94,12 +27,12 @@ class Patrol {
   private readonly radius: number;
   private readonly sound: ()=>void;
 
-  constructor(player:CrawlerState, center:number, radius:number, paint:number, sound:()=>void) {
+  constructor(player:CrawlerState, center:number, radius:number, paint:number, sound:()=>void, asset:T.Group) {
     this.player=player;
     this.center=center;
     this.radius=radius;
     this.sound=sound;
-    this.model=scout(paint);
+    this.model=scout(asset,paint);
     this.place();
     const {position:p,quaternion:q}=this.model.chassis;
     const world=player.rapierRig.world;
@@ -125,37 +58,24 @@ class Patrol {
     this.alert=10;
   }
 
-  private place() {
+  private place(dt=0) {
     const {chassis}=this.model;
     const z=this.center+this.radius*Math.cos(this.phase);
-    const x=spineX(z)+7.7*Math.sin(this.phase);
+    const x=spineX(z)+8.0*Math.sin(this.phase);
     const dz=-this.radius*Math.sin(this.phase);
-    const dx=7.7*Math.cos(this.phase)+dz*(spineX(z+.5)-spineX(z-.5));
+    const dx=8.0*Math.cos(this.phase)+dz*(spineX(z+.5)-spineX(z-.5));
     const yaw=Math.atan2(dx,dz);
-    const s=Math.sin(yaw), c=Math.cos(yaw);
-    const pitch=Math.atan2(height(x-2*s,z-2*c)-height(x+2*s,z+2*c),4);
-    const roll=Math.atan2(height(x+2*c,z-2*s)-height(x-2*c,z+2*s),4);
-    chassis.position.set(x,height(x,z)+1.64,z);
-    chassis.rotation.set(pitch,yaw,roll,'YXZ');
+    const world=this.player.rapierRig.world;
+    if(dt) this.suspension.step(world,chassis,x,z,yaw,dt);
+    else this.suspension.settle(world,chassis,x,z,yaw);
   }
 
   sync() {
-    const {chassis,wheels,hubs,lamp}=this.model;
+    const {articulate,lamp}=this.model;
     if(this.offline) lamp.color.setRGB(.04,.04,.04);
     else if(this.alert) lamp.color.setRGB(5,.035,.01);
     else lamp.color.setRGB(.55,1.7,1.4);
-    let i=0;
-    for(const side of [-1,1]) for(const z of [-2,0,2]) {
-      const p=this.wheel.position.set(side*1.94,0,z);
-      p.applyQuaternion(chassis.quaternion).add(chassis.position);
-      p.y=height(p.x,p.z)+.91;
-      p.sub(chassis.position).applyQuaternion(this.inverse.copy(chassis.quaternion).invert());
-      this.wheel.rotation.x=this.phase*this.radius/.91;
-      this.wheel.updateMatrix();
-      wheels.setMatrixAt(i,this.wheel.matrix);
-      hubs.setMatrixAt(i++,this.wheel.matrix);
-    }
-    wheels.instanceMatrix.needsUpdate=hubs.instanceMatrix.needsUpdate=true;
+    articulate(this.suspension);
   }
 
   step(dt:number) {
@@ -169,8 +89,8 @@ class Patrol {
     if(!this.offline && distance>12) {
       // Slow on the tight bends, stop short of the player.
       this.phase+=dt*(this.alert ? 2 : 5)/Math.hypot(16,this.radius*Math.sin(this.phase));
-      this.place();
     }
+    this.place(dt);
     this.body.setNextKinematicTranslation(chassis.position);
     this.body.setNextKinematicRotation(chassis.quaternion);
     this.aim.quaternion.identity();
@@ -205,9 +125,9 @@ export class Patrols {
   readonly group = new T.Group();
   readonly units: Patrol[];
   private readonly player: CrawlerState;
-  constructor(player:CrawlerState, sound:()=>void) {
+  constructor(player:CrawlerState, sound:()=>void, asset:T.Group) {
     this.player=player;
-    this.units=[new Patrol(player,103,34,0xd37932,sound),new Patrol(player,455,95,0x7498a3,sound)];
+    this.units=[new Patrol(player,103,34,0xd37932,sound,asset),new Patrol(player,455,95,0x7498a3,sound,asset)];
     for(const unit of this.units) this.group.add(unit.model.chassis,unit.fx.group);
   }
 

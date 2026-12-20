@@ -42,6 +42,8 @@ Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Audio
 
 **2. Drive the model from physics.** [Rapier](./src/sim/rapierEngine.ts) steps at 120 Hz. The [vehicle view](./src/vehicle/crawlerView.ts) uses the simulated poses to animate wheels, track assemblies and telescoping struts. Switch to the low camera with C and press T to watch a bogie pitch as the front tire clears a rock.
 
+Each patrol shares the [six-wheel scout CAD model](./cad/build_scout.py). Its path and heading are scripted. At 120 Hz, six independent tyre sweeps against Rapier terrain and rock hulls drive spring and damper loads, chassis height, pitch and roll. The moving carriers, guide tubes and coils follow the same travel used by the simulation.
+
 The terrain uses 256-sample Cycles irradiance and contact occlusion. The 2048 × 3584 bake follows the original 240 × 440 m canyon, with roughly 12 cm between samples in each direction. Three.js r187 decodes the sRGB lighting before filtering and leaves occlusion in linear alpha. Rebuild both with `node cad/export_world_for_cycles.mjs`, run Blender in background mode with `--python blender/bake_map_cycles_gi.py`, then run `node blender/pack_terrain.mjs`.
 
 The public build includes an original flight suit. The hosted game uses a separately supplied cockpit torso. For a custom production build, `CALDERA_CABIN_GLB` accepts a Y-up, forward +Z seated torso with its origin at the hips and no arms. The steering rig supplies arms and gloves.
@@ -52,7 +54,7 @@ The public build includes an original flight suit. The hosted game uses a separa
 
 ## Startup and asset delivery
 
-The [Vite plugin](./build/startup.mjs) packs the 26 self-contained GLBs into one gzip archive. It converts embedded shading maps and the gallery lightmap to lossless WebP only when the file shrinks and the decoded pixels match. Development uses the original files under `public/`. Add new runtime resources to the plugin when expanding the game.
+The [Vite plugin](./build/startup.mjs) packs the self-contained GLBs into one gzip archive. It converts embedded shading maps and the gallery lightmap to lossless WebP only when the file shrinks and the decoded pixels match. Development uses the original files under `public/`. Add new runtime resources to the plugin when expanding the game.
 
 The production HTML includes the small [loader](./src/startup.ts) so it can start without another network request. It downloads that archive and four terrain and lighting maps alongside the runtime. The meter counts bytes read for those five files, excluding JavaScript and audio. Scene assembly and first-frame rendering have separate status messages. Retry reloads the page after a failure or 25 seconds without an update.
 
@@ -95,6 +97,7 @@ Run these from the repository root. They write generated files, including models
 python cad/build_research_hull.py
 # Separate field-service kit, exported directly to one vertex-colored GLB.
 python cad/build_service_kit.py
+python cad/build_scout.py
 python cad/build_research_machinery.py
 python cad/build_wheel_and_portal.py
 python cad/build_bogie_and_linkage.py

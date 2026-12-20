@@ -1,4 +1,5 @@
 import { SurveyAim } from './vehicle/surveyAim.ts';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LoadingManager } from 'three';
 import './ui/hud.css';
 import { Expedition, TAKE_SECONDS } from './sim/expedition.ts';
@@ -62,9 +63,10 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
   // Launch Rapier3D WASM + @marginsystems/bounce-light Web Worker IN PARALLEL with loading all CAD GLBs!
   const bouncePromise = bounce.bake(initialPreset);
-  const [env, crawlerAssets] = await Promise.all([
+  const [env, crawlerAssets, scoutAsset] = await Promise.all([
     buildEnvironment(bounce, manager),
     loadCrawlerAssets(bounce, manager),
+    new GLTFLoader(manager).loadAsync('./models/scout.glb'),
     initRapierPhysics(),
   ]);
   if (bootStatus) bootStatus.textContent = 'Rendering first frame';
@@ -95,7 +97,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   const audio = new CrawlerAudio();
 
   const alert = document.getElementById('patrol-alert')!;
-  const patrols = new Patrols(sim, () => audio.playRailgun());
+  const patrols = new Patrols(sim, () => audio.playRailgun(), scoutAsset.scene);
   stage.scene.add(patrols.group);
   const keys = new Set<string>();
   const giStatsEl = document.getElementById('gi-stats');

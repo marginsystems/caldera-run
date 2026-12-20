@@ -599,7 +599,7 @@ test('patrol shots require a direct hit, clear sight and an active rover', async
   const s=createCrawlerState(152,true);
   try {
     let shots=0;
-    const ai=new Patrols(s,()=>shots++);
+    const ai=new Patrols(s,()=>shots++,await scoutAsset());
     const [first,second]=ai.units;
     function tick(seconds:number) {
       for(let i=0;i<seconds*120;i++) {
@@ -643,5 +643,39 @@ test('patrol shots require a direct hit, clear sight and an active rover', async
     teleportCrawlerToZ(s,-80);
     tick(1);
     assert.equal(second.status,'neutral');
+  } finally {s.rapierRig.world.free();}
+});
+
+async function scoutAsset() {
+  const {readFile}=await import('node:fs/promises');
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+  const file=await readFile('public/models/scout.glb');
+  return (await new GLTFLoader().parseAsync(new Uint8Array(file).buffer,'')).scene;
+}
+
+test('scout axles climb basalt in succession without bottoming or snapping the hull', async () => {
+  const {Patrols}=await import('../world/patrols.ts');
+  const s=createCrawlerState(-110,true);
+  try {
+    const [unit]=new Patrols(s,()=>{},await scoutAsset()).units;
+    const wheels=unit.suspension.wheels;
+    const hull=unit.model.chassis;
+    const contacts=new Set<number>();
+    let travel=0;
+    for(let i=0;i<960;i++) {
+      const y=hull.position.y;
+      unit.step(1/120);
+      assert.ok(Math.abs(hull.position.y-y)<.025);
+      for(const w of wheels) {
+        assert.ok(w.gap>=-.001 && w.length<=.96);
+        if(w.rock) {
+          contacts.add(w.z);
+          travel=Math.max(travel,.96-w.length);
+        }
+      }
+    }
+    assert.deepEqual([...contacts],[2.07,0,-2.07]);
+    assert.ok(travel>.2);
+    assert.ok(wheels.every(w=>!w.rock));
   } finally {s.rapierRig.world.free();}
 });
