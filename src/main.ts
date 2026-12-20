@@ -252,7 +252,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     }
     keys.add(code);
 
-    if (code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' || code === 'ShiftLeft' || code === 'ShiftRight' || code.startsWith('Arrow')) {
+    if (code === 'KeyE' || code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' || code === 'ShiftLeft' || code === 'ShiftRight' || code.startsWith('Arrow')) {
       if (guided) {
         guided = false;
         syncHudFlags();
@@ -305,6 +305,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     }
   });
 
+  window.addEventListener('blur', () => keys.clear());
   window.addEventListener('keyup', (e) => {
     keys.delete(e.code);
   });
@@ -473,6 +474,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       input.steer = str;
       input.brake = keys.has('Space');
       input.guided = guided;
+      input.tracks = keys.has('KeyE');
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
 
       let substeps = 0;

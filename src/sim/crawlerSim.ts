@@ -224,6 +224,7 @@ export interface ControlInput {
   brake: boolean;
   guided: boolean;
   boost?: boolean;
+  tracks?: boolean;
   kneel?: number;
 }
 
@@ -264,6 +265,7 @@ export interface CrawlerState {
   cameraImpulse: number;
   boostFuel: number;
   boosting: boolean;
+  trackAssist: number;
   driveThrottle: number;
   braking: boolean;
   turretRecoil: number;
@@ -430,6 +432,7 @@ export function createCrawlerState(startZ = 152): CrawlerState {
     cameraImpulse: 0,
     boostFuel: 1.0,
     boosting: false,
+    trackAssist: 0,
     driveThrottle: 0,
     braking: false,
     turretRecoil: 0,
@@ -450,6 +453,7 @@ export function teleportCrawlerToZ(state: CrawlerState, targetZ: number): void {
   const slope = spineSlopeX(targetZ);
   const yaw = Math.PI + Math.atan2(-slope, 1);
   const ty = safeSpawnHullY(tx, targetZ, yaw);
+  state.trackAssist = 0;
   state.driveThrottle = 0;
   state.braking = false;
   state.boosting = false;
@@ -667,13 +671,17 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
     state.boostFuel = Math.min(1, state.boostFuel + dt * 0.22);
   }
 
+  // Full leverage to 2 m/s, fading to ordinary drive by 5 m/s. Needs track contact.
+  const trackContact = state.units.some((u) => u.grounded && u.spec.kind === 'bogie');
+  state.trackAssist = input.tracks && trackContact && !input.guided && !brake && !input.boost
+    ? clamp((5 - Math.hypot(state.vx, state.vy, state.vz)) / 3, 0, 1) : 0;
   state.driveThrottle = brake ? 0 : throttle;
   state.braking = brake;
   const prevForwardSpeed = state.forwardSpeed;
 
   // Execute real Rapier3D WASM multi-body physics step!
   const stepRes = state.rapierRig.step(
-    { throttle, steer: steerInput, brake, boost: state.boosting, kneel: input.kneel },
+    { throttle, steer: steerInput, brake, boost: state.boosting, trackAssist: state.trackAssist, kneel: input.kneel },
     dt,
   );
   state.steerAngle = stepRes.steerAngle;

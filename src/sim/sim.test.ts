@@ -442,3 +442,41 @@ test('REAL 6-DOF 2-MASS SUSPENSION PHYSICS: static mid-stroke equilibrium, smoot
   assert.ok(sawReboundUp, 'Expected heavy pod to compress into springs on landing and rebound smoothly upward');
   assert.ok(maxAirUnits >= 4, `Expected wheels to lift off ridges at high speed, maxAirUnits=${maxAirUnits}`);
 });
+
+test('middle tracks pull CR-07 over a course boulder where ordinary drive stalls', () => {
+  // Centre the front right bogie over the same basalt rock in two fresh worlds.
+  const rock = getWorldBoulders().find(b => Math.abs(b.x + 1.016) < 0.01 && Math.abs(b.z + 141.434) < 0.01)!;
+  function distance(tracks: boolean) {
+    const s = createCrawlerState();
+    try {
+      s.rapierRig.teleportTo(rock.x + 2, collisionHeightAt(rock.x, rock.z) + 4, rock.z + 2, Math.PI);
+      for (let i = 0; i < 100; i++) stepCrawler(s, { guided: false, brake: true, throttle: 0, steer: 0 }, 1 / 120);
+      const start = s.z;
+      for (let i = 0; i < 120; i++) stepCrawler(s, { guided: false, brake: false, throttle: 1, steer: 0, tracks }, 1 / 120);
+      return start - s.z;
+    } finally { s.rapierRig.dispose(); }
+  }
+  const baseline = distance(false);
+  assert.ok(distance(true) > baseline + 0.5);
+});
+
+test('opposing treads pivot both ways from rest and release cleanly', () => {
+  for (const steer of [-1, 1]) {
+    const s = createCrawlerState();
+    try {
+      const input = { guided: false, brake: false, throttle: 0, steer, tracks: true };
+      const start = s.yaw;
+      for (let i = 0; i < 240; i++) stepCrawler(s, input, 1 / 120);
+      assert.ok(-steer * Math.sin(s.yaw - start) > 0.25);
+      for (const b of s.rapierRig.bogies) assert.ok(b.spinPhase * b.side * steer > 0);
+      for (const override of [{ tracks: false }, { brake: true }, { guided: true }, { boost: true }]) {
+        stepCrawler(s, { ...input, ...override }, 1 / 120);
+        assert.equal(s.trackAssist, 0);
+      }
+      stepCrawler(s, { ...input, steer: 0, throttle: -1 }, 1 / 120);
+      assert.ok(s.trackAssist > 0);
+      teleportCrawlerToZ(s, 152);
+      assert.equal(s.trackAssist, 0);
+    } finally { s.rapierRig.dispose(); }
+  }
+});

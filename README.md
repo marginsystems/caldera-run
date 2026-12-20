@@ -8,6 +8,8 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 **Press J for the 30-second expedition.** Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
 
+**Stuck on a rock?** Hold **E** at low speed to engage extra middle-track torque. Use **W/S** to pull forward or back. Let go of the throttle and use **A/D** to pivot the two sides in opposite directions. Release **E** for normal driving. Braking or boosting takes priority. Assist fades out by 18 km/h and needs track contact.
+
 ## Can you beat 25 seconds?
 
 [Play Caldera Run](https://playcalderarun.com/) in a desktop browser. CR-07 starts in guided cruise with sound muted. Press **W** or **↑** to take the wheel, steer with **A/D** or **←/→**, and hold **Shift** to boost. Watch the checkpoint arrow as you cross the island from Basalt Saddle to Spire Outpost.
@@ -74,6 +76,7 @@ The seven [local samples](./public/audio) come from the ElevenLabs effects gener
 
 | Action | Keys |
 | --- | --- |
+| Middle-track recovery | Hold E with W/S to pull or A/D to pivot |
 | Drive, steer, brake, boost | WASD or arrows, Space, Shift |
 | Guided cruise, slow motion, seismic pulse | G, T, F |
 | Camera, orbit, zoom, hide HUD | C, drag, scroll, V |

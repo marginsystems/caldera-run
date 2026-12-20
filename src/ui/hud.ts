@@ -29,6 +29,7 @@ function formatRunTime(sec: number): string {
 
 export class HudController {
   private readonly hudRoot = document.getElementById('hud')!;
+  private readonly trackMode = document.getElementById('track-mode')!;
   private readonly speedNum = document.getElementById('speed-num')!;
   private readonly gearBadge = document.getElementById('gear-badge')!;
   private readonly wpArrow = document.getElementById('wp-arrow')!;
@@ -189,6 +190,8 @@ export class HudController {
   }
 
   update(state: CrawlerState): void {
+    const hideTracks = state.trackAssist <= 0;
+    if (this.trackMode.hidden !== hideTracks) this.trackMode.hidden = hideTracks;
     if (this.cinemaMode) return;
     const kmhText = String(Math.round(Math.abs(state.forwardSpeed) * 3.6)).padStart(2, '0');
     if (kmhText !== this.lastKmhText) {

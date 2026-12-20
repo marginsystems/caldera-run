@@ -222,6 +222,7 @@ export interface RapierStepInput {
   readonly brake: boolean;
   readonly kneel?: number;
   readonly boost: boolean;
+  readonly trackAssist?: number;
 }
 
 /**
@@ -693,6 +694,9 @@ export class RapierCrawlerRig {
   private stepSubstep(input: RapierStepInput, dt: number): number {
     const cfg = RAPIER_RIG_SPEC;
     const kneel = clamp(input.kneel ?? 0, -0.5, 1);
+    const assist = input.brake || input.boost ? 0 : clamp(input.trackAssist ?? 0, 0, 1);
+    // Transfer weight from the corner tyres to the tracks for skid steering.
+    const pivot = (input.throttle === 0 ? Math.abs(input.steer) : 0) * assist;
     const targetSteer = -input.steer * 0.44;
     this.steerSmooth += (targetSteer - this.steerSmooth) * Math.min(1, dt * 6.5);
 
@@ -732,7 +736,7 @@ export class RapierCrawlerRig {
         arbTargetShift = clamp(-rollDiff * 0.48, -0.12, 0.12);
       }
       w.swingJoint.configureMotorPosition(
-        -w.side * (cfg.wheelPreloadAngle - 0.48 * kneel) + arbTargetShift,
+        -w.side * (cfg.wheelPreloadAngle - 0.48 * kneel - 0.48 * pivot) + arbTargetShift,
         cfg.wheelSwingStiffness,
         cfg.wheelSwingDamping,
       );
@@ -763,7 +767,7 @@ export class RapierCrawlerRig {
       const relUpVel = (blv.x - hlv.x) * hullUp.x + (blv.y - hlv.y) * hullUp.y + (blv.z - hlv.z) * hullUp.z;
       const isBumpingUp = relUpVel > 0.05;
       const damp = isBumpingUp ? 16500 : 1200;
-      bg.prisJoint.configureMotorPosition(cfg.bogieFreeLength - 1.3 * kneel, cfg.bogieStiffness, damp);
+      bg.prisJoint.configureMotorPosition(cfg.bogieFreeLength - 1.3 * kneel, cfg.bogieStiffness * (1 + 2.6 * pivot), damp);
 
       if (!this.prevGrounded[bg.unitIndex]) {
         // Active hydraulic droop cylinder presses unloaded track swiftly down into valley until contact!
@@ -799,6 +803,14 @@ export class RapierCrawlerRig {
         fLong = thrust;
       } else {
         fLong = -vLong * 650;
+      }
+      // A +X pod pushing forward produces negative yaw (right turn).
+      // Only grounded bogies reach here. Limit tread speed during a pivot.
+      const command = clamp(effThrottle + bg.side * input.steer, -1, 1);
+      if (assist > 0 && command !== 0) {
+        const pull = pivot ? clamp(command * 200000 - vLong * 60000, -220000, 220000)
+          : command * 105000 - vLong * 5000;
+        fLong += (pull - fLong) * assist;
       }
       // Track grousers resist sideways sliding cleanly without snagging forward motion
       const fLat = clamp(-vLat * 14000, -24000, 24000);
@@ -862,10 +874,10 @@ export class RapierCrawlerRig {
     this.world.step();
 
     // 5) Read Real Contacts, Impulses, Positions & Orientations Directly from Rapier3D!
-    return this.readTelemetry(dt);
+    return this.readTelemetry(dt, input, assist);
   }
 
-  private readTelemetry(dt: number): number {
+  private readTelemetry(dt: number, input?: RapierStepInput, assist = 0): number {
     const ht = this.hullBody.translation();
     const hq = this.hullBody.rotation();
     const invHq = quatConj(hq);
@@ -1038,10 +1050,13 @@ export class RapierCrawlerRig {
       const relBogieQ = quatMul(invHq, bq);
       const bogiePitch = clamp(2 * Math.atan2(relBogieQ.x, relBogieQ.w), -0.46, 0.46);
 
-      // Exact no-slip track linear velocity along bogie's own forward axis!
+      // Recovery allows limited visible tread slip when a rock blocks motion.
       const bFwd = rotateVecByQuat({ x: 0, y: 0, z: 1 }, bq);
       const vTrack = bv.x * bFwd.x + bv.y * bFwd.y + bv.z * bFwd.z;
-      bg.spinPhase += (vTrack / 0.50) * dt;
+      const command = input ? clamp(input.throttle + bg.side * input.steer, -1, 1) : 0;
+      const slip = input && assist && command !== 0 && this.prevGrounded[bg.unitIndex]
+        ? clamp(command * 4 - vTrack, -1.5, 1.5) * assist : 0;
+      bg.spinPhase += ((vTrack + slip) / 0.50) * dt;
 
       const c = queryContact(bg.colliders, bt, bq, 0.50);
       const wasG = this.prevGrounded[bg.unitIndex]!;

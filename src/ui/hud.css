@@ -227,6 +227,18 @@ body {
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
 }
 
+#track-mode {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  white-space: nowrap;
+  padding: 5px 9px;
+  background: rgba(20, 15, 12, 0.86);
+  border-left: 3px solid #ff8055;
+  color: #ffbc8c;
+  font: 700 11px ui-monospace, monospace;
+  letter-spacing: 0.08em;
+}
+
 .speed-block {
   display: flex;
   align-items: flex-end;
