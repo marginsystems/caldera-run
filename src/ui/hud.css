@@ -227,9 +227,24 @@ body {
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
 }
 
-#track-mode {
+#track-lift {
   position: absolute;
   bottom: calc(100% + 8px);
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 10px 13px;
+  background: #151a1ddd;
+  color: #fff;
+  border: 1px solid #ffffff66;
+  border-radius: 5px;
+  font: 700 12px ui-monospace, monospace;
+}
+#track-lift:hover, #track-lift[aria-pressed=true] { color: #ffc091; border-color: currentColor; }
+
+#track-mode {
+  position: absolute;
+  bottom: calc(100% + 52px);
   white-space: nowrap;
   padding: 5px 9px;
   background: rgba(20, 15, 12, 0.86);

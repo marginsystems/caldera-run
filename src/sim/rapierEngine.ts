@@ -223,6 +223,7 @@ export interface RapierStepInput {
   readonly kneel?: number;
   readonly boost: boolean;
   readonly trackAssist?: number;
+  readonly travel?: number;
 }
 
 /**
@@ -616,7 +617,7 @@ export class RapierCrawlerRig {
   }
 
   /** Cleanly teleport ALL 21 articulated rigid bodies to neutral equilibrium at (x, y, z, yaw). */
-  teleportTo(x: number, y: number, z: number, yaw: number): void {
+  teleportTo(x: number, y: number, z: number, yaw: number, travel?: number): void {
     const cfg = RAPIER_RIG_SPEC;
     const q0 = quatFromYaw(yaw);
     const zero = { x: 0, y: 0, z: 0 };
@@ -666,7 +667,7 @@ export class RapierCrawlerRig {
 
     // Settle softly onto the exact Rapier trimesh surface
     for (let k = 0; k < 110; k++) {
-      this.stepSubstep({ throttle: 0, steer: 0, brake: true, boost: false }, cfg.substepDt);
+      this.stepSubstep({ throttle: 0, steer: 0, brake: true, boost: false, travel }, cfg.substepDt);
     }
     this.hullBody.setLinvel(zero, true);
     this.hullBody.setAngvel(zero, true);
@@ -693,6 +694,9 @@ export class RapierCrawlerRig {
 
   private stepSubstep(input: RapierStepInput, dt: number): number {
     const cfg = RAPIER_RIG_SPEC;
+    // Expedition uses the passive suspension. Player rams have one second of travel.
+    const travel = input.travel;
+    const extension = travel === undefined ? 0 : travel * travel * (3 - 2 * travel);
     const kneel = clamp(input.kneel ?? 0, -0.5, 1);
     const assist = input.brake || input.boost ? 0 : clamp(input.trackAssist ?? 0, 0, 1);
     // Transfer weight from the corner tyres to the tracks for skid steering.
@@ -736,7 +740,7 @@ export class RapierCrawlerRig {
         arbTargetShift = clamp(-rollDiff * 0.48, -0.12, 0.12);
       }
       w.swingJoint.configureMotorPosition(
-        -w.side * (cfg.wheelPreloadAngle - 0.48 * kneel - 0.48 * pivot) + arbTargetShift,
+        -w.side * (cfg.wheelPreloadAngle - 0.48 * kneel - Math.max(0.48 * pivot, 0.25 * extension)) + arbTargetShift,
         cfg.wheelSwingStiffness,
         cfg.wheelSwingDamping,
       );
@@ -767,9 +771,16 @@ export class RapierCrawlerRig {
       const relUpVel = (blv.x - hlv.x) * hullUp.x + (blv.y - hlv.y) * hullUp.y + (blv.z - hlv.z) * hullUp.z;
       const isBumpingUp = relUpVel > 0.05;
       const damp = isBumpingUp ? 16500 : 1200;
-      bg.prisJoint.configureMotorPosition(cfg.bogieFreeLength - 1.3 * kneel, cfg.bogieStiffness * (1 + 2.6 * pivot), damp);
+      if (travel === undefined) {
+        bg.prisJoint.configureMotorPosition(cfg.bogieFreeLength - 1.3 * kneel, cfg.bogieStiffness * (1 + 2.6 * pivot), damp);
+      } else {
+        // Preload beyond the 4.08 m hard stop balances sag under chassis weight.
+        bg.prisJoint.configureMotorPosition(1.55 + 3.12 * extension - 1.3 * kneel,
+          145000 - 45000 * extension, 17000);
+      }
 
       if (!this.prevGrounded[bg.unitIndex]) {
+        if (travel !== undefined) continue;
         // Active hydraulic droop cylinder presses unloaded track swiftly down into valley until contact!
         const droopImp = 36000 * dt;
         bg.bogieBody.applyImpulse(
@@ -778,7 +789,7 @@ export class RapierCrawlerRig {
         );
         continue;
       }
-      if (bg.smoothedNormalForce < 12000) {
+      if (travel === undefined && bg.smoothedNormalForce < 12000) {
         // Steady light track-holding pressure keeps bogie treads seated continuously over ripples (zero on/off chatter!)
         const holdImp = 16500 * dt;
         bg.bogieBody.applyImpulse(
@@ -804,6 +815,8 @@ export class RapierCrawlerRig {
       } else {
         fLong = -vLong * 650;
       }
+      // Differential drive retains steering when the tyres are off the ground.
+      if (!input.brake) fLong += bg.side * input.steer * extension * 32000;
       // A +X pod pushing forward produces negative yaw (right turn).
       // Only grounded bogies reach here. Limit tread speed during a pivot.
       const command = clamp(effThrottle + bg.side * input.steer, -1, 1);

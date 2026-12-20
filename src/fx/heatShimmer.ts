@@ -53,7 +53,7 @@ export class EngineHeatShimmer {
     const speedAbs = Math.abs(forwardSpeed);
     // Whisper-subtle thermal mirage at idle/crawl, rising cleanly during high-speed runs & Shift overdrive!
     const targetHeat = boosting
-      ? 0.92
+      ? 1.25
       : Math.min(0.68, 0.16 + speedAbs * 0.022);
     this.smoothedHeat += (targetHeat - this.smoothedHeat) * Math.min(1, Math.max(0.05, dt * 4.0));
 

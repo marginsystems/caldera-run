@@ -11,7 +11,7 @@
   "license_url": "https://github.com/marginsystems/caldera-run/blob/main/LICENSE",
   "contact_email": "contact@mergestorm.ai",
   "cover": "cover.jpg",
-  "controls": "J starts the showcase · J or Esc returns · WASD or arrows drive · Shift boosts · Hold E with W/S to pull or A/D to pivot on tracks · Space brakes · G toggles cruise · F fires a pulse · C changes camera · Drag to orbit and scroll to zoom · V hides the HUD · T slows time · B toggles bounce · L changes sun · 1–6 jump to zones · R recovers · P pauses · M toggles sound · H opens help",
+  "controls": "J starts the showcase · J or Esc returns · WASD or arrows drive · Shift boosts · Q raises or lowers the tracks · Hold E with W/S to pull or A/D to pivot on tracks · Space brakes · G toggles cruise · F fires a pulse · C changes camera · Drag to orbit and scroll to zoom · V hides the HUD · T slows time · B toggles bounce · L changes sun · 1–6 jump to zones · R recovers · P pauses · M toggles sound · H opens help",
   "rights_confirmed": true,
   "policy_confirmed": true
 }

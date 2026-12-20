@@ -1,3 +1,4 @@
+import { ReefWake } from '../fx/reefWake.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -17,6 +18,7 @@ import { createConcreteTextures } from '../vehicle/pbrTextures.ts';
 
 export interface EnvironmentObjects {
   readonly group: THREE.Group;
+  readonly wake: ReefWake;
   readonly waterMaterial: THREE.ShaderMaterial;
   readonly radarDish: THREE.Object3D;
   readonly galleryLights: THREE.PointLight[];
@@ -1032,7 +1034,7 @@ float rockHeightVal = 0.5;
   // ------------------------------------------------------------------
   // 7) SHIMMERING TURQUOISE TIDAL REEF WATER BASIN WITH SHORELINE FOAM
   // ------------------------------------------------------------------
-  const waterGeo = new THREE.PlaneGeometry(92, 68, 56, 44);
+  const waterGeo = new THREE.PlaneGeometry(92, 68, 184, 136);
   waterGeo.rotateX(-Math.PI * 0.5);
   const waterCenterX = spineX(-142);
   const wPos = waterGeo.attributes['position']!;
@@ -1053,16 +1055,27 @@ float rockHeightVal = 0.5;
       uSkyColor: { value: new THREE.Color(0.68, 0.72, 0.66) },
     },
     vertexShader: `
+      attribute vec2 aSlope;
+      attribute vec2 aWake;
       attribute float aDepth;
       uniform float uTime;
       varying vec3 vWorldPos;
       varying vec2 vUv;
+      varying vec2 vSlope;
+      varying float vFoam;
       varying float vDepth;
       void main() {
         vUv = uv;
-        vDepth = aDepth;
+        vFoam = aWake.y;
         vec3 p = position;
-        p.y += sin(p.x * 0.35 + uTime * 1.9) * 0.05 + cos(p.z * 0.42 - uTime * 1.5) * 0.05;
+        vec2 a = vec2(.46,.62), b = vec2(.89,-.52), c = vec2(1.48,1.25);
+        vec3 phase = vec3(dot(p.xz,a), dot(p.xz,b), dot(p.xz,c)) + uTime*vec3(1.86,-2.17,3.1);
+        float shore = smoothstep(-.04,.64,aDepth);
+        vec3 wave = vec3(.12,.074,.038)*shore;
+        vec3 slope = cos(phase)*wave;
+        vSlope = aSlope - a*slope.x - b*slope.y - c*slope.z;
+        p.y += aWake.x + dot(sin(phase),wave);
+        vDepth = aDepth+p.y;
         vec4 wp = modelMatrix * vec4(p, 1.0);
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
@@ -1074,6 +1087,8 @@ float rockHeightVal = 0.5;
       uniform vec3 uSkyColor;
       varying vec3 vWorldPos;
       varying vec2 vUv;
+      varying vec2 vSlope;
+      varying float vFoam;
       varying float vDepth;
 
       float causticPattern(vec2 p, float t) {
@@ -1087,21 +1102,25 @@ float rockHeightVal = 0.5;
       void main() {
         vec2 p = vWorldPos.xz;
         float caust = causticPattern(p, uTime);
+        vec3 surface = normalize(vec3(vSlope.x,1.,vSlope.y));
         vec3 n = normalize(vec3(
           sin(p.x * 0.8 + uTime * 2.2) * 0.08 + cos(p.y * 1.1 - uTime * 1.7) * 0.05,
           1.0,
           cos(p.y * 0.9 + uTime * 1.8) * 0.08
         ));
+        n = normalize(n + surface * 1.6);
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
         float fres = pow(1.0 - max(dot(viewDir, n), 0.0), 3.2);
         vec3 halfVec = normalize(uSunDir + viewDir);
         float spec = pow(max(dot(n, halfVec), 0.0), 84.0) * 3.8;
 
         // Animated shoreline & shallow rock foam bands
-        float shoreBand = smoothstep(0.52, 0.02, vDepth) * smoothstep(-0.22, 0.02, vDepth);
+        float shoreBand = (1.-smoothstep(0.02, 0.52, vDepth)) * smoothstep(-0.22, 0.02, vDepth);
         float rippleWave = 0.5 + 0.5 * sin(vDepth * 26.0 - uTime * 3.4 + sin(p.x * 1.3 + p.y * 1.1) * 1.8);
         float foam = shoreBand * (0.35 + 0.65 * smoothstep(0.55, 0.92, rippleWave + caust * 0.4));
 
+        float froth = causticPattern(p*3.8,uTime*1.65);
+        foam = max(foam,smoothstep(.06,.69,vFoam*(.66+froth*2.4)));
         vec3 shallowTurq = vec3(0.10, 0.50, 0.54);
         vec3 deepTeal = vec3(0.04, 0.20, 0.27);
         vec3 col = mix(deepTeal, shallowTurq, clamp(0.68 - vDepth * 0.22 + caust * 0.35, 0.0, 1.0));
@@ -1110,8 +1129,8 @@ float rockHeightVal = 0.5;
         col = mix(col, vec3(0.88, 0.96, 0.98), clamp(foam * 0.78, 0.0, 0.85));
         col += vec3(1.0, 0.92, 0.78) * spec;
 
-        float edge = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x)
-                   * smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
+        float edge = smoothstep(0.0, 0.14, vUv.x) * (1.-smoothstep(.86, 1., vUv.x))
+                   * smoothstep(0.0, 0.14, vUv.y) * (1.-smoothstep(.86, 1., vUv.y));
         float alpha = edge * clamp(0.68 + foam * 0.26 + fres * 0.15, 0.0, 0.92);
         gl_FragColor = vec4(col, alpha);
       }
@@ -1124,6 +1143,7 @@ float rockHeightVal = 0.5;
 
   return {
     group,
+    wake: new ReefWake(waterMesh),
     waterMaterial,
     radarDish,
     galleryLights,

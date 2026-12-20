@@ -480,3 +480,108 @@ test('opposing treads pivot both ways from rest and release cleanly', () => {
     } finally { s.rapierRig.dispose(); }
   }
 });
+
+test('Player hydraulics stow, jack the wheels clear, retract and deploy temporarily for E', () => {
+  const s = createCrawlerState(-20, true);
+  const pods = s.units.filter(u => u.spec.kind === 'bogie');
+  const wheels = s.units.filter(u => u.spec.kind === 'wheel');
+  function run(tracksDown: boolean, tracks = false) {
+    for (let i=0; i<360; i++) {
+      stepCrawler(s, {guided:false, brake:false, steer:0, throttle:0, tracksDown, tracks}, 1/120);
+    }
+  }
+  try {
+    assert.ok(pods.every(u => !u.grounded), 'stowed at spawn');
+    for (const temporary of [false, true]) {
+      run(!temporary, temporary);
+      assert.ok(pods.every(u => u.grounded));
+      const lowestTyre = Math.min(...wheels.map(u => u.localPosY - u.spec.contactRadius));
+      assert.ok(pods.every(u => u.localPosY - u.spec.contactRadius < lowestTyre - 0.1));
+      assert.ok(wheels.every(u => !u.grounded));
+      run(false);
+      assert.ok(pods.every(u => !u.grounded));
+      assert.ok(wheels.every(u => u.grounded));
+    }
+  } finally {
+    s.rapierRig.dispose();
+  }
+});
+
+test('CAD ram stroke keeps sleeve overlap, wire clearance and belt separation', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const THREE = await import('three');
+  const { TrackRams } = await import('../vehicle/trackRams.ts');
+  const bytes = readFileSync(new URL('../../public/models/track_ram.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  const group = new THREE.Group();
+  const rams = new TrackRams(scene, group);
+  const matrix = new THREE.Matrix4();
+  const meshes = group.children as import('three').InstancedMesh[];
+  const sleeves = meshes.slice(0,6);
+  const radii = (mesh: import('three').Mesh) => {
+    const p = mesh.geometry.getAttribute('position');
+    let min = Infinity, max = 0;
+    for (let i=0; i<p.count; i++) {
+      const r = Math.hypot(p.getX(i),p.getZ(i));
+      min = Math.min(min,r);
+      max = Math.max(max,r);
+    }
+    return {min,max};
+  };
+  const coil = radii(meshes[8]);
+  const seat = radii(meshes[7]);
+  assert.ok(coil.min > radii(sleeves[0]).max && coil.max < seat.max);
+  for (let i=1; i<6; i++) assert.ok(radii(sleeves[i]).max < radii(sleeves[i-1]).min);
+  const bogie = SUSPENSION_SPECS.find(s=>s.kind==='bogie')!;
+  for (let step=0; step<=120; step++) {
+    const y = bogie.mountY - bogie.minLength - (bogie.maxLength-bogie.minLength)*step/120;
+    rams.update(0,1,y,bogie.localZ);
+    for (let j=0; j<2; j++) {
+      const spring = meshes[8+j];
+      const height = 1.8 + spring.morphTargetInfluences![0];
+      assert.ok(height/12 > 0.030, 'no coil bind');
+      // Pitch about X leaves lateral clearance to the 470 mm half-width sprocket invariant.
+      assert.ok(Math.abs(spring.position.x-Math.abs(bogie.localX)) - seat.max > 0.47);
+      let end = y+0.249+0.05;
+      for (const [i,stage] of sleeves.entries()) {
+        stage.getMatrixAt(j,matrix);
+        const start = matrix.elements[13];
+        if (i) assert.ok(end-start > 0.12 && end-start < 0.72);
+        else assert.ok(Math.abs(end-start)<1e-5);
+        end = start+0.72;
+      }
+      assert.ok(Math.abs(end-(spring.position.y+height+0.015))<1e-5);
+    }
+  }
+});
+
+test('Reef contact displaces water, emits spray, then settles', async () => {
+  const THREE = await import('three');
+  const { ReefWake } = await import('../fx/reefWake.ts');
+  const { WORLD_BOUNDS, spineX } = await import('./worldLayout.ts');
+  const group = new THREE.Group();
+  const surface = new THREE.Mesh(new THREE.PlaneGeometry(92,68,184,136));
+  surface.geometry.setAttribute('aDepth',new THREE.BufferAttribute(new Float32Array(185*137).fill(2),1));
+  surface.position.set(spineX(-142),WORLD_BOUNDS.waterY,-142);
+  group.add(surface);
+  const wake = new ReefWake(surface);
+  const s = createCrawlerState(-132,true);
+  try {
+    for (let i=0;i<120;i++) {
+      stepCrawler(s,{guided:false,brake:false,throttle:1,steer:0,boost:true},1/120);
+      wake.update(s,1/120);
+    }
+    const field = surface.geometry.getAttribute('aWake').array;
+    const spray = group.children[1] as import('three').InstancedMesh;
+    assert.ok(field.some((h,i)=>i%2===0 && h>0.04));
+    assert.ok(field.some((h,i)=>i%2===1 && h>0.2));
+    assert.ok(spray.count>10);
+    teleportCrawlerToZ(s,-20);
+    for (let i=0;i<65;i++) wake.update(s,0.1);
+    assert.equal(spray.count,0);
+    assert.ok(field.every(h=>h===0));
+  } finally {
+    s.rapierRig.dispose();
+  }
+});

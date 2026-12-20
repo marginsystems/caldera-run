@@ -8,7 +8,7 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 **Press J for the 30-second expedition.** Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
 
-**Stuck on a rock?** Hold **E** at low speed to engage extra middle-track torque. Use **W/S** to pull forward or back. Let go of the throttle and use **A/D** to pivot the two sides in opposite directions. Release **E** for normal driving. Braking or boosting takes priority. Assist fades out by 18 km/h and needs track contact.
+**Stuck on a rock?** Press **Q** or click **Lower tracks** to jack the chassis up. Press again to retract. E temporarily lowers them too. Hold **E** at low speed to engage extra middle-track torque. Use **W/S** to pull forward or back. Let go of the throttle and use **A/D** to pivot the two sides in opposite directions. Release **E** for normal driving. Braking or boosting takes priority. Assist fades out by 18 km/h and needs track contact.
 
 ## Can you beat 25 seconds?
 
@@ -76,6 +76,7 @@ The seven [local samples](./public/audio) come from the ElevenLabs effects gener
 
 | Action | Keys |
 | --- | --- |
+| Lower or raise tracks | Q or HUD button |
 | Middle-track recovery | Hold E with W/S to pull or A/D to pivot |
 | Drive, steer, brake, boost | WASD or arrows, Space, Shift |
 | Guided cruise, slow motion, seismic pulse | G, T, F |

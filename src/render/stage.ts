@@ -307,7 +307,7 @@ function createVolumetricAirPass(depthTexture: THREE.DepthTexture): ShaderPass {
       float heatPlumeMask(vec2 uv, float sceneDepth, vec4 vent, vec2 windDir) {
         if (vent.w <= 0.001) return 0.0;
         // STRICT background-only depth test (+0.0005 behind vent nozzle!) so ZERO rear-hull armor pixels EVER shimmer!
-        float depthOk = smoothstep(vent.z + 0.0004, vent.z + 0.0024, sceneDepth);
+        float depthOk = smoothstep(vent.z + 0.0004, vent.z + 0.00065, sceneDepth);
         vec2 d = uv - vent.xy;
         vec2 upN = normalize(windDir);
         vec2 rightN = vec2(upN.y, -upN.x);
@@ -337,7 +337,7 @@ function createVolumetricAirPass(depthTexture: THREE.DepthTexture): ShaderPass {
           vec2 flow = vUv * vec2(36.0, 26.0) - normalize(uHeatWind) * (uTime * 4.8);
           float n1 = heatNoise(flow) * 2.0 - 1.0;
           float n2 = heatNoise(flow * 2.0 + vec2(7.3, -4.1) - normalize(uHeatWind) * (uTime * 2.8)) * 2.0 - 1.0;
-          vec2 distort = vec2(n1 * 0.65 + n2 * 0.35, n2 * 0.55 - n1 * 0.25) * (0.0034 * hMask * uHeatStrength);
+          vec2 distort = vec2(n1 * 0.65 + n2 * 0.35, n2 * 0.55 - n1 * 0.25) * (0.0058 * hMask * uHeatStrength);
           vec2 candUv = clamp(vUv + distort, vec2(0.001), vec2(0.999));
           // Never pull foreground rear-hull pixels into the background distortion!
           float candDepth = texture2D(tDepth, candUv).r;
@@ -347,7 +347,7 @@ function createVolumetricAirPass(depthTexture: THREE.DepthTexture): ShaderPass {
         vec4 base = texture2D(tDiffuse, sampleUv);
         vec3 col = clamp(base.rgb, vec3(0.0), vec3(24.0));
         if (hMask > 0.005) {
-          col += vec3(1.0, 0.72, 0.42) * (hMask * hMask * 0.018 * uHeatStrength);
+          col += vec3(0.32, 0.67, 1.0) * (hMask * hMask * 0.018 * uHeatStrength);
         }
 
         if (depth < 0.9999 && uAirEnabled > 0.5) {

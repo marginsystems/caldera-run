@@ -225,6 +225,7 @@ export interface ControlInput {
   guided: boolean;
   boost?: boolean;
   tracks?: boolean;
+  tracksDown?: boolean;
   kneel?: number;
 }
 
@@ -266,6 +267,8 @@ export interface CrawlerState {
   boostFuel: number;
   boosting: boolean;
   trackAssist: number;
+  trackTravel: number;
+  readonly playerHydraulics: boolean;
   driveThrottle: number;
   braking: boolean;
   turretRecoil: number;
@@ -363,13 +366,13 @@ function safeSpawnHullY(tx: number, tz: number, yaw: number): number {
   return maxGroundY + 3.85;
 }
 
-export function createCrawlerState(startZ = 152): CrawlerState {
+export function createCrawlerState(startZ = 152, playerHydraulics = false): CrawlerState {
   const startX = spineX(startZ);
   const startYaw = Math.PI + Math.atan2(-spineSlopeX(startZ), 1);
   const startY = safeSpawnHullY(startX, startZ, startYaw);
 
   const rapierRig = new RapierCrawlerRig(SUSPENSION_SPECS, startX, startY, startZ, startYaw);
-  rapierRig.teleportTo(startX, startY, startZ, startYaw);
+  rapierRig.teleportTo(startX, startY, startZ, startYaw, playerHydraulics ? 0 : undefined);
 
   const units: SuspensionUnitState[] = SUSPENSION_SPECS.map((spec) => ({
     spec,
@@ -433,6 +436,8 @@ export function createCrawlerState(startZ = 152): CrawlerState {
     boostFuel: 1.0,
     boosting: false,
     trackAssist: 0,
+    trackTravel: 0,
+    playerHydraulics,
     driveThrottle: 0,
     braking: false,
     turretRecoil: 0,
@@ -457,7 +462,7 @@ export function teleportCrawlerToZ(state: CrawlerState, targetZ: number): void {
   state.driveThrottle = 0;
   state.braking = false;
   state.boosting = false;
-  state.rapierRig.teleportTo(tx, ty, targetZ, yaw);
+  state.rapierRig.teleportTo(tx, ty, targetZ, yaw, state.playerHydraulics ? state.trackTravel : undefined);
   syncStateFromRapier(state, 1 / 120);
   state.steerAngle = 0;
   state.cameraImpulse = 0;
@@ -469,6 +474,7 @@ export function recoverCrawler(state: CrawlerState): void {
 }
 
 export function resetCourseRun(state: CrawlerState): void {
+  state.trackTravel = 0;
   teleportCrawlerToZ(state, 152);
   state.checkpointIndex = 0;
   state.courseComplete = false;
@@ -673,6 +679,8 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
 
   // Full leverage to 2 m/s, fading to ordinary drive by 5 m/s. Needs track contact.
   const trackContact = state.units.some((u) => u.grounded && u.spec.kind === 'bogie');
+  const target = input.tracksDown || input.tracks ? 1 : 0;
+  state.trackTravel += clamp(target - state.trackTravel, -dt, dt);
   state.trackAssist = input.tracks && trackContact && !input.guided && !brake && !input.boost
     ? clamp((5 - Math.hypot(state.vx, state.vy, state.vz)) / 3, 0, 1) : 0;
   state.driveThrottle = brake ? 0 : throttle;
@@ -681,7 +689,8 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
 
   // Execute real Rapier3D WASM multi-body physics step!
   const stepRes = state.rapierRig.step(
-    { throttle, steer: steerInput, brake, boost: state.boosting, trackAssist: state.trackAssist, kneel: input.kneel },
+    { throttle, steer: steerInput, brake, boost: state.boosting, trackAssist: state.trackAssist,
+      travel: state.playerHydraulics || input.tracksDown !== undefined ? state.trackTravel : undefined, kneel: input.kneel },
     dt,
   );
   state.steerAngle = stepRes.steerAngle;

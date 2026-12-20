@@ -1,3 +1,5 @@
+import { TrackRams } from './trackRams.ts';
+import { BlueExhaust } from '../fx/blueExhaust.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { smoothstep } from '../sim/math.ts';
@@ -37,7 +39,6 @@ interface BogieAssemblyView {
   readonly kind: 'bogie';
   readonly bogieSlot: number;
   readonly cleatStartIndex: number;
-  readonly struts: CadHelicalCoilover[];
 }
 
 type UnitView = WheelAssemblyView | BogieAssemblyView;
@@ -241,6 +242,7 @@ export interface CrawlerAssetPack {
   readonly wheelArmLink: THREE.Group;
   readonly coiloverUpper: THREE.Group;
   readonly coiloverLower: THREE.Group;
+  readonly trackRam: THREE.Group;
   readonly coiloverSpring: THREE.Group;
   readonly cleatGeometry: THREE.BufferGeometry;
   readonly cleatMaterial: THREE.MeshStandardMaterial;
@@ -553,6 +555,7 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
     wheelArmLinkGltf,
     coilUpperGltf,
     coilLowerGltf,
+    trackRamGltf,
     coilSpringGltf,
     cleatGltf,
   ] = await Promise.all([
@@ -579,6 +582,7 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
     loader.loadAsync('./models/hero_wheel_arm_link.glb'),
     loader.loadAsync('./models/hero_coilover_upper.glb'),
     loader.loadAsync('./models/hero_coilover_lower.glb'),
+    loader.loadAsync('./models/track_ram.glb'),
     loader.loadAsync('./models/hero_coilover_spring.glb'),
     loader.loadAsync('./models/hero_cleat.glb'),
   ]);
@@ -666,6 +670,7 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
     wheelArmLink: wheelArmLinkGltf.scene,
     coiloverUpper: coilUpperGltf.scene,
     coiloverLower: coilLowerGltf.scene,
+    trackRam: trackRamGltf.scene,
     coiloverSpring: coilSpringGltf.scene,
     cleatGeometry,
     cleatMaterial,
@@ -710,7 +715,8 @@ export class CrawlerView {
   private readonly lidarSpinnerPivot = new THREE.Group();
   private readonly anemometerPivot = new THREE.Group();
   private readonly barrelRestPos = new THREE.Vector3();
-  private readonly exhaustFlames: THREE.Mesh[] = [];
+  private readonly exhaust: BlueExhaust;
+  private readonly trackRams: TrackRams;
   private readonly heatShimmer = new EngineHeatShimmer();
   private lastHeatData: { vents: readonly THREE.Vector3[]; heatStrength: number; trailDir: THREE.Vector3 } | null = null;
   private readonly headlampCones: THREE.ShaderMaterial[] = [];
@@ -790,25 +796,7 @@ export class CrawlerView {
       this.headlampCones.push(coneMat);
     }
 
-    // Tight, grounded industrial overdrive thermal jet inside rear vertical stacks (zero giant white cone spear!)
-    const flameGeo = new THREE.ConeGeometry(0.16, 0.62, 12, 1, true);
-    flameGeo.translate(0, 0.31, 0);
-    const flameMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(2.4, 1.15, 0.38),
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    for (const side of [-1, 1] as const) {
-      const plume = new THREE.Mesh(flameGeo, flameMat.clone());
-      plume.position.set(side * 0.68, 2.28, -7.22);
-      plume.rotation.x = -0.18;
-      plume.visible = false;
-      this.hullGroup.add(plume);
-      this.exhaustFlames.push(plume);
-    }
+    this.exhaust = new BlueExhaust(this.hullGroup);
 
     // Crisp HDR Emissive LED Fixtures: muted amber corner clearance beacons & red whip strobes (no milky glare)
     const matAmberLed = new THREE.MeshStandardMaterial({
@@ -913,8 +901,7 @@ export class CrawlerView {
     this.hullGroup.add(this.cleatInstanced);
 
     // 5) Hardware-instanced GPU pools for ALL CAD suspension assemblies!
-    //    16 chunky straight telescoping hydraulic struts (8 corner wheel rams + 8 TWIN straight mid-belly bogie legs ->
-    //    matches Basalt Run muscular hydraulic leg architecture with ZERO skinny bent spider-elbows!)
+    this.trackRams = new TrackRams(assets.trackRam, this.hullGroup);
     this.wheelPool = new InstancedGltfPool(assets.wheel, 4, this.hullGroup, true, 'aWheelContact');
     this.portalPool = new InstancedGltfPool(assets.portal, 4, this.hullGroup, true);
     // 100% OpenCASCADE B-Rep Forged Swing-Axle Beams uniting unified CAD central differentials to portals!
@@ -923,9 +910,8 @@ export class CrawlerView {
     this.bogieSprocketPool = new InstancedGltfPool(assets.bogieSprocket, 8, this.hullGroup, true);
     this.bogieRollerPool = new InstancedGltfPool(assets.bogieRoller, 12, this.hullGroup, false);
     this.bogieCarrierPool = new InstancedGltfPool(assets.bogieCarrier, 8, this.hullGroup, false);
-    this.coilUpperPool = new InstancedGltfPool(assets.coiloverUpper, 16, this.hullGroup, true);
-    this.coilLowerPool = new InstancedGltfPool(assets.coiloverLower, 16, this.hullGroup, true);
-    // Helical coil springs on ONLY the 4 corner wheels (8 struts); mid-belly bogies use pure sleek solid hydraulic pistons!
+    this.coilUpperPool = new InstancedGltfPool(assets.coiloverUpper, 8, this.hullGroup, true);
+    this.coilLowerPool = new InstancedGltfPool(assets.coiloverLower, 8, this.hullGroup, true);
     this.coilSpringPool = new InstancedGltfPool(assets.coiloverSpring, 8, this.hullGroup, false);
 
     // Forged inboard trailing radius rods anchoring each CAD swing-axle inboard lug to hull belly drums (|x|=1.38m)!
@@ -937,10 +923,10 @@ export class CrawlerView {
     this.wheelTrailingRodInstanced.frustumCulled = false;
     this.hullGroup.add(this.wheelTrailingRodInstanced);
 
-    // Thick heavy-industrial satin steel hydraulic piston rods (all 16 straight hydraulic struts!)
+    // Thick heavy-industrial satin steel hydraulic piston rods (8 wheel struts)
     const rodGeo = new THREE.CylinderGeometry(0.114, 0.114, 1.0, 14);
     rodGeo.translate(0, 0.5, 0);
-    this.coilRodInstanced = new THREE.InstancedMesh(rodGeo, matChrome, 16);
+    this.coilRodInstanced = new THREE.InstancedMesh(rodGeo, matChrome, 8);
     this.coilRodInstanced.castShadow = true;
     this.coilRodInstanced.receiveShadow = true;
     this.coilRodInstanced.frustumCulled = false;
@@ -1004,33 +990,10 @@ export class CrawlerView {
           struts: [s1, s2],
         });
       } else {
-        const outerX = sp.side * BOGIE_LINKAGE_SPEC.outerArmX;
-        const innerX = sp.side * BOGIE_LINKAGE_SPEC.innerStrutX;
-        const outerOffX = outerX - sp.localX;
-        const innerOffX = innerX - sp.localX;
-
-        const outerStrut: CadHelicalCoilover = {
-          slotIndex: coilSlot++,
-          springSlot: -1,
-          lateralSide: 0,
-          hullAnchor: new THREE.Vector3(outerX, BOGIE_LINKAGE_SPEC.outerArmPivotY, zSign * BOGIE_LINKAGE_SPEC.outerArmPivotAbsZ),
-          targetOffset: new THREE.Vector3(outerOffX, 0.0, 0.0),
-          radScale: 1.18,
-        };
-        const innerStrut: CadHelicalCoilover = {
-          slotIndex: coilSlot++,
-          springSlot: -1,
-          lateralSide: 0,
-          hullAnchor: new THREE.Vector3(innerX, BOGIE_LINKAGE_SPEC.innerStrutPivotY, zSign * BOGIE_LINKAGE_SPEC.innerStrutPivotAbsZ),
-          targetOffset: new THREE.Vector3(innerOffX, 0.0, 0.0),
-          radScale: 1.06,
-        };
-
         this.unitViews.push({
           kind: 'bogie',
           bogieSlot,
           cleatStartIndex: bogieSlot * CLEATS_PER_BOGIE,
-          struts: [outerStrut, innerStrut],
         });
         bogieSlot++;
       }
@@ -1193,22 +1156,7 @@ export class CrawlerView {
     this.solarPanelPool.commit();
     this.hullFanPool.commit();
     this.radiatorLouverPool.commit();
-    for (let i = 0; i < this.exhaustFlames.length; i++) {
-      const f = this.exhaustFlames[i]!;
-      const mat = f.material as THREE.MeshBasicMaterial;
-      const boostIntensity = state.boosting ? Math.min(1, Math.max(0.15, speedAbs / 12.0)) : 0;
-      if (state.boosting && speedAbs > 1.8) {
-        f.visible = true;
-        const flick = 0.84 + 0.28 * Math.sin(this.fxPhase * 5.2 + i * 2.1);
-        // Subtle futuristic translucent ionized thermal vent core (NO solid white cartoon cones!)
-        f.scale.set(0.76 + 0.08 * flick, 0.62 * flick * boostIntensity, 0.76 + 0.08 * flick);
-        mat.color.setRGB(1.0, 0.54, 0.22);
-        mat.opacity = 0.22 * flick * boostIntensity;
-      } else {
-        f.visible = false;
-        mat.opacity = 0;
-      }
-    }
+    this.exhaust.update(state.boosting, speedAbs, simTime, stepDt);
     for (let i = 0; i < this.antennaPivots.length; i++) {
       const a = state.antennas[i]!;
       const p = this.antennaPivots[i]!;
@@ -1396,9 +1344,10 @@ export class CrawlerView {
 
   private syncBogie(u: SuspensionUnitState, v: BogieAssemblyView): void {
     const s = u.spec;
-    const bx = u.localPosX;
-    const by = u.localPosY;
-    const bz = u.localPosZ;
+    // Suppress lateral solver jitter on the prismatic guide.
+    const bx = s.localX;
+    const by = THREE.MathUtils.clamp(u.localPosY, s.mountY - s.maxLength, s.mountY - s.minLength);
+    const bz = s.localZ;
 
     // Hardware-instanced OpenCASCADE tracked bogie chassis pitching directly from Rapier3D walking-beam hinge!
     _podQuat.setFromAxisAngle(_xAxis, u.bogiePitch);
@@ -1495,8 +1444,6 @@ export class CrawlerView {
       this.cleatInstanced.setMatrixAt(v.cleatStartIndex + c, _cleatMat);
     }
 
-    // Twin heavy straight telescoping hydraulic legs (outboard |x|=2.68m + inboard |x|=1.38m -> ZERO spider elbows!)
-    _vB.set(bx, by, bz);
-    this.syncCoilovers(v.struts, _vB, u.bogiePitch);
+    this.trackRams.update(v.bogieSlot, s.side, by, s.localZ);
   }
 }

@@ -48,6 +48,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
   let presetIndex = 0;
   let giEnabled = true;
+  let tracksDown = false;
   let guided = true;
   let slowmo = false;
   let paused = false;
@@ -87,7 +88,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   const motes = new AmbientMotesSystem(320);
   stage.scene.add(motes.points);
 
-  const sim = createCrawlerState();
+  const sim = createCrawlerState(152, true);
   const cam = new CinematicCamera(canvas);
   const audio = new CrawlerAudio();
 
@@ -138,6 +139,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   };
 
   const startNewRun = () => {
+    tracksDown = false;
     resetCourseRun(sim);
     tracks.reset();
     lastReportedCp = 0;
@@ -232,6 +234,13 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     dust.reset();
   }
 
+  const lift = document.querySelector<HTMLButtonElement>('#track-lift')!;
+  function toggleTracks() {
+    if (take || paused) return;
+    tracksDown = !tracksDown;
+    lift.blur();
+  }
+  lift.addEventListener('click', toggleTracks);
   window.addEventListener('keydown', (e) => {
     const code = e.code;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -260,7 +269,9 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     }
 
     if (e.repeat) return;
-    if (code === 'KeyF') {
+    if (code === 'KeyQ') {
+      toggleTracks();
+    } else if (code === 'KeyF') {
       fireRailgunPulse();
     } else if (code === 'KeyG') {
       guided = !guided;
@@ -360,8 +371,9 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     stepSim: (seconds: number, boost = false) => {
       const steps = Math.max(1, Math.round(seconds * 120));
       for (let i = 0; i < steps; i++) {
-        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost }, 1 / 120);
+        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown }, 1 / 120);
         if (i % 4 === 0) {
+          env.wake.update(sim, 4 / 120);
           dust.update(sim, 4 / 120);
           tracks.update(sim);
         }
@@ -456,6 +468,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
         if (before < cue && t >= cue) dust.shedFromHull(take.state);
       }
       env.update(t, take.state.z);
+      env.wake.update(take.state, viewDt);
       dust.update(take.state, t - before);
       gravel.update(take.state, t - before);
       takeTracks!.update(take.state);
@@ -475,6 +488,12 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       input.brake = keys.has('Space');
       input.guided = guided;
       input.tracks = keys.has('KeyE');
+      input.tracksDown = tracksDown;
+      const label = input.tracks ? 'E · TRACK DRIVE' : tracksDown
+        ? (sim.trackTravel < 0.999 ? 'LOWERING…' : 'Q · RAISE TRACKS')
+        : (sim.trackTravel > 0.001 ? 'RAISING…' : 'Q · LOWER TRACKS');
+      if (lift.textContent !== label) lift.textContent = label;
+      lift.setAttribute('aria-pressed', String(tracksDown));
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
 
       let substeps = 0;
@@ -519,6 +538,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       const reefWetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
       bounce.setWetness(reefWetness);
       env.update(simTime, sim.z);
+      env.wake.update(sim, dt);
       dust.update(sim, dt);
       gravel.update(sim, dt);
       tracks.update(sim);
