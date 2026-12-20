@@ -569,12 +569,16 @@ export class RapierCrawlerRig {
       );
     }
 
-    // Map end safety boundary walls (z = -205 and z = +200)
+    for (const x of [-122, 122]) {
+      this.world.createCollider(RAPIER.ColliderDesc.cuboid(2, 60, 440)
+        .setTranslation(x, 20, 220).setCollisionGroups(GROUP_WORLD));
+    }
+    // Map end safety boundary walls (z = -205 and z = +650)
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(120, 40, 2).setTranslation(0, 10, -206).setCollisionGroups(GROUP_WORLD),
     );
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(120, 40, 2).setTranslation(0, 10, 200).setCollisionGroups(GROUP_WORLD),
+      RAPIER.ColliderDesc.cuboid(120, 40, 2).setTranslation(0, 10, 650).setCollisionGroups(GROUP_WORLD),
     );
 
     // 3) Real 3D Smooth-Beveled Convex-Hull Basalt Boulders inside the driveable corridor

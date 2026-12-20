@@ -24,6 +24,12 @@ The finish card shows your time to the millisecond and the gap to the next medal
 
 Press **R** after finishing to start a fresh manual run, or choose **Free Roam** to explore. During a run, **R** recovers the crawler. Jumping to a zone with **1–6** turns that run into practice and skips medals, personal bests and leaderboard submissions. Finish and start a new run to compete again.
 
+## Rim Rally
+
+Press **7** or click **Rim Rally** to start in the highlands. Race through six flag pairs to Rim Pass before the blue pace rover disappears at 29 seconds. The rover follows a fixed route and you can pass through it. The highlands connect directly to the canyon. Keep driving after the finish to explore, or press **7** again to restart the original course. Rim times stay on this device and never enter the original leaderboard.
+
+Move the mouse to turn the survey turret. The range marker follows the barrel, which turns at up to 108° per second. Click or press **F** to fire in its current direction. Twin tracers light the hull, the chassis pushes back and a terrain strike throws up sparks and dust. The pulse is a survey tool and does no damage.
+
 ## Run locally
 
 Use Node.js 22.18+ or 24 LTS and npm. The tests run TypeScript directly in Node. The [GLB models](./public/models) ship with the project, so you can start without Python or Blender.

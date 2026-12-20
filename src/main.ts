@@ -24,7 +24,8 @@ import {
   type ControlInput,
 } from './sim/crawlerSim.ts';
 import { smoothstep } from './sim/math.ts';
-import { CHECKPOINTS } from './sim/worldLayout.ts';
+import { PaceRover } from './world/paceRover.ts';
+import { CHECKPOINTS, RIM_GATES } from './sim/worldLayout.ts';
 import { HudController } from './ui/hud.ts';
 import { CrawlerView, loadCrawlerAssets } from './vehicle/crawlerView.ts';
 import { SkyBlend } from './gi/skyBlend.ts';
@@ -97,16 +98,18 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   const cam = new CinematicCamera(canvas);
   const audio = new CrawlerAudio();
 
-  const PB_KEY = 'caldera.pb.seconds';
-  let bestTimeSec: number | null = null;
-  try {
-    const rawPb = localStorage.getItem(PB_KEY);
-    if (rawPb) {
-      const parsed = Number(rawPb);
-      if (Number.isFinite(parsed) && parsed > 5) bestTimeSec = parsed;
+  const paceRover = new PaceRover();
+  stage.scene.add(paceRover.group);
+  let pbKey = 'caldera.pb.seconds';
+  let bestTimeSec = readBest();
+  function readBest(): number | null {
+    try {
+      const parsed = Number(localStorage.getItem(pbKey));
+      if (Number.isFinite(parsed) && parsed > 5) return parsed;
+    } catch {
+      // Ignore restricted sandbox storage
     }
-  } catch {
-    // Ignore restricted sandbox storage
+    return null;
   }
 
   const keys = new Set<string>();
@@ -169,9 +172,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   const fireRailgunPulse = () => {
     if (paused || take || cam.mode === 'cab' || simTime - lastPulseAt < 0.38) return;
     lastPulseAt = simTime;
-    triggerTurretRecoil(sim);
-    sight.update(crawlerView, stage.camera, sim, true);
-    turretFx.fireFromTurret(crawlerView.barrelPivot);
+    const shot = turretFx.fireFromTurret(crawlerView.barrelPivot);
+    triggerTurretRecoil(sim, shot.direction);
     audio.playRailgun();
   };
 
@@ -197,6 +199,19 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   });
   hud.setBestTime(bestTimeSec);
 
+  const routeButton = document.getElementById('btn-route')!;
+  function changeRoute() {
+    if (take) return;
+    const rim = sim.gates !== RIM_GATES;
+    sim.gates = rim ? RIM_GATES : CHECKPOINTS;
+    pbKey = rim ? 'caldera.rim.seconds' : 'caldera.pb.seconds';
+    bestTimeSec = readBest();
+    hud.setBestTime(bestTimeSec);
+    routeButton.textContent = rim ? '7 · CALDERA RUN' : '7 · RIM RALLY';
+    startNewRun();
+    hud.showSplitToast(rim ? 'RIM RALLY · BEAT THE BLUE GHOST' : 'CALDERA RUN · SPIRE OUTPOST');
+  }
+  routeButton.addEventListener('click', changeRoute);
   const syncHudFlags = () => {
     hud.setFlags(guided, slowmo, audio.muted, paused, cam.mode);
   };
@@ -283,7 +298,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     }
 
     if (e.repeat) return;
-    if (code === 'KeyQ') {
+    if (code === 'Digit7') changeRoute();
+    else if (code === 'KeyQ') {
       toggleTracks();
     } else if (code === 'KeyF') {
       fireRailgunPulse();
@@ -317,9 +333,10 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       hud.toggleCinemaMode();
     } else if (code >= 'Digit1' && code <= 'Digit6') {
       const idx = Number(code.slice(5)) - 1;
-      const cp = CHECKPOINTS[idx];
+      const cp = sim.gates[idx];
       if (cp) {
         usedZoneJump = true;
+        hud.hideFinish();
         teleportCrawlerToZ(sim, cp.z + 10);
         sim.checkpointIndex = idx;
         sim.courseComplete = false;
@@ -425,8 +442,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     jumpToZ: (z: number, yawOffset = 0.62, pitchOffset = 0.22, zoom = 1.0, camMode: CameraMode = 'chase') => {
       cam.mode = camMode;
       teleportCrawlerToZ(sim, z);
-      const nextCp = CHECKPOINTS.findIndex((cp) => cp.z <= z + 14);
-      sim.checkpointIndex = nextCp >= 0 ? nextCp : CHECKPOINTS.length - 1;
+      const nextCp = sim.gates.findIndex((cp) => cp.z <= z + 14);
+      sim.checkpointIndex = nextCp >= 0 ? nextCp : sim.gates.length - 1;
       sim.courseComplete = false;
       cam.setOrbit(yawOffset, pitchOffset, zoom);
       const wetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
@@ -519,7 +536,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       }
 
       if (sim.checkpointIndex > lastReportedCp) {
-        const cleared = CHECKPOINTS[sim.checkpointIndex - 1];
+        const cleared = sim.gates[sim.checkpointIndex - 1];
         lastReportedCp = sim.checkpointIndex;
         if (cleared && !sim.courseComplete) {
           hud.showSplitToast(`${cleared.name} · ${sim.courseElapsed.toFixed(1)}S`);
@@ -538,15 +555,15 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
             isNewPb = true;
             hud.setBestTime(bestTimeSec);
             try {
-              localStorage.setItem(PB_KEY, bestTimeSec.toFixed(2));
+              localStorage.setItem(pbKey, bestTimeSec.toFixed(2));
             } catch {
               // Ignore restricted storage
             }
           }
-          getOwa()?.score?.(Math.round(sim.courseElapsed * 1000), { unit: 'ms', board: 'caldera-run-time' });
+          if (sim.gates === CHECKPOINTS) getOwa()?.score?.(Math.round(sim.courseElapsed * 1000), { unit: 'ms', board: 'caldera-run-time' });
         }
-        hud.showFinish(sim.courseElapsed, bestTimeSec, isNewPb, sim.topSpeedKmh, sim.peakAirTime, eligible);
-        getOwa()?.event?.('course_complete', { elapsed: Number(sim.courseElapsed.toFixed(2)), guided });
+        hud.showFinish(sim.courseElapsed, bestTimeSec, isNewPb, sim.topSpeedKmh, sim.peakAirTime, eligible, sim.gates === RIM_GATES);
+        getOwa()?.event?.('course_complete', { route: sim.gates === RIM_GATES ? 'rim' : 'caldera', elapsed: Number(sim.courseElapsed.toFixed(2)), guided });
       }
 
       // Ramp Neon's bounce-light wet-specular sheen smoothly when splashing through the Tidal Reef!
@@ -572,7 +589,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     crawlerView.sync(active, clock, stage.getPreset().dir, viewDt, take?.time);
     if (take) frameExpedition(stage.camera, active, clock);
     else cam.update(sim, stage.camera, rawDt, simTime);
-    sight.update(crawlerView, stage.camera, active, !take && !paused && cam.mode !== 'cab');
+    sight.update(crawlerView, stage.camera, active, !take && !paused && cam.mode !== 'cab', viewDt);
+    paceRover.update(!take && sim.gates === RIM_GATES && !usedZoneJump, sim.courseElapsed);
     const heatLive = crawlerView.getHeatShimmerData();
     if (heatLive) stage.setEngineHeatVents(heatLive.vents, heatLive.heatStrength, heatLive.trailDir);
     if (take || !paused) stage.markShadowDirty();

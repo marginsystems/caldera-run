@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { CalderaBounceSidecar } from '../gi/calderaBounce.ts';
 import { clamp, fbm2, hash2 } from '../sim/math.ts';
 import {
-  CHECKPOINTS,
+  CHECKPOINTS, RIM_GATES,
   getWorldBoulders,
   spineX,
   TERRAIN_MESH_SPEC,
@@ -71,6 +71,7 @@ export async function buildEnvironment(bounce: CalderaBounceSidecar, manager: TH
   const depth = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
   const terrainGeo = new THREE.PlaneGeometry(width, depth, segX, segZ);
   terrainGeo.rotateX(-Math.PI * 0.5);
+  terrainGeo.translate(0, 0, WORLD_BOUNDS.minZ + depth / 2);
 
   const pos = terrainGeo.attributes['position']!;
   const colors = new Float32Array(pos.count * 3);
@@ -113,7 +114,7 @@ export async function buildEnvironment(bounce: CalderaBounceSidecar, manager: TH
     uCyclesGiEnabled: { value: 1.0 },
     uTime: { value: 0.0 },
     uWorldMin: { value: new THREE.Vector2(WORLD_BOUNDS.minX, WORLD_BOUNDS.minZ) },
-    uWorldSize: { value: new THREE.Vector2(width, depth) },
+    uWorldSize: { value: new THREE.Vector2(width, 440) }, // original Cycles atlas
   };
 
   // True 4K multi-scale triplanar fractured basalt + wind-rippled volcanic sand +
@@ -214,6 +215,8 @@ vec4 terCyclesSample = texture2D(uTerrainGi, terGiUv);
 terCyclesSample.rgb *= uLightWeights.x;
 if (uLightWeights.y > 0.0) terCyclesSample.rgb += uLightWeights.y * texture2D(uAlternateLight, terGiUv).rgb;
 if (uLightWeights.z > 0.0) terCyclesSample.rgb += uLightWeights.z * texture2D(uSteppeLight, terGiUv).rgb;
+// Fade into vertex AO and sky fill beyond the original bake.
+terCyclesSample = mix(terCyclesSample, vec4(.24,.22,.20,.87), smoothstep(198.,220.,vTerPos.z));
 float terCyclesAo = mix(1.0, clamp(0.32 + terCyclesSample.a * 0.78, 0.30, 1.04), uCyclesGiEnabled);
 
 // Deterministic wet puddle basins & damp porous seepage (Spillway Gallery, Canyon hollows, Tidal Reef!)
@@ -331,11 +334,23 @@ vec3 terWorldN = terN;
   };
   bounce.patch(terrainMat);
 
-  const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
-  terrainMesh.receiveShadow = true;
-  // Disabling terrain self-shadow cast removes 142k shadow-pass tris AND eliminates terrain shadow acne flicker!
-  terrainMesh.castShadow = false;
-  group.add(terrainMesh);
+  // Share vertices and seam normals, but cull terrain in 110 m strips.
+  for (let row = 0; row < segZ; row += 110) {
+    const strip = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(terrainGeo.attributes)) strip.setAttribute(name, attr);
+    strip.setIndex(terrainGeo.index);
+    const rows = Math.min(110, segZ - row);
+    strip.setDrawRange(row * segX * 6, rows * segX * 6);
+    const bounds = new THREE.Box3();
+    const point = new THREE.Vector3();
+    for (let i=row*(segX+1); i<(row+rows+1)*(segX+1); i++) {
+      bounds.expandByPoint(point.fromBufferAttribute(pos,i));
+    }
+    strip.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(strip, terrainMat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
 
   // ------------------------------------------------------------------
   // 2) BLENDER 4.4 CYCLES 6-BOUNCE PATH-TRACED SPILLWAY GALLERY GLB!
@@ -680,7 +695,7 @@ float cliffHeightVal = 0.5;
     cliffBuckets[bi]!.push({ mat, x: cx, y: cy + sy * 0.5, z: cz, r: Math.max(sx, sy, sz) * 1.45 });
   };
 
-  for (let iz = -215; iz <= 195; iz += 26) {
+  for (let iz = -215; iz <= 635; iz += 26) {
     const sx = spineX(iz);
     for (const side of [-1, 1] as const) {
       if (hash2(iz * 5 + side * 37, 81) < 0.28) continue;
@@ -763,7 +778,8 @@ float cliffHeightVal = 0.5;
     side: THREE.BackSide,
   });
   const rimMesh = new THREE.Mesh(rimGeo, rimMat);
-  rimMesh.position.set(0, 12, -15);
+  rimMesh.scale.z = 2.1;
+  rimMesh.position.set(0, 12, 220);
   group.add(rimMesh);
 
   // ------------------------------------------------------------------
@@ -996,7 +1012,7 @@ float rockHeightVal = 0.5;
     }
   };
 
-  for (let fz = 165; fz >= -190; fz -= 16) {
+  for (let fz = 613; fz >= -190; fz -= 16) {
     if (Math.abs(fz + 23) < 30) continue;
     const sx = spineX(fz);
     for (const side of [-1, 1] as const) {
@@ -1006,7 +1022,7 @@ float rockHeightVal = 0.5;
       pushFlag(fx, fy, fz, isMajor ? 3.2 : 1.5, side, isMajor, 1.0);
     }
   }
-  for (const cp of CHECKPOINTS) {
+  for (const cp of [...CHECKPOINTS, ...RIM_GATES]) {
     if (Math.abs(cp.z + 23) < 30) continue;
     for (const side of [-1, 1] as const) {
       const fx = cp.x + side * 10.5;

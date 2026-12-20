@@ -3,7 +3,7 @@ import { CAMERA_MODE_LABELS, type CameraMode } from '../camera/cinematicCamera.t
 import type { GiDebugMode, GiStats } from '../gi/bounceGI.ts';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
 import { wrapAngle } from '../sim/math.ts';
-import { CHECKPOINTS } from '../sim/worldLayout.ts';
+import { CHECKPOINTS, RIM_GATES, PACE_SECONDS } from '../sim/worldLayout.ts';
 
 const GI_VIEW_LABELS: Record<GiDebugMode, string> = {
   0: 'Beauty',
@@ -130,13 +130,20 @@ export class HudController {
     }, 2300);
   }
 
-  showFinish(elapsed: number, bestSec: number | null, isNewPb: boolean, topSpeedKmh: number, peakAirTime: number, eligible: boolean): void {
+  showFinish(elapsed: number, bestSec: number | null, isNewPb: boolean, topSpeedKmh: number, peakAirTime: number, eligible: boolean, rim: boolean): void {
     const { medal, goal } = finishResult(elapsed, eligible);
     const ms = Math.round(elapsed * 1000);
     this.finishTimeEl.textContent = `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${((ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`;
     this.finishBadgeEl.dataset.medal = medal;
     this.finishBadgeEl.textContent = [medal.toUpperCase(), isNewPb ? 'NEW PERSONAL BEST!' : 'COURSE COMPLETE'].filter(Boolean).join(' · ');
     document.getElementById('finish-goal')!.textContent = goal;
+    document.querySelector('.finish-kicker')!.textContent = rim ? 'RIM PASS REACHED // CR-07' : 'SPIRE OUTPOST REACHED // CR-07';
+    if (rim && eligible) {
+      const margin = elapsed - PACE_SECONDS;
+      this.finishBadgeEl.textContent = (margin <= 0 ? 'PACE BEATEN' : 'PACE AHEAD') +
+        ' · ' + Math.abs(margin).toFixed(2) + ' S' + (isNewPb ? ' · NEW BEST' : '');
+      document.getElementById('finish-goal')!.textContent = 'RIM RALLY  /  PACE ' + PACE_SECONDS + ' S';
+    }
     this.finishTopSpeedEl.textContent = `${Math.round(topSpeedKmh)} KM/H`;
     this.finishAirTimeEl.textContent = `${peakAirTime.toFixed(1)} S`;
     this.finishBestEl.textContent = bestSec !== null ? formatRunTime(bestSec) : '—';
@@ -237,8 +244,9 @@ export class HudController {
 
     // Active waypoint compass & distance
     if (state.courseComplete) {
-      if (this.lastWpLabel !== '6 / 6 · SPIRE OUTPOST') {
-        this.lastWpLabel = '6 / 6 · SPIRE OUTPOST';
+      const end = '6 / 6 · ' + state.gates[5].name;
+      if (this.lastWpLabel !== end) {
+        this.lastWpLabel = end;
         this.wpLabel.textContent = this.lastWpLabel;
         this.wpArrow.style.transform = 'rotate(0deg)';
         this.courseBanner.classList.add('show');
@@ -249,8 +257,9 @@ export class HudController {
         this.wpDist.textContent = distText;
       }
     } else {
-      const cp = CHECKPOINTS[state.checkpointIndex]!;
-      const distText = `${Math.round(Math.hypot(cp.x - state.x, cp.z - state.z))} M`;
+      const cp = state.gates[state.checkpointIndex]!;
+      const pace = state.gates === RIM_GATES ? ' · PACE ' + Math.max(0, PACE_SECONDS - state.courseElapsed).toFixed(1) + ' S' : '';
+      const distText = Math.round(Math.hypot(cp.x - state.x, cp.z - state.z)) + ' M' + pace;
       const worldBearing = Math.atan2(cp.x - state.x, cp.z - state.z);
       const rel = wrapAngle(worldBearing - state.yaw);
       const deg = Math.round((-rel * 180) / Math.PI);

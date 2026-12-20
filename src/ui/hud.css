@@ -712,3 +712,14 @@ body.expedition #viewport { pointer-events: none; }
   background:radial-gradient(circle,currentColor 1.6px,transparent 2px);
   box-shadow:0 0 3px #001218;
 }
+
+#btn-route { position: absolute; right: 0; top: 40px; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .hud-top-center { top: 70px; min-width: 340px; }
+}
+@media (max-width: 700px) {
+  .hud-top-left { display: none; }
+  .hud-top-right { right: 8px; top: 8px; }
+  .hud-top-center { top: 86px; }
+  .waypoint-row { font-size: 10px; }
+}

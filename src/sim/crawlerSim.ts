@@ -6,7 +6,7 @@ import {
   RAPIER_RIG_SPEC,
   RapierCrawlerRig,
 } from './rapierEngine.ts';
-import { CHECKPOINTS, collisionHeightAt, spineSlopeX, spineX, terrainMeshHeightAt } from './worldLayout.ts';
+import { CHECKPOINTS, RIM_START, type Checkpoint, collisionHeightAt, spineSlopeX, spineX, terrainMeshHeightAt } from './worldLayout.ts';
 
 export { initRapierPhysics };
 
@@ -255,6 +255,8 @@ export interface CrawlerState {
   forwardSpeed: number;
   steerAngle: number;
   gear: 'D' | 'R' | 'N';
+  gates: readonly Checkpoint[];
+  manualAim: boolean;
   turretYaw: number;
   turretPitch: number;
   units: SuspensionUnitState[];
@@ -424,6 +426,7 @@ export function createCrawlerState(startZ = 152, playerHydraulics = false): Craw
     forwardSpeed: 0,
     steerAngle: 0,
     gear: 'D',
+    gates: CHECKPOINTS, manualAim: false,
     turretYaw: 0,
     turretPitch: 0.04,
     units,
@@ -468,13 +471,13 @@ export function teleportCrawlerToZ(state: CrawlerState, targetZ: number): void {
 }
 
 export function recoverCrawler(state: CrawlerState): void {
-  const clampedZ = clamp(state.z, -190, 168);
+  const clampedZ = clamp(state.z, -190, RIM_START);
   teleportCrawlerToZ(state, clampedZ);
 }
 
 export function resetCourseRun(state: CrawlerState): void {
   state.trackTravel = 0;
-  teleportCrawlerToZ(state, 152);
+  teleportCrawlerToZ(state, state.gates === CHECKPOINTS ? 152 : RIM_START);
   state.checkpointIndex = 0;
   state.courseComplete = false;
   state.courseElapsed = 0;
@@ -486,7 +489,19 @@ export function resetCourseRun(state: CrawlerState): void {
   state.peakAirTime = 0;
 }
 
-export function triggerTurretRecoil(state: CrawlerState): void {
+export function slewTurret(s: CrawlerState, yaw: number, pitch: number, dt: number): void {
+  const turn = dt * Math.PI * .6; // 108 degrees/s
+  const tilt = dt * Math.PI * .3;
+  s.turretYaw = wrapAngle(s.turretYaw + clamp(wrapAngle(yaw - s.turretYaw), -turn, turn));
+  s.turretPitch += clamp(clamp(pitch, -.68, .35) - s.turretPitch, -tilt, tilt);
+}
+
+export function triggerTurretRecoil(state: CrawlerState, axis: {x:number; y:number; z:number}): void {
+  const hull = state.rapierRig.hullBody;
+  const kick = -hull.mass() * .48;
+  const com = hull.worldCom();
+  hull.applyImpulseAtPoint({x: axis.x * kick, y: axis.y * kick, z: axis.z * kick},
+    {x: com.x, y: com.y + 1.45, z: com.z}, true);
   state.turretRecoil = 1.0;
   state.cameraImpulse = Math.max(state.cameraImpulse, 0.55);
 }
@@ -649,7 +664,7 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
 
   // Guided pure-pursuit autopilot along the canyon spine (lines up smoothly for Spillway Gallery portal!)
   if (input.guided && !state.courseComplete) {
-    const lookAheadZ = clamp(state.z - 25, -188, 160);
+    const lookAheadZ = clamp(state.z - 25, -188, RIM_START);
     const portalLead = clamp(1 - Math.abs(state.z - 8) / 52, 0, 1);
     const goalX = lerp(spineX(lookAheadZ), -4.0, portalLead * 0.90);
     const toX = goalX - state.x;
@@ -713,8 +728,8 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
   }
 
   // Top geo-scanner tracks toward next checkpoint smoothly
-  if (state.checkpointIndex < CHECKPOINTS.length) {
-    const cp = CHECKPOINTS[state.checkpointIndex]!;
+  if (!state.manualAim && state.checkpointIndex < state.gates.length) {
+    const cp = state.gates[state.checkpointIndex]!;
     const worldGoal = Math.atan2(cp.x - state.x, cp.z - state.z);
     const relGoal = wrapAngle(worldGoal - state.yaw);
     const diff = wrapAngle(relGoal - state.turretYaw);
@@ -743,12 +758,12 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
     if (Math.abs(state.forwardSpeed) > 0.5 || state.courseElapsed > 0) {
       state.courseElapsed += dt;
     }
-    const cp = CHECKPOINTS[state.checkpointIndex];
+    const cp = state.gates[state.checkpointIndex];
     if (cp) {
       const dist = Math.hypot(state.x - cp.x, state.z - cp.z);
       if (dist <= cp.radius) {
         state.checkpointIndex++;
-        if (state.checkpointIndex >= CHECKPOINTS.length) {
+        if (state.checkpointIndex >= state.gates.length) {
           state.courseComplete = true;
         }
       }

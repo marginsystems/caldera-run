@@ -2,14 +2,14 @@ import { clamp, fbm2, hash2, lerp, ridgedFbm2, smoothstep } from './math.ts';
 
 export const TERRAIN_MESH_SPEC = {
   segX: 280,
-  segZ: 440,
+  segZ: 880,
 } as const;
 
 export const WORLD_BOUNDS = {
   minX: -120,
   maxX: 120,
   minZ: -220,
-  maxZ: 220,
+  maxZ: 660,
   waterY: -1.72,
 } as const;
 
@@ -67,6 +67,20 @@ export function terrainHeightAt(x: number, z: number): number {
   const dx = x - sx;
   const distFromSpine = Math.abs(dx);
 
+  // Wind-carved highlands. Split around a central butte or take the outer banks.
+  let upland = 0;
+  if (z > 200) {
+    const bank = smoothstep(42, 100, distFromSpine);
+    const butte = Math.hypot((dx - 31) / 16, (z - 405) / 35);
+    upland = 6 + 4 * Math.sin(z * .034) + 1.4 * Math.sin(z * .079 + dx * .041)
+      + .55 * Math.cos(z * .13 - dx * .09)
+      + smoothstep(12, 40, distFromSpine) * 2 * Math.sin(dx * .16)
+      + 17 * (1 - smoothstep(.38, 1, butte))
+      + bank * (21 + 9 * Math.sin(z * .051) + 7 * Math.cos(dx * .22))
+      + smoothstep(624, 656, z) * 21;
+    if (z >= 260) return upland;
+  }
+
   const macroRidge =
     2.8 * Math.exp(-Math.pow((z - 120) / 34, 2)) +
     4.0 * Math.exp(-Math.pow((z + 90) / 28, 2)) -
@@ -116,7 +130,7 @@ export function terrainHeightAt(x: number, z: number): number {
   const tunnelFloorBlend = tunnelZone * smoothstep(15, 11, distFromSpine);
   const stabilizedFloor = lerp(floorHeight, 0.15 + rockyDetail * 0.42, tunnelFloorBlend);
 
-  return stabilizedFloor + canyonWall * (1 - tunnelZone * 0.28);
+  return lerp(stabilizedFloor + canyonWall * (1 - tunnelZone * 0.28), upland, smoothstep(200, 260, z));
 }
 
 export function terrainNormalAt(x: number, z: number, out: [number, number, number] = [0, 1, 0]): [number, number, number] {
@@ -175,6 +189,12 @@ export const CHECKPOINTS: readonly Checkpoint[] = [
   { id: 5, name: 'TIDAL REEF', x: spineX(-142), z: -142, radius: 17 },
   { id: 6, name: 'SPIRE OUTPOST', x: spineX(-186), z: -186, radius: 18 },
 ];
+
+export const RIM_START = 618;
+export const PACE_SECONDS = 29;
+const names = ['ASH CREST', 'SPLIT RIDGE', 'THE NEEDLE', 'WIND CUT', 'GLASS FLATS', 'RIM PASS'];
+export const RIM_GATES: readonly Checkpoint[] = [565, 493, 421, 349, 277, 205].map((z, i) =>
+  ({ id: i + 1, name: names[i], x: spineX(z), z, radius: 12 }));
 
 export interface WorldArchitecture {
   readonly boxes: readonly WorldBox[];

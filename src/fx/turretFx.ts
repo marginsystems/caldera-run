@@ -1,195 +1,143 @@
 import * as THREE from 'three';
 import { raycastWorld, type RayHit } from '../sim/worldLayout.ts';
 
-interface PulseBolt {
-  mesh: THREE.Mesh;
-  age: number;
-  life: number;
-  start: THREE.Vector3;
-  end: THREE.Vector3;
-  active: boolean;
+function softSpot() {
+  const pixels = new Uint8Array(64*64*4).fill(255);
+  for (let i=0; i<4096; i++) {
+    const r = Math.hypot(i%64-31.5, Math.floor(i/64)-31.5)/32;
+    pixels[i*4+3] = 255 * Math.max(0, 1-r*r)**4;
+  }
+  const texture = new THREE.DataTexture(pixels,64,64);
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 
-interface ImpactBurst {
-  ring: THREE.Mesh;
-  age: number;
-  life: number;
-  active: boolean;
+const travel = .095;
+const up = new THREE.Vector3(0,1,0);
+const additive = { transparent:true, depthWrite:false, blending:THREE.AdditiveBlending };
+
+function makeShot(group: THREE.Group, map: THREE.Texture) {
+  const tracer = new THREE.CylinderGeometry(1,1,1,10);
+  const core = new THREE.MeshBasicMaterial({...additive, color:new THREE.Color(3,6,7)});
+  const sheath = new THREE.MeshBasicMaterial({...additive, color:0x39bfff});
+  const beams = [-.22,.22].map(side => {
+    const mesh = new THREE.Mesh(tracer,core);
+    const halo = new THREE.Mesh(tracer,sheath);
+    halo.scale.set(3,1,3);
+    mesh.add(halo);
+    group.add(mesh);
+    return {mesh, side, start:new THREE.Vector3()};
+  });
+  const flash = new THREE.Sprite(new THREE.SpriteMaterial({...additive,map,color:new THREE.Color(4,2,.7)}));
+  group.add(flash);
+  const debris = Array.from({length:21}, (_,i) => {
+    const dust = i<7;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map, depthWrite:false, transparent:true,
+      color:dust ? 0xb58b69 : new THREE.Color(4,1.7,.5),
+      blending:dust ? THREE.NormalBlending : THREE.AdditiveBlending,
+    }));
+    group.add(sprite);
+    return {sprite,dust,velocity:new THREE.Vector3(),life:0};
+  });
+  return {group, beams, core, sheath, flash, debris, age:0, hit:false,
+    end:new THREE.Vector3(), surface:new THREE.Vector3()};
 }
 
-/**
- * Twin Railgun Seismic Pulse VFX:
- * - Fires twin blazing HDR cyan-amber plasma tracers from the articulating turret barrels
- * - Real world-space raycastWorld impact detection with expanding glowing shockwave rings
- * - Brief dynamic muzzle flash PointLight that illuminates the weathered turret & hull armor!
- */
+// Cooldown is 380 ms. Two slots let dust from the previous strike settle.
 export class TurretPulseFx {
   readonly group = new THREE.Group();
-  private readonly bolts: PulseBolt[] = [];
-  private readonly bursts: ImpactBurst[] = [];
-  private readonly muzzleLight: THREE.PointLight;
-  private muzzleFlashAge = 1;
+  private readonly light = new THREE.PointLight(0x82dbff,0,16,2);
+  private readonly map = softSpot();
+  private readonly shots = [new THREE.Group(), new THREE.Group()].map(g => {
+    g.visible = false;
+    this.group.add(g);
+    return makeShot(g,this.map);
+  });
+  private next = 0;
   private readonly hitScratch: RayHit = {
-    hit: false, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0,
-    ar: 0, ag: 0, ab: 0, er: 0, eg: 0, eb: 0,
+    hit:false,t:0,x:0,y:0,z:0,nx:0,ny:1,nz:0,ar:0,ag:0,ab:0,er:0,eg:0,eb:0,
   };
-  private readonly tmpOrigin = new THREE.Vector3();
-  private readonly tmpDir = new THREE.Vector3();
-  private readonly tmpEnd = new THREE.Vector3();
-  private readonly tmpMid = new THREE.Vector3();
-  private readonly tmpUp = new THREE.Vector3(0, 1, 0);
-  private readonly tmpQuat = new THREE.Quaternion();
-  private readonly tmpNorm = new THREE.Vector3();
-  private readonly tmpSide = new THREE.Vector3();
 
-  constructor() {
-    const boltGeo = new THREE.CylinderGeometry(0.055, 0.055, 1.0, 6);
-    for (let i = 0; i < 6; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(2.4, 5.2, 6.2), // HDR cyan-white core -> crisp selective bloom!
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(boltGeo, mat);
-      mesh.visible = false;
-      this.group.add(mesh);
-      this.bolts.push({
-        mesh,
-        age: 1,
-        life: 0.22,
-        start: new THREE.Vector3(),
-        end: new THREE.Vector3(),
-        active: false,
-      });
+  constructor() { this.group.add(this.light); }
+
+  fireFromTurret(pivot: THREE.Object3D) {
+    pivot.updateWorldMatrix(true,false);
+    const matrix = pivot.matrixWorld;
+    const direction = new THREE.Vector3(0,0,1).transformDirection(matrix);
+    const o = new THREE.Vector3(0,.02,2.48).applyMatrix4(matrix);
+    const shot = this.shots[this.next++ % this.shots.length];
+    const h = this.hitScratch;
+    shot.hit = raycastWorld(o.x,o.y,o.z,direction.x,direction.y,direction.z,195,h);
+    shot.end.copy(o).addScaledVector(direction,shot.hit ? h.t : 195);
+    shot.age = 0;
+    shot.group.visible = true;
+    for (const {mesh,side,start} of shot.beams) {
+      start.set(side,.02,2.48).applyMatrix4(matrix);
+      mesh.quaternion.setFromUnitVectors(up,shot.end.clone().sub(start).normalize());
     }
-
-    const ringGeo = new THREE.RingGeometry(0.32, 0.68, 24);
-    ringGeo.rotateX(-Math.PI * 0.5);
-    for (let i = 0; i < 4; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(6.0, 2.8, 0.65), // HDR fiery amber seismic shockwave ring
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const ring = new THREE.Mesh(ringGeo, mat);
-      ring.visible = false;
-      this.group.add(ring);
-      this.bursts.push({ ring, age: 1, life: 0.45, active: false });
+    this.light.position.copy(o);
+    this.light.color.setHex(0x82dbff);
+    this.light.intensity = 75;
+    if (shot.hit) {
+      const n = new THREE.Vector3(h.nx,h.ny,h.nz).normalize();
+      const rotation = new THREE.Quaternion().setFromUnitVectors(up,n);
+      shot.surface.copy(shot.end).addScaledVector(n,.35);
+      for (const p of shot.debris) {
+        const angle = Math.random()*Math.PI*2;
+        const speed = (p.dust ? 3 : 10)*(.3+Math.random());
+        p.velocity.set(Math.sin(angle)*speed, speed*(.45+Math.random()), Math.cos(angle)*speed)
+          .applyQuaternion(rotation);
+        p.life = (p.dust ? .6 : .34)*(.6+.4*Math.random());
+      }
     }
-
-    this.muzzleLight = new THREE.PointLight(0x88eeff, 0, 26, 1.6);
-    this.group.add(this.muzzleLight);
+    this.draw(shot);
+    return {hit:shot.hit,hitPoint:shot.end.clone(),direction};
   }
 
-  fireFromTurret(barrelPivot: THREE.Object3D): { hit: boolean; hitPoint: THREE.Vector3 } {
-    barrelPivot.updateWorldMatrix(true, false);
-
-    // Barrel forward direction in world space (+Z of barrelPivot)
-    this.tmpDir.set(0, 0, 1).transformDirection(barrelPivot.matrixWorld).normalize();
-    this.tmpSide.set(1, 0, 0).transformDirection(barrelPivot.matrixWorld).normalize();
-    // Twin OpenCASCADE seismic-pulse emitter muzzles sit 2.48m ahead of barrel pivot at +-0.22m lateral offset
-    this.tmpOrigin.set(0, 0.02, 2.48).applyMatrix4(barrelPivot.matrixWorld);
-
-    const didHit = raycastWorld(
-      this.tmpOrigin.x,
-      this.tmpOrigin.y,
-      this.tmpOrigin.z,
-      this.tmpDir.x,
-      this.tmpDir.y,
-      this.tmpDir.z,
-      195,
-      this.hitScratch,
-    );
-
-    if (didHit) {
-      this.tmpEnd.set(this.hitScratch.x, this.hitScratch.y, this.hitScratch.z);
-    } else {
-      this.tmpEnd.copy(this.tmpOrigin).addScaledVector(this.tmpDir, 180);
+  update(dt:number) {
+    this.light.intensity = 0;
+    for (const shot of this.shots) {
+      if (!shot.group.visible) continue;
+      shot.age += dt;
+      this.draw(shot);
     }
-
-    // Spawn twin parallel plasma bolts from left and right muzzles!
-    let spawned = 0;
-    for (const lat of [-0.26, 0.26] as const) {
-      const slot = this.bolts.find((b) => !b.active) ?? this.bolts[spawned]!;
-      slot.active = true;
-      slot.age = 0;
-      slot.life = 0.24;
-      slot.start.copy(this.tmpOrigin).addScaledVector(this.tmpSide, lat);
-      slot.end.copy(this.tmpEnd).addScaledVector(this.tmpSide, lat * 0.25);
-      slot.mesh.visible = true;
-      spawned++;
-    }
-
-    // Muzzle flash illuminating turret & upper armor!
-    this.muzzleLight.position.copy(this.tmpOrigin);
-    this.muzzleLight.intensity = 42;
-    this.muzzleFlashAge = 0;
-
-    if (didHit) {
-      const bSlot = this.bursts.find((b) => !b.active) ?? this.bursts[0]!;
-      bSlot.active = true;
-      bSlot.age = 0;
-      bSlot.life = 0.48;
-      this.tmpNorm.set(this.hitScratch.nx, this.hitScratch.ny, this.hitScratch.nz).normalize();
-      bSlot.ring.position.copy(this.tmpEnd).addScaledVector(this.tmpNorm, 0.14);
-      bSlot.ring.quaternion.setFromUnitVectors(this.tmpUp, this.tmpNorm);
-      bSlot.ring.scale.setScalar(0.5);
-      bSlot.ring.visible = true;
-    }
-
-    return { hit: didHit, hitPoint: this.tmpEnd.clone() };
   }
 
-  update(dt: number): void {
-    if (this.muzzleFlashAge < 0.14) {
-      this.muzzleFlashAge += dt;
-      const t = Math.min(1, this.muzzleFlashAge / 0.14);
-      this.muzzleLight.intensity = 42 * (1 - t) * (1 - t);
-    } else {
-      this.muzzleLight.intensity = 0;
+  private draw(s:ReturnType<typeof makeShot>) {
+    const t = s.age - travel;
+    if (t >= (s.hit ? .6 : .05)) { s.group.visible=false; return; }
+    const head = Math.min(1,(s.age+.004)/(travel+.004));
+    const tail = THREE.MathUtils.clamp((s.age-.036)/(travel+.014),0,1);
+    s.core.opacity = Math.min(1, (1-tail)*3);
+    s.sheath.opacity = .22*s.core.opacity;
+    for (const {mesh,start} of s.beams) {
+      mesh.visible = tail < 1;
+      mesh.position.lerpVectors(start,s.end,(head+tail)/2);
+      mesh.scale.set(.034, Math.max(.001,start.distanceTo(s.end)*(head-tail)),.034);
     }
-
-    for (const b of this.bolts) {
-      if (!b.active) continue;
-      b.age += dt;
-      if (b.age >= b.life) {
-        b.active = false;
-        b.mesh.visible = false;
-        continue;
-      }
-      const t = b.age / b.life;
-      const head = Math.min(1, t * 2.6);
-      const tail = Math.max(0, t * 2.2 - 0.55);
-      const p0 = this.tmpOrigin.lerpVectors(b.start, b.end, tail);
-      const p1 = this.tmpEnd.lerpVectors(b.start, b.end, head);
-      this.tmpMid.addVectors(p0, p1).multiplyScalar(0.5);
-      const len = Math.max(0.2, p0.distanceTo(p1));
-      this.tmpDir.subVectors(p1, p0).normalize();
-      this.tmpQuat.setFromUnitVectors(this.tmpUp, this.tmpDir);
-
-      b.mesh.position.copy(this.tmpMid);
-      b.mesh.quaternion.copy(this.tmpQuat);
-      b.mesh.scale.set(1.0 + (1 - t) * 0.6, len, 1.0 + (1 - t) * 0.6);
-      (b.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.95;
+    if (t<0) this.light.intensity = 75*(t/travel)**2;
+    const impact = s.hit && t>=0;
+    if (impact && t<.19) {
+      this.light.color.setHex(0xffbc76);
+      this.light.position.copy(s.surface);
+      this.light.intensity = 235*(1-t/.19)**3;
     }
-
-    for (const r of this.bursts) {
-      if (!r.active) continue;
-      r.age += dt;
-      if (r.age >= r.life) {
-        r.active = false;
-        r.ring.visible = false;
-        continue;
-      }
-      const t = r.age / r.life;
-      const sc = 0.6 + Math.sqrt(t) * 6.5;
-      r.ring.scale.setScalar(sc);
-      (r.ring.material as THREE.MeshBasicMaterial).opacity = (1 - t) * (1 - t) * 0.95;
+    s.flash.visible = impact && t<.15;
+    if (s.flash.visible) {
+      s.flash.position.copy(s.surface);
+      s.flash.scale.setScalar(2+18*t);
+      s.flash.material.opacity = (1-t/.15)**2;
+    }
+    for (const {sprite,life,dust,velocity} of s.debris) {
+      sprite.visible = impact && t<life;
+      if (!sprite.visible) continue;
+      const f = t/life;
+      sprite.position.copy(s.surface).addScaledVector(velocity,t*(1-.4*f));
+      sprite.position.y -= (dust ? 1 : 12)*t*t;
+      sprite.scale.setScalar(dust ? .7+2.7*f : .23-.14*f);
+      sprite.material.opacity = (dust ? .48 : 1)*(1-f)**2;
     }
   }
 }

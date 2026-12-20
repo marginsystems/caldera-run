@@ -585,3 +585,37 @@ test('Reef contact displaces water, emits spray, then settles', async () => {
     s.rapierRig.dispose();
   }
 });
+
+test('Rim Rally is drivable end to end and leaves the original gates independent', async () => {
+  const {RIM_GATES,CHECKPOINTS} = await import('./worldLayout.ts');
+  const {resetCourseRun} = await import('./crawlerSim.ts');
+  const s = createCrawlerState();
+  try {
+    s.gates = RIM_GATES;
+    resetCourseRun(s);
+    for (let tick=0; tick<120*50 && !s.courseComplete; tick++) {
+      stepCrawler(s,{throttle:0,steer:0,brake:false,guided:true},1/120);
+    }
+    assert.ok(s.courseComplete, JSON.stringify([s.x,s.y,s.z,s.checkpointIndex]));
+    assert.equal(s.checkpointIndex,6);
+    s.gates = CHECKPOINTS;
+    resetCourseRun(s);
+    assert.equal(s.checkpointIndex,0);
+    assert.ok(Math.abs(s.z-152)<1); // Suspension settles on the slope during teleport.
+  } finally { s.rapierRig.world.free(); }
+});
+
+test('traverse follows the shortest arc and firing kicks the hull against the bore', async () => {
+  const {slewTurret,triggerTurretRecoil} = await import('./crawlerSim.ts');
+  const s = createCrawlerState();
+  try {
+    s.turretYaw = Math.PI-.1;
+    slewTurret(s,-Math.PI+.15,1,.05);
+    assert.ok(s.turretYaw>Math.PI-.1 && s.turretYaw<Math.PI);
+    assert.ok(s.turretPitch<.13);
+    const body = s.rapierRig.hullBody;
+    const before = body.linvel().x;
+    triggerTurretRecoil(s,{x:1,y:0,z:0});
+    assert.ok(body.linvel().x<before-.4 && body.linvel().x>before-.6);
+  } finally { s.rapierRig.world.free(); }
+});
