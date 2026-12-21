@@ -639,6 +639,10 @@ export class RenderStage {
   bindSkyReflections(): void {
     const seen = new Set<THREE.Material>();
     const uniforms = this.skyMix;
+    // r187 rotates the PCF kernel per screen pixel, causing crawling on fine edges.
+    // Use a fixed spiral orientation so subpixel camera motion preserves the samples.
+    const shadows=THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll(
+      'interleavedGradientNoise( gl_FragCoord.xy ) * PI2','0.73');
     const ibl = THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll(
       'textureLod( envMap,', 'sampleSky(');
     this.scene.traverse(object => {
@@ -651,6 +655,7 @@ export class RenderStage {
         material.customProgramCacheKey = () => key + '-sky-mix';
         material.onBeforeCompile = (shader, renderer) => {
           prior(shader, renderer);
+          shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',shadows);
           Object.assign(shader.uniforms, uniforms);
           shader.fragmentShader = shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>', `
             #ifdef ENVMAP_TYPE_PMREM
@@ -707,7 +712,7 @@ export class RenderStage {
     this.tmpFocus.set(focusX, focusY, focusZ);
     const u = Math.round(this.tmpFocus.dot(this.lightRight) / texelSize) * texelSize;
     const v = Math.round(this.tmpFocus.dot(this.lightUp) / texelSize) * texelSize;
-    const d = this.tmpFocus.dot(this.sunVec);
+    const d = Math.round(this.tmpFocus.dot(this.sunVec)*4)/4;
 
     const sx = this.lightRight.x * u + this.lightUp.x * v + this.sunVec.x * d;
     const sy = this.lightRight.y * u + this.lightUp.y * v + this.sunVec.y * d;

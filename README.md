@@ -10,6 +10,34 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 **Stuck on a rock?** Press **Q** or click the drive selector. ATD lowers and powers the tracks and disengages the wheels. Use W/S to pull and A/D to pivot. Switch back to AWD to lift the tracks and drive on tires.
 
+**High-centered?** Q selects normal track drive with the tires sharing the load. Hold **E** in ATD below 3 m/s for full jack travel, then release to settle back onto the tires. Hold **K** in AWD to lower the chassis. Full extension sacrifices lateral stability.
+
+**Rolled over?** Tap **Z** for the left jack or **X** for the right. Tap again to fold. Use the lower side on a flank. On the roof, start with either jack, retract as you roll onto the other side, then deploy the new lower jack. Watch the roll angle and jack loads. A pad needs solid ground and room to swing. **R** is still an emergency reset.
+
+## CR-07 field specification
+
+One operator maps volcanic deposits, screens rock chips and returns sealed cores to base. A second seat accommodates a field scientist. The stereo heads above the windshield survey the route. The nose arrays illuminate it. This is a short sortie vehicle with a proposed equipment manifest. The simulation does not model consumables, sample collection or pressure loads.
+
+| Loaded subsystem | kg | Design assumption |
+| --- | ---: | --- |
+| Cabin and lab shell | 4,400 | Panels, ribs, hatches, insulation and windows |
+| Crew systems | 900 | Seats, air loop, workstations, restraints and avionics |
+| Geology payload | 600 | 240 kg corer and tools, 180 kg sealed preparation bench, 100 kg instrumentation, 80 kg survey and communications kit |
+| Samples | 300 | Sealed core storage at capacity |
+| People and stores | 300 | Two suited occupants plus water and supplies |
+| Chassis | 2,800 | Underfloor frame and drive distribution |
+| Power and thermal systems | 3,600 | Low-mounted energy modules, converters and cooling |
+| Cage and hydraulic recovery | 1,100 | Hoops, mounts, jacks and pump |
+| Four wheel stations | 6,240 | Each has a 960 kg wheel, 360 kg arm and 240 kg knuckle |
+| Four track stations | 2,800 | Each has a 520 kg bogie and 180 kg slider |
+| **Loaded total** | **23,040** | **14,000 kg sprung assembly plus 9,040 kg articulated gear** |
+
+The CAD envelope is roughly 15.2 × 3.84 × 2 m before fittings. That is about 117 m³ outside and 193 m² of surface if treated as a box. A 5 mm equivalent aluminium skin at 2,700 kg/m³ gives 2.6 t, leaving 1.8 t for structure and fittings. The usable pressurized volume would be smaller. The shell estimate assumes lightweight construction and requires structural validation. At 13.6 m/s² local gravity each of four equally loaded wheels carries about 78 kN at rest. Actual tire ratings, pressure and soil bearing capacity remain open engineering questions.
+
+For scale, [Hapag-Lloyd's 40-foot container specification](https://static-cf.hapag-lloyd.com/content/dam/website/downloads/press_and_media/publications/15211_Container_Specification_engl_Gesamt_web.pdf#page=10) includes a 3.75 t empty steel box. [NASA's pressurized rover concept](https://www.nasa.gov/wp-content/uploads/2026/03/2-building-the-moon-base.pdf#page=22) lists a 15 t rover. A [handheld XRF analyzer](https://assets.thermofisher.com/TFS-Assets/CAD/Application-Notes/xl5-in-stiu-geochemical-analysis.pdf#page=6) can weigh just 1.3 kg. Much of the payload allowance is for sample handling and containment.
+
+The [parametric recovery kit](./cad/build_recovery.py) exports to public/models/recovery.glb. Rapier uses capsule segments for the cage and swept spherical pads with a compliant, force-limited contact model for the jacks. The cylinders have no separate rigid-body inertia. The [bench tests](./src/sim/sim.test.ts) start at ±90° and ±180° on level ground.
+
 ## Explore the valley
 
 Start in free roam. Drive with **WASD**, boost with **Shift**, recover with **R**, or switch on guided cruise with **G**. Keys **1–6** jump to canyon landmarks, **7** takes you into the highlands.
@@ -43,6 +71,8 @@ Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Audio
 **2. Drive the model from physics.** [Rapier](./src/sim/rapierEngine.ts) steps at 120 Hz. The [vehicle view](./src/vehicle/crawlerView.ts) uses the simulated poses to animate wheels, track assemblies and telescoping struts. Switch to the low camera with C and press T to watch a bogie pitch as the front tire clears a rock.
 
 Each patrol shares the [six-wheel scout CAD model](./cad/build_scout.py). Each scout picks destinations around its basin, checks nearby slopes and obstacles, and backs out when blocked. Differential tyre forces steer a dynamic rigid body in the crawler’s physics world. At 120 Hz, six independent tyre sweeps against Rapier terrain and rock hulls drive spring and damper loads, chassis height, pitch and roll. The moving carriers, guide tubes and coils follow the same travel used by the simulation.
+
+Run `node cad/bake_sky.mjs` when terrain or sky colors change. The saved 31 × 111 grid samples 96 sky directions per location across the full valley. Vehicle materials interpolate local sky radiance and direction across all three presets.
 
 The terrain uses 256-sample Cycles irradiance and contact occlusion. The 2048 × 3584 bake follows the original 240 × 440 m canyon, with roughly 12 cm between samples in each direction. Three.js r187 decodes the sRGB lighting before filtering and leaves occlusion in linear alpha. Rebuild both with `node cad/export_world_for_cycles.mjs`, run Blender in background mode with `--python blender/bake_map_cycles_gi.py`, then run `node blender/pack_terrain.mjs`.
 

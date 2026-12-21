@@ -752,12 +752,14 @@ export class CrawlerView {
     this.hullGroup.add(this.heatShimmer.group);
 
     // Forward armored headlamp spotlight (sweeps cleanly across Spillway Gallery walls & sand!)
-    const mainBeam = new THREE.SpotLight(0xffe7c2, 26, 62, Math.PI * 0.28, 0.62, 1.4);
-    mainBeam.position.set(0, 1.15, 7.85);
-    mainBeam.target.position.set(0, -2.5, 32);
+    for(const side of [-1,1]) {
+    const mainBeam = new THREE.SpotLight(0xffefd4, 112, 62, .36, .74, 1.4);
+    mainBeam.position.set(side*1.12, .978, 8.04);
+    mainBeam.target.position.set(side*2, -3.5, 28);
     this.hullGroup.add(mainBeam);
     this.hullGroup.add(mainBeam.target);
     this.headlights.push(mainBeam);
+    }
 
     // Subtle Volumetric Headlamp Light Cones (brighten dramatically inside the Spillway Gallery & Amber Dusk!)
     const coneGeo = new THREE.ConeGeometry(2.6, 18.0, 20, 1, true);
@@ -800,8 +802,8 @@ export class CrawlerView {
         `,
       });
       const cone = new THREE.Mesh(coneGeo, coneMat);
-      cone.position.set(side * 1.12, 1.14, 7.55);
-      cone.rotation.x = 0.09;
+      cone.position.set(side * 1.12, .978, 8.04);
+      cone.rotation.x = .22;
       this.hullGroup.add(cone);
       this.headlampCones.push(coneMat);
     }
@@ -1046,15 +1048,16 @@ export class CrawlerView {
     }
     // Reuse the existing spotlight as a raking inspection light for the
     // opening macro shot. Switch back to the driving beam on the first cut.
+    this.headlights[1].intensity=112*beam;
     const light = this.headlights[0]!;
     if (takeTime < 4) {
       light.position.set(-6.8, .7, 4.8 + takeTime);
       light.target.position.set(-3.44, -1.6, 6.1);
       light.intensity = 5 + 22 * smoothstep(.5, 1.35, takeTime);
     } else {
-      light.position.set(0, 1.15, 7.85);
-      light.target.position.set(0, -2.5, 32);
-      light.intensity = 26 * beam;
+      light.position.set(-1.12, .978, 8.04);
+      light.target.position.set(-2, -3.5, 28);
+      light.intensity = 112 * beam;
     }
     this.root.position.set(state.x, state.y, state.z);
     // Apply exact 3D Rapier3D hull orientation quaternion (zero Euler drift or gimbal artifacts!)

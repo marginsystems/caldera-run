@@ -479,7 +479,7 @@ test('Player hydraulics stow, jack the wheels clear, retract and stay latched', 
   const wheels = s.units.filter(u => u.spec.kind === 'wheel');
   function run(tracksDown: boolean) {
     for (let i=0; i<360; i++) {
-      stepCrawler(s, {guided:false, brake:false, steer:0, throttle:0, tracksDown}, 1/120);
+      stepCrawler(s, {guided:false, brake:false, steer:0, throttle:0, tracksDown,fullLift:true}, 1/120);
     }
   }
   try {
@@ -734,4 +734,38 @@ test('level wheel support balances gravity in world coordinates', async () => {
     assert.ok(Math.abs(support-6000*13.6)<1000);
     assert.ok(suspension.wheels.every(w=>w.grounded));
   } finally {world.free();}
+});
+
+test('CR-07 can right itself from both flanks and both roof directions using pad contact',async()=>{
+  const {default:R}=await import('@dimforge/rapier3d-compat');
+  const {Quaternion,Vector3}=await import('three');
+  for(const angle of [90,-90,180,-180]){
+    const s=createCrawlerState(152,true),rig=s.rapierRig,w=rig.world;
+    try {
+      const fixed:import('@dimforge/rapier3d-compat').Collider[]=[];
+      w.colliders.forEach(c=>{if(!c.parent()||c.parent()!.isFixed())fixed.push(c)});
+      fixed.forEach(c=>w.removeCollider(c,false));
+      w.createCollider(R.ColliderDesc.cuboid(100,1,100).setTranslation(0,-1,0));
+      rig.teleportTo(0,4,0,0,0);
+      const q=new Quaternion().setFromAxisAngle(new Vector3(0,0,1),angle*Math.PI/180);
+      const center=rig.hullBody.translation();
+      w.bodies.forEach(b=>{
+        if(!b.isDynamic())return;
+        b.setTranslation(new Vector3().copy(b.translation()).sub(center).applyQuaternion(q).add(new Vector3(0,5,0)),true);
+        b.setRotation(q.clone().multiply(new Quaternion().copy(b.rotation())),true);
+        b.setLinvel({x:0,y:0,z:0},true);
+        b.setAngvel({x:0,y:0,z:0},true);
+      });
+      let peak=0;
+      for(let i=0;i<1800;i++){
+        if(i===360)assert.ok(Math.abs(s.roll)>1.5);
+        const initial=Math.sign(angle);
+        const side=i<360||i>1450?0:i<900?initial:Math.abs(angle)===180?-initial:0;
+        stepCrawler(s,{throttle:0,steer:0,brake:true,guided:false,tracksDown:false,leftJack:side===1,rightJack:side===-1},1/120);
+        peak=Math.max(peak,...rig.jacks.map(j=>j.load));
+      }
+      assert.ok(peak>100000 && peak<=480000);
+      assert.ok(Math.abs(s.roll)<.1 && s.units.filter(u=>u.grounded).length>=4,angle+' deg, final roll '+s.roll);
+    }finally{w.free()}
+  }
 });

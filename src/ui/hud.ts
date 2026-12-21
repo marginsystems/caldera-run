@@ -114,7 +114,14 @@ export class HudController {
   }
 
   update(state: CrawlerState): void {
-    const hideTracks = state.trackAssist <= 0;
+    const [left,right]=state.rapierRig.jacks;
+    const roll=Math.round(state.roll*180/Math.PI);
+    const recovery=Math.abs(roll)>45 || left.axis.z>-.999 || right.axis.z>-.999;
+    const hideTracks = state.trackAssist <= 0 && !recovery;
+    const jackLabel=(jack:typeof left)=>jack.load>0?Math.round(jack.load/1000)+' kN':jack.axis.z>-.999?'OUT':'STOW';
+    const status=recovery ? 'ROLL '+roll+'° · Z LEFT '+jackLabel(left)+' · X RIGHT '+jackLabel(right)
+      : 'TRACK DRIVE · HOLD E FOR LIFT';
+    if(this.trackMode.textContent!==status)this.trackMode.textContent=status;
     if (this.trackMode.hidden !== hideTracks) this.trackMode.hidden = hideTracks;
     if (this.cinemaMode) return;
     const kmhText = String(Math.round(Math.abs(state.forwardSpeed) * 3.6)).padStart(2, '0');

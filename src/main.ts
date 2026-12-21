@@ -1,3 +1,5 @@
+import {bindSkyProbes} from "./gi/skyProbes.ts";
+import {installFieldKit} from './vehicle/fieldKit.ts';
 import { SurveyAim } from './vehicle/surveyAim.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LoadingManager } from 'three';
@@ -50,6 +52,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   let presetIndex = 0;
   let giEnabled = true;
   let tracksDown = false;
+  let leftJack=false, rightJack=false;
   let guided = false;
   let slowmo = false;
   let paused = false;
@@ -63,10 +66,11 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
   // Launch Rapier3D WASM + @marginsystems/bounce-light Web Worker IN PARALLEL with loading all CAD GLBs!
   const bouncePromise = bounce.bake(initialPreset);
-  const [env, crawlerAssets, scoutAsset] = await Promise.all([
+  const [env, crawlerAssets, scoutAsset, kit] = await Promise.all([
     buildEnvironment(bounce, manager),
     loadCrawlerAssets(bounce, manager),
     new GLTFLoader(manager).loadAsync('./models/scout.glb'),
+    new GLTFLoader(manager).loadAsync('./models/recovery.glb'),
     initRapierPhysics(),
   ]);
   if (bootStatus) bootStatus.textContent = 'Rendering first frame';
@@ -75,6 +79,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   stage.scene.add(env.group);
 
   const crawlerView = new CrawlerView(bounce, crawlerAssets);
+  const syncKit=installFieldKit(crawlerView.hullGroup,kit.scene);
   stage.scene.add(crawlerView.root);
 
   const dust = new ContactDustSystem();
@@ -129,6 +134,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     env.waterMaterial.uniforms['uSunDir']!.value.set(...preset.dir);
     env.waterMaterial.uniforms['uSkyColor']!.value.setRGB(...preset.skyHorizon);
   }
+  const probeWeights=bindSkyProbes(crawlerView.root,patrols.group);
   stage.bindSkyReflections();
   applySky(initialPreset);
   const cycleSunPreset = () => {
@@ -257,6 +263,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     }
 
     if (e.repeat) return;
+    if (code === 'KeyZ' && !paused) leftJack=!leftJack;
+    if (code === 'KeyX' && !paused) rightJack=!rightJack;
     if (code === 'KeyQ') {
       toggleTracks();
     } else if (code === 'KeyF') {
@@ -276,6 +284,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       cam.cycleMode();
       syncHudFlags();
     } else if (code === 'KeyR') {
+      leftJack=rightJack=false;
       recoverCrawler(sim);
       cam.snapTo(sim, stage.camera);
     } else if (code === 'KeyP' || code === 'Escape') {
@@ -348,7 +357,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       const steps = Math.max(1, Math.round(seconds * 120));
       for (let i = 0; i < steps; i++) {
         patrols.step(1/120);
-        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown }, 1 / 120);
+        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, leftJack,rightJack }, 1 / 120);
         if (i % 4 === 0) {
           env.wake.update(sim, 4 / 120);
           dust.update(sim, 4 / 120);
@@ -465,8 +474,12 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       input.brake = keys.has('Space');
       input.guided = guided;
       input.tracksDown = tracksDown;
+      input.leftJack=leftJack;
+      input.rightJack=rightJack;
+      input.fullLift=keys.has('KeyE');
+      input.kneel=keys.has('KeyK') && !tracksDown ? .32 : 0;
       const label = tracksDown
-        ? (sim.trackTravel < 0.999 ? 'ATD · LOWERING…' : 'Q · ATD → AWD')
+        ? (sim.trackTravel < .449 ? 'ATD · LOWERING…' : sim.trackTravel>.71 ? 'ATD · RECOVERY' : 'Q · ATD → AWD')
         : (sim.trackTravel > 0.001 ? 'AWD · RAISING…' : 'Q · AWD → ATD');
       if (lift.textContent !== label) lift.textContent = label;
       lift.setAttribute('aria-pressed', String(tracksDown));
@@ -503,6 +516,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     audio.setPaused(paused && !take);
     audio.update(active);
     const clock = take?.time ?? simTime;
+    probeWeights.fromArray(sky.weights).multiplyScalar(giEnabled?1:0);
+    syncKit(active);
     crawlerView.sync(active, clock, stage.getPreset().dir, viewDt, take?.time);
     if (take) frameExpedition(stage.camera, active, clock);
     else cam.update(sim, stage.camera, rawDt, simTime);

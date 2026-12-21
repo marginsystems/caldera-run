@@ -337,6 +337,7 @@ export function raycastWorld(
   dz: number,
   maxDist: number,
   out: RayHit,
+  terrainCeiling = 44,
 ): boolean {
   let bestT = maxDist;
   let hitKind = 0;
@@ -399,7 +400,7 @@ export function raycastWorld(
     const px = ox + dx * t;
     const py = oy + dy * t;
     const pz = oz + dz * t;
-    if (py > 44 && dy > 0) break;
+    if (py > terrainCeiling && dy > 0) break;
     const h = terrainHeightAt(px, pz);
     if (py <= h) {
       let lo = prevT;

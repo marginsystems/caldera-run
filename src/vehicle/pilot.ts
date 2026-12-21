@@ -52,15 +52,38 @@ export class Pilot {
     shaft.rotation.x = Math.PI/2;
     shaft.position.z=.088;
     column.add(shaft);
-    const pedestal = new T.Mesh(new T.BoxGeometry(.095,.163,.093),glove);
+    const bellows=new T.LatheGeometry(Array.from({length:20},(_,i)=>
+      new T.Vector2((i%2?.038:.032)+i*.0006,i*.005)),32);
+    const boot=new T.Mesh(bellows,glove);
+    boot.rotation.x=Math.PI/2;
+    boot.position.z=.05;
+    column.add(boot);
+    const pedestal = new T.Mesh(new T.CylinderGeometry(.046,.081,.163,8),glove);
     pedestal.position.set(0,.164,.408);
     seat.add(pedestal);
     const rim = new T.Mesh(new T.TorusGeometry(.119,.010,12,56),glove);
     this.wheel.add(rim);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      oval(this.wheel,steel,.023*Math.cos(a),.023*Math.sin(a),.016,.003,.003,.004);
+    }
+    for(const side of [-1,1]){
+      const grip=new T.Mesh(new T.TorusGeometry(.119,.014,12,24,.93),suit);
+      grip.rotation.z=(side===1?0:Math.PI)-.465;
+      this.wheel.add(grip);
+      for(let j=-1;j<=1;j++)oval(this.wheel,j?glove:trim,side*.076,.011*j,.013,.006,.004,.004);
+    }
     oval(this.wheel,trim,0,0,-.008,.032,.032,.023);
     oval(this.wheel,trim,0,.119,0,.013,.011,.011);
     for (const a of [0,Math.PI,-Math.PI/2]) {
-      const spoke = new T.Mesh(new T.BoxGeometry(.11,.016,.013),steel);
+      const outline=new T.Shape();
+      outline.moveTo(-.046,-.024);
+      outline.quadraticCurveTo(.014,-.006,.058,-.017);
+      outline.lineTo(.058,.017);
+      outline.quadraticCurveTo(.014,.006,-.046,.024);
+      const spoke=new T.Mesh(new T.ExtrudeGeometry(outline,{
+        depth:.009,bevelSegments:2,bevelSize:.002,bevelThickness:.002
+      }),steel);
       spoke.rotation.z=a;
       spoke.position.set(.059*Math.cos(a),.059*Math.sin(a),0);
       this.wheel.add(spoke);

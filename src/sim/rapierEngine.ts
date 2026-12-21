@@ -1,3 +1,4 @@
+import {arch,hoops,Jack} from './recovery.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { clamp } from './math.ts';
 import { buildTerrainHeightfieldData, getWorldBoulders, spineX, WORLD_ARCH } from './worldLayout.ts';
@@ -105,11 +106,16 @@ export function quatToEulerYXZ(q: QuatXYZW): { yaw: number; pitch: number; roll:
 }
 
 /** Mechanical constants for the Rapier3D articulated swing-axle & hydraulic bogie rig */
+// Short-range field lab. See the README for the estimating assumptions.
+export const payloadKg = {
+  pressureShell:4400, crewSystems:900, geology:600, samples:300, crewAndStores:300,
+  chassis:2800, powerAndCooling:3600, guardsAndJacks:1100,
+};
 export const RAPIER_RIG_SPEC = {
   gravityY: -13.6,
   substepDt: 1 / 120,
-  hullMass: 14000,
-  hullComY: 0.14,
+  hullMass: Object.values(payloadKg).reduce((a,b)=>a+b,0),
+  hullComY: -0.12,
   hullInertia: { x: 295000, y: 275000, z: 165000 }, // low COM + heavy roll inertia keeps pod rock-solid even on big drops!
   // Swing-axle geometry matching central ribbed differential & wide splayed low-slung muscular stance (3.44 m):
   diffPivotAbsX: 0.68,
@@ -223,6 +229,8 @@ export interface RapierStepInput {
   readonly kneel?: number;
   readonly boost: boolean;
   readonly trackAssist?: number;
+  readonly leftJack?: boolean;
+  readonly rightJack?: boolean;
   readonly trackDrive?: boolean;
   readonly travel?: number;
 }
@@ -243,6 +251,7 @@ export class RapierCrawlerRig {
   readonly bogies: RapierBogieRig[] = [];
   readonly unitCount = 8;
 
+  readonly jacks=[new Jack(-1),new Jack(1)];
   private steerSmooth = 0;
   private readonly prevGrounded: boolean[] = Array(8).fill(true);
   private readonly unitImpacts: number[] = Array(8).fill(0);
@@ -304,6 +313,14 @@ export class RapierCrawlerRig {
       .setCollisionGroups(GROUP_VEHICLE);
     this.hullCollider = this.world.createCollider(hullColDesc, this.hullBody);
 
+    for(const z of hoops) for(let i=1;i<arch.length;i++){
+      const [x,y]=arch[i-1], [u,v]=arch[i];
+      const angle=Math.atan2(x-u,v-y)/2;
+      this.world.createCollider(RAPIER.ColliderDesc.capsule(Math.hypot(x-u,y-v)/2,.095)
+        .setTranslation((x+u)/2,(y+v)/2,z)
+        .setRotation({x:0,y:0,z:Math.sin(angle),w:Math.cos(angle)})
+        .setDensity(0).setFriction(.46).setCollisionGroups(GROUP_VEHICLE),this.hullBody);
+    }
     // 3) Build All 4 Swing-Axle Wheels & 4 Hydraulic Tracked Bogies with Real Rapier Joints!
     const cylRotZ90: QuatXYZW = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
 
@@ -488,9 +505,9 @@ export class RapierCrawlerRig {
         pitchJoint.configureMotorModel(RAPIER.MotorModel.ForceBased);
         pitchJoint.configureMotorPosition(0, cfg.bogiePitchStiffness, cfg.bogiePitchDamping);
 
-        // Compound 3-part stadium caterpillar collider matching 30-shoe track belt (width 0.92m, R=0.50m, span 1.72m)!
+        // Compound 3-part stadium caterpillar collider matching 30-shoe track belt (width 0.92m, R=0.50m + 14mm grouser, span 1.72m)!
         const colCenter = this.world.createCollider(
-          RAPIER.ColliderDesc.roundCuboid(0.32, 0.36, 0.86, 0.14)
+          RAPIER.ColliderDesc.roundCuboid(0.32, 0.374, 0.86, 0.14)
             .setDensity(0)
             .setFriction(0.06)
             .setRestitution(0.0)
@@ -498,7 +515,7 @@ export class RapierCrawlerRig {
           bogieBody,
         );
         const colFore = this.world.createCollider(
-          RAPIER.ColliderDesc.roundCylinder(0.32, 0.36, 0.14)
+          RAPIER.ColliderDesc.roundCylinder(0.32, 0.374, 0.14)
             .setTranslation(0, 0, 0.86)
             .setRotation(cylRotZ90)
             .setDensity(0)
@@ -508,7 +525,7 @@ export class RapierCrawlerRig {
           bogieBody,
         );
         const colAft = this.world.createCollider(
-          RAPIER.ColliderDesc.roundCylinder(0.32, 0.36, 0.14)
+          RAPIER.ColliderDesc.roundCylinder(0.32, 0.374, 0.14)
             .setTranslation(0, 0, -0.86)
             .setRotation(cylRotZ90)
             .setDensity(0)
@@ -633,6 +650,7 @@ export class RapierCrawlerRig {
     this.hullBody.setRotation(q0, true);
     this.hullBody.setLinvel(zero, true);
     this.hullBody.setAngvel(zero, true);
+    this.jacks.forEach(j=>j.reset());
     this.steerSmooth = 0;
 
     for (const w of this.wheels) {
@@ -708,7 +726,8 @@ export class RapierCrawlerRig {
     const assist = input.brake || input.boost ? 0 : clamp(input.trackAssist ?? 0, 0, 1);
     // Transfer weight from the corner tyres to the tracks for skid steering.
     const pivot = (input.throttle === 0 ? Math.abs(input.steer) : 0) * assist;
-    const targetSteer = -input.steer * 0.44;
+    const velocity=this.hullBody.linvel();
+    const targetSteer = -input.steer * 0.44 / (1 + .003*(velocity.x**2+velocity.z**2));
     this.steerSmooth += (targetSteer - this.steerSmooth) * Math.min(1, dt * 6.5);
 
     const hq = this.hullBody.rotation();
@@ -744,7 +763,7 @@ export class RapierCrawlerRig {
       let arbTargetShift = 0;
       if (bothGrounded) {
         const rollDiff = swingAngles[wi]! + swingAngles[pairIdx]!;
-        arbTargetShift = clamp(-rollDiff * 0.48, -0.12, 0.12);
+        arbTargetShift = clamp(-rollDiff * 0.64 + hullRight.y*.27, -0.16, 0.16);
       }
       w.swingJoint.configureMotorPosition(
         -w.side * (cfg.wheelPreloadAngle - 0.48 * kneel - Math.max(0.48 * pivot, 0.25 * extension)) + arbTargetShift,
@@ -870,32 +889,28 @@ export class RapierCrawlerRig {
       );
     }
 
-    // Heavy active hydraulic roll damper + progressive righting gyro past 11 deg bank (even through brief air hops!)
+    // Grounded damping only. Static roll correction comes from suspension preload.
     const rollVel = hav.x * hullFwd.x + hav.y * hullFwd.y + hav.z * hullFwd.z;
     const pitchVel = hav.x * hullRight.x + hav.y * hullRight.y + hav.z * hullRight.z;
-    const stabAuthority = Math.max(0.35, groundedFrac);
+    const stabAuthority = groundedFrac;
     const rollDamp = -rollVel * 215000 * stabAuthority * dt;
-    const pitchDamp = -pitchVel * 92000 * Math.max(0.25, groundedFrac) * dt;
-    // Measure hull roll tilt from vertical: local +X dot world +Y = sin(roll)*cos(pitch)
-    const rightY = hullRight.y;
-    const rollBankAssist = Math.abs(rightY) > 0.19
-      ? -Math.sign(rightY) * (Math.abs(rightY) - 0.19) * 540000 * stabAuthority * dt
-      : 0;
-
+    const pitchDamp = -pitchVel * 92000 * groundedFrac * dt;
     // Gentle speed-proportional yaw assist so heavy tracked steering feels crisp & responsive
     const yawBoost = input.steer !== 0 && groundedFrac > 0.25
       ? -input.steer * clamp(Math.abs(vFwd) * 0.12 + 0.35, 0.35, 1.1) * 42000 * dt
       : 0;
     this.hullBody.applyTorqueImpulse(
       {
-        x: hullFwd.x * (rollDamp + rollBankAssist) + hullRight.x * pitchDamp + hullUp.x * yawBoost,
-        y: hullFwd.y * (rollDamp + rollBankAssist) + hullRight.y * pitchDamp + hullUp.y * yawBoost,
-        z: hullFwd.z * (rollDamp + rollBankAssist) + hullRight.z * pitchDamp + hullUp.z * yawBoost,
+        x: hullFwd.x * rollDamp + hullRight.x * pitchDamp + hullUp.x * yawBoost,
+        y: hullFwd.y * rollDamp + hullRight.y * pitchDamp + hullUp.y * yawBoost,
+        z: hullFwd.z * rollDamp + hullRight.z * pitchDamp + hullUp.z * yawBoost,
       },
       true,
     );
 
     // 4) Step the Real Rapier3D TGS Constraint & Contact Solver!
+    this.jacks[0].step(this.world,this.hullBody,!!input.leftJack,dt);
+    this.jacks[1].step(this.world,this.hullBody,!!input.rightJack,dt);
     this.beforeWorldStep?.(dt);
     this.world.step();
 
