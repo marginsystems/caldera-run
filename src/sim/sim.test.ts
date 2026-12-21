@@ -804,3 +804,41 @@ test('parked stereo survey holds its rock through a complete sampling cycle', as
     assert.ok(assay(target.id).kind.includes('basalt'));
   } finally { s.rapierRig.dispose(); }
 });
+
+test('tilted crown removes only the selected rock and stops at the measured depth', async () => {
+  const T = await import('three');
+  const {BoreField,boreRadius} = await import('../world/coreCut.ts');
+  const {buildSculptedBasaltRockGeo} = await import('../world/basalt.ts');
+  const b = getWorldBoulders()[1171];
+  const shape = buildSculptedBasaltRockGeo();
+  const matrix = new T.Matrix4().compose(new T.Vector3(b.x,b.y,b.z),
+    new T.Quaternion().setFromEuler(new T.Euler(b.rotX,b.rotY,b.rotZ)), new T.Vector3(b.sx,b.sy,b.sz));
+  const batch = new T.InstancedMesh(shape,new T.MeshStandardMaterial(),2);
+  batch.setMatrixAt(0,matrix);
+  batch.setMatrixAt(1,new T.Matrix4().makeTranslation(3,0,0));
+  batch.setColorAt(0,new T.Color());
+  const field = new BoreField();
+  field.register(1171,batch,0);
+  const ray = new T.Raycaster(new T.Vector3(b.x,b.y+1,b.z),new T.Vector3(0,-1,0));
+  const point = ray.intersectObject(batch)[0].point;
+  const axis = new T.Vector3(.13,1,.08).normalize();
+  const from = point.clone().addScaledVector(axis,1);
+  ray.set(from,axis.clone().negate());
+  let prior = 0;
+  for(const depth of [.023,.059]){
+    const gained = field.advance(1171,point,axis,depth,true,1.8);
+    assert.equal(gained,depth-prior);
+    assert.equal(field.advance(1171,point,axis,depth/2,false,1.8),0);
+    prior = depth;
+    for (const offset of [-.03,0,.03]) {
+      ray.set(from.clone().addScaledVector(new T.Vector3(axis.y,-axis.x,0),offset),axis.clone().negate());
+      const hit = ray.intersectObject(field.root,true)[0];
+      assert.ok(Math.abs(hit.distance-1-depth)<.00002);
+    }
+    assert.equal(field.root.children.length,2);
+  }
+  ray.set(from.clone().add(new T.Vector3(0,0,boreRadius*1.2)),axis.clone().negate());
+  assert.ok(ray.intersectObject(field.root,true)[0].distance < 1.059);
+  ray.set(new T.Vector3(3,1,0),new T.Vector3(0,-1,0));
+  assert.equal(ray.intersectObject(batch)[0].instanceId,1);
+});

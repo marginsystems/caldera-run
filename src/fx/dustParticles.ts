@@ -225,6 +225,30 @@ export class ContactDustSystem {
     }
   }
 
+  drillDust(origin: THREE.Vector3, direction: THREE.Vector3) {
+    const p = this.particles[this.cursor]!;
+    this.cursor = (this.cursor+1) % this.maxParticles;
+    const velocity = .18 + Math.random()*.45;
+    p.alive = true;
+    p.age = 0;
+    p.life = .45 + Math.random()*.52;
+    p.x = origin.x;
+    p.y = origin.y;
+    p.z = origin.z;
+    p.vx = direction.x*velocity + .10;
+    p.vy = direction.y*velocity + .19 + .32*Math.random();
+    p.vz = direction.z*velocity;
+    p.size0 = .12;
+    p.size1 = .62 + .45*Math.random();
+    p.opacity = .50;
+    p.seed = Math.random()*62.8;
+    p.spin = Math.random()*2-1;
+    const shade = .65 + Math.random()*.38;
+    p.r = .64*shade;
+    p.g = .47*shade;
+    p.b = .35*shade;
+  }
+
   update(state: CrawlerState, dt: number): void {
     const speed = Math.abs(state.forwardSpeed);
     // Gate steady dust strictly on rolling motion (> 1.8 m/s) so idling produces zero weird smoke circles!

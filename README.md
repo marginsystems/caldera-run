@@ -22,7 +22,7 @@ One operator maps volcanic deposits, screens rock chips and returns sealed cores
 
 Stop facing exposed rocks in the valley. The starting position has a target. Press **I** or click **Scan**. Both roof cameras need a clear view of the same point. Move closer if the arm cannot reach, then wait for both cameras to lock. Press **O** or click **Drill core**. The parking brake holds while the arm lowers, cuts, lifts the sample and delivers it to the nose port. Keep the rover steady through the 13-second cycle.
 
-The lab reports core length and simulated silica and iron oxide estimates based on the rock’s appearance. Scanning again skips collected rocks until reload. The arm follows a calculated path and the cut leaves the rock mesh intact. The scanner uses the valley’s individual basalt rocks, excluding continuous terrain and cliffs.
+The lab reports core length and simulated silica and iron oxide estimates based on the rock’s appearance. Scanning again skips collected rocks until reload. The arm follows a calculated path. The crown cuts a 160 mm bore into the selected mesh as it feeds. Dust and chips scatter from the rim, and the camera pauses over the hole on withdrawal. Partial and complete cuts remain until reload. Vehicle collision still uses the coarse rock shape. The scanner uses the valley’s individual basalt rocks, excluding continuous terrain and cliffs.
 
 Regenerate [the corer assembly](./public/models/corer.glb) with `python cad/build_corer.py` in the CAD environment.
 

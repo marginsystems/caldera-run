@@ -82,7 +82,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
   const crawlerView = new CrawlerView(bounce, crawlerAssets);
   const syncKit=installFieldKit(crawlerView.hullGroup,kit.scene);
-  const lab=new CoreStation(crawlerView.hullGroup,corer.scene);
+
   stage.scene.add(crawlerView.root);
 
   const dust = new ContactDustSystem();
@@ -90,6 +90,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
   const gravel = new Gravel();
   stage.scene.add(gravel.mesh);
+  const lab=new CoreStation(crawlerView.hullGroup,corer.scene,env.bores,dust,gravel);
 
   const tracks = new TireTrackSystem();
   stage.scene.add(tracks.mesh);
@@ -137,7 +138,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     env.waterMaterial.uniforms['uSunDir']!.value.set(...preset.dir);
     env.waterMaterial.uniforms['uSkyColor']!.value.setRGB(...preset.skyHorizon);
   }
-  const probeWeights=bindSkyProbes(crawlerView.root,patrols.group);
+  const probeWeights=bindSkyProbes(crawlerView.root,patrols.group,gravel.mesh);
   stage.bindSkyReflections();
   applySky(initialPreset);
   const cycleSunPreset = () => {

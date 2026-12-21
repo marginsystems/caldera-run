@@ -1,3 +1,4 @@
+import {BoreField} from './coreCut.ts';
 import {buildSculptedBasaltRockGeo} from './basalt.ts';
 import { ReefWake } from '../fx/reefWake.ts';
 import * as THREE from 'three';
@@ -18,6 +19,7 @@ import { createConcreteTextures } from '../vehicle/pbrTextures.ts';
 
 export interface EnvironmentObjects {
   readonly group: THREE.Group;
+  readonly bores: BoreField;
   readonly wake: ReefWake;
   readonly waterMaterial: THREE.ShaderMaterial;
   readonly radarDish: THREE.Object3D;
@@ -786,6 +788,8 @@ float cliffHeightVal = 0.5;
   // 5) SCULPTED TERRAIN-INTEGRATED BASALT OUTCROPS & TALUS SCREE (ZERO "Dropped Polygon" Look!)
   //    320-face fractured rock geometry sharing the EXACT SAME 4K triplanar rock shader + base sand-skirt blend!
   // ------------------------------------------------------------------
+  const bores = new BoreField();
+  group.add(bores.root);
   const chipGeo = buildSculptedBasaltRockGeo();
   const chipMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -916,6 +920,7 @@ float rockHeightVal = 0.5;
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     for (let k = 0; k < indices.length; k++) {
+      bores.register(indices[k]!, im, k);
       const b = worldBoulders[indices[k]!]!;
       dummy.position.set(b.x, b.y, b.z);
       dummy.rotation.set(b.rotX, b.rotY, b.rotZ);
@@ -1058,6 +1063,7 @@ float rockHeightVal = 0.5;
 
   return {
     group,
+    bores,
     wake: new ReefWake(waterMesh),
     waterMaterial,
     radarDish,

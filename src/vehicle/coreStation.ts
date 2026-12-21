@@ -1,3 +1,6 @@
+import {boreRadius, type BoreField} from '../world/coreCut.ts';
+import type {ContactDustSystem} from '../fx/dustParticles.ts';
+import type {Gravel} from '../fx/gravel.ts';
 import * as T from 'three';
 import {assay,cameras,park,phase,phases,shoulder,survey,toolHeight,toolPath,type Target} from '../sim/coreLab.ts';
 import type {CrawlerState} from '../sim/crawlerSim.ts';
@@ -36,7 +39,15 @@ export class CoreStation {
   private mode:'off'|'scan'|'run'|'report'='off';
   get busy(){return this.mode==='run'}
   get on(){return this.mode==='scan'||this.busy}
-  constructor(parent:T.Group,asset:T.Group){
+  private readonly bores:BoreField;
+  private readonly dust:ContactDustSystem;
+  private readonly gravel:Gravel;
+  private ejecta = 0;
+
+  constructor(parent:T.Group,asset:T.Group,bores:BoreField,dust:ContactDustSystem,gravel:Gravel){
+    this.bores=bores;
+    this.dust=dust;
+    this.gravel=gravel;
     const part=(name:string)=>{
       const m=asset.getObjectByName(name) as T.Mesh;
       m.material=new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.4});
@@ -81,6 +92,7 @@ export class CoreStation {
     if(check?.id!==this.target.id||!check.reachable)return;
     this.target=check;
     this.mode='run';
+    this.ejecta=0;
     this.time=0;
   }
   step(s:CrawlerState,dt:number){
@@ -100,6 +112,22 @@ export class CoreStation {
       if(path.tip.clone().addScaledVector(up,toolHeight).distanceTo(shoulder)>6.44 ||
         Math.abs(s.roll)>.65 || Math.abs(s.pitch)>.65){
         this.close('Position lost · scan again');
+      }else if(this.time>3.5 && this.time-dt<6){
+        const feed=phase(this.time,3.5,2.5);
+        const q=attitude(s);
+        const gained=this.bores.advance(this.target.id,this.target.point,up.clone().applyQuaternion(q),
+          this.target.depth*feed,feed===1,park.y-localPoint(s,this.target).y);
+        // Emit only for depth newly cut, so a rescan over an existing bore stays quiet.
+        this.ejecta+=gained/this.target.depth*(92+380*this.target.depth);
+        while(this.ejecta>=1){
+          this.ejecta--;
+          const a=Math.random()*Math.PI*2;
+          const radial=new T.Vector3(Math.cos(a),0,Math.sin(a)).applyQuaternion(q);
+          const rim=this.target.point.clone().addScaledVector(radial,boreRadius).addScaledVector(up,.012);
+          const direction=new T.Vector3(Math.cos(a-.7),0,Math.sin(a-.7)).applyQuaternion(q);
+          this.dust.drillDust(rim,direction);
+          if(Math.random()<.57)this.gravel.drillChip(rim,direction);
+        }
       }else if(this.time>=13){
         this.used.add(this.target.id);
         this.mode='report';
@@ -176,7 +204,11 @@ export class CoreStation {
     const focus=new T.Vector3(0,.35,8.65).lerp(p,.5);
     if(path)focus.lerp(path.tip,.87+.13*Math.max(close,handoff)).addScaledVector(up,.16-.24*handoff);
     const distance=6.6-close*5.35-handoff*4.95;
-    const eye=focus.clone().addScaledVector(new T.Vector3(.87,.46,.50),distance);
+    // Hold on the exposed socket briefly while the crown clears the rim.
+    const reveal=phase(this.time,5.8,.78)-phase(this.time,7.05,.58);
+    focus.lerp(p,reveal);
+    const eye=focus.clone().addScaledVector(
+      new T.Vector3(.87,.46+.67*reveal,.50),T.MathUtils.lerp(distance,.76,reveal));
     const q=attitude(s),origin=position(s);
     camera.position.copy(eye.applyQuaternion(q).add(origin));
     camera.lookAt(focus.applyQuaternion(q).add(origin));

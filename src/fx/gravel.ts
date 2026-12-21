@@ -34,6 +34,17 @@ export class Gravel {
     for (const chip of this.chips) chip.age = 2;
   }
 
+  drillChip(origin: THREE.Vector3, direction: THREE.Vector3) {
+    const chip = this.chips[this.cursor++ % CAPACITY]!;
+    chip.age = 0;
+    chip.radius = .003 + .008*Math.random()**2;
+    chip.angle = Math.random()*Math.PI;
+    chip.spin = 15 + Math.random()*35;
+    chip.p.copy(origin);
+    chip.v.copy(direction).multiplyScalar(.45 + 1.35*Math.random());
+    chip.v.y += .65 + 1.25*Math.random();
+  }
+
   update(s: CrawlerState, dt: number): void {
     const speed = Math.abs(s.forwardSpeed);
     const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
