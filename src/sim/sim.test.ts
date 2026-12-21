@@ -659,13 +659,15 @@ test('scout axles climb basalt in succession without bottoming or snapping the h
   try {
     const [unit]=new Patrols(s,()=>{},await scoutAsset()).units;
     const wheels=unit.suspension.wheels;
-    const hull=unit.model.chassis;
+    // Start uphill of the basalt and drive through it without AI steering.
+    unit.body.setTranslation({x:22.5,y:3.7,z:101},true);
     const contacts=new Set<number>();
     let travel=0;
-    for(let i=0;i<960;i++) {
-      const y=hull.position.y;
-      unit.step(1/120);
-      assert.ok(Math.abs(hull.position.y-y)<.025);
+    for(let i=0;i<400;i++) {
+      const y=unit.body.translation().y;
+      unit.suspension.step(s.rapierRig.world,unit.body,5,0,1/120);
+      s.rapierRig.world.step();
+      assert.ok(Math.abs(unit.body.translation().y-y)<.025);
       for(const w of wheels) {
         assert.ok(w.gap>=-.001 && w.length<=.96);
         if(w.rock) {
@@ -678,4 +680,58 @@ test('scout axles climb basalt in succession without bottoming or snapping the h
     assert.ok(travel>.2);
     assert.ok(wheels.every(w=>!w.rock));
   } finally {s.rapierRig.world.free();}
+});
+
+test('dynamic scout turns to pursue a hit, retargets and disengages on escape', async () => {
+  const {Patrols}=await import('../world/patrols.ts');
+  const s=createCrawlerState(165,true);
+  try {
+    const ai=new Patrols(s,()=>{},await scoutAsset());
+    const [a,b]=ai.units;
+    const gap=()=>Math.hypot(a.body.translation().x-s.x,a.body.translation().z-s.z);
+    function tick(seconds:number) {
+      for(let i=0;i<seconds*120;i++) {
+        ai.step(1/120);
+        stepCrawler(s,{throttle:0,steer:0,brake:true,guided:false},1/120);
+      }
+      ai.sync();
+    }
+    assert.ok(a.body.isDynamic() && b.body.isDynamic());
+    tick(1);
+    assert.ok(gap()>40);
+    ai.strike(0);
+    tick(9);
+    assert.ok(gap()<20);
+    teleportCrawlerToZ(s,105);
+    tick(9);
+    assert.ok(gap()<25);
+    assert.equal(b.status,'neutral');
+    teleportCrawlerToZ(s,455);
+    tick(.25);
+    assert.equal(a.status,'neutral');
+  } finally {s.rapierRig.world.free();}
+});
+
+test('level wheel support balances gravity in world coordinates', async () => {
+  const {default:R}=await import('@dimforge/rapier3d-compat');
+  const {ScoutSuspension}=await import('./scoutSuspension.ts');
+  const world=new R.World({x:0,y:-13.6,z:0});
+  try {
+    world.timestep=1/120;
+    world.createCollider(R.ColliderDesc.cuboid(5,1,5).setTranslation(0,-1,0));
+    const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,1.67,0)
+      .setAdditionalMassProperties(6000,{x:0,y:-.45,z:0},{x:19000,y:26000,z:14500},{x:0,y:0,z:0,w:1}));
+    world.createCollider(R.ColliderDesc.cuboid(2,.4,2.5).setDensity(0),body);
+    const suspension=new ScoutSuspension();
+    for(const wheel of suspension.wheels) wheel.length=.76;
+    world.step();
+    for(let i=0;i<240;i++) {
+      suspension.step(world,body,0,0,1/120);
+      world.step();
+    }
+    assert.ok(Math.abs(body.translation().y-1.67)<.02);
+    const support=suspension.wheels.reduce((total,w)=>total+w.load,0);
+    assert.ok(Math.abs(support-6000*13.6)<1000);
+    assert.ok(suspension.wheels.every(w=>w.grounded));
+  } finally {world.free();}
 });

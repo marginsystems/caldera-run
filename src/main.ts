@@ -97,7 +97,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   const audio = new CrawlerAudio();
 
   const alert = document.getElementById('patrol-alert')!;
-  const patrols = new Patrols(sim, () => audio.playRailgun(), scoutAsset.scene);
+  const patrols = new Patrols(sim, () => audio.playRailgun(), scoutAsset.scene, Math.floor(Math.random()*0x100000000));
   stage.scene.add(patrols.group);
   const keys = new Set<string>();
   const giStatsEl = document.getElementById('gi-stats');

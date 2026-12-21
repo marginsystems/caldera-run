@@ -234,6 +234,8 @@ export interface RapierStepInput {
  * - Zero fake heightmap snapping, zero gPass teleports, zero horizontal camber glitches!
  */
 export class RapierCrawlerRig {
+  // Other dynamic vehicles must also stay supported during teleport settling.
+  beforeWorldStep?: (dt:number) => void;
   readonly world: RAPIER.World;
   readonly hullBody: RAPIER.RigidBody;
   readonly hullCollider: RAPIER.Collider;
@@ -894,6 +896,7 @@ export class RapierCrawlerRig {
     );
 
     // 4) Step the Real Rapier3D TGS Constraint & Contact Solver!
+    this.beforeWorldStep?.(dt);
     this.world.step();
 
     // 5) Read Real Contacts, Impulses, Positions & Orientations Directly from Rapier3D!

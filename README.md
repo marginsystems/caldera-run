@@ -14,7 +14,7 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 Start in free roam. Drive with **WASD**, boost with **Shift**, recover with **R**, or switch on guided cruise with **G**. Keys **1–6** jump to canyon landmarks, **7** takes you into the highlands.
 
-Look for a patrol near Basalt Saddle and another in the highlands. They leave you alone unless hit. Aim with the mouse and wait for the range marker to show a rover. Click or press **F** to fire along the barrel. A red light warns of return fire. Break line of sight behind a ridge, drive away, or land three hits to temporarily disable the rover. Incoming pulses knock the crawler around without ending your drive.
+Look for a patrol near Basalt Saddle and another in the highlands. They leave you alone unless hit. Aim with the mouse and wait for the range marker to show a rover. Click or press **F** to fire along the barrel. A red light warns that the scout is pursuing you. It closes to firing distance and tracks you for 22 seconds after the latest hit. Break line of sight behind a ridge, drive away, or land three hits to temporarily disable the rover. Incoming pulses knock the crawler around without ending your drive.
 
 ## Run locally
 
@@ -42,7 +42,7 @@ Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Audio
 
 **2. Drive the model from physics.** [Rapier](./src/sim/rapierEngine.ts) steps at 120 Hz. The [vehicle view](./src/vehicle/crawlerView.ts) uses the simulated poses to animate wheels, track assemblies and telescoping struts. Switch to the low camera with C and press T to watch a bogie pitch as the front tire clears a rock.
 
-Each patrol shares the [six-wheel scout CAD model](./cad/build_scout.py). Its path and heading are scripted. At 120 Hz, six independent tyre sweeps against Rapier terrain and rock hulls drive spring and damper loads, chassis height, pitch and roll. The moving carriers, guide tubes and coils follow the same travel used by the simulation.
+Each patrol shares the [six-wheel scout CAD model](./cad/build_scout.py). Each scout picks destinations around its basin, checks nearby slopes and obstacles, and backs out when blocked. Differential tyre forces steer a dynamic rigid body in the crawler’s physics world. At 120 Hz, six independent tyre sweeps against Rapier terrain and rock hulls drive spring and damper loads, chassis height, pitch and roll. The moving carriers, guide tubes and coils follow the same travel used by the simulation.
 
 The terrain uses 256-sample Cycles irradiance and contact occlusion. The 2048 × 3584 bake follows the original 240 × 440 m canyon, with roughly 12 cm between samples in each direction. Three.js r187 decodes the sRGB lighting before filtering and leaves occlusion in linear alpha. Rebuild both with `node cad/export_world_for_cycles.mjs`, run Blender in background mode with `--python blender/bake_map_cycles_gi.py`, then run `node blender/pack_terrain.mjs`.
 
