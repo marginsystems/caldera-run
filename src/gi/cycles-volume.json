@@ -1,0 +1,13 @@
+{
+  "blender": "4.4.3",
+  "samples": 64,
+  "bounces": 6,
+  "sha256": {
+    "terrain.obj": "afab0cbf42b162ed0220ffe211efbe5fcc59771749568f0852d1f2795077cd5d",
+    "world_scene.json": "dc16877832ee48bbfef53dc14cacf9f9f0bf182a3189ce39bd0b6fb4fc389db0",
+    "bake_probes.py": "8715533e40219f5c35c082daeab96ea39b75f42f3649e286e7b0cb31c4e81d83",
+    "bake_map_cycles_gi.py": "4df5e2d2951de8d99ac43b8b11f6454966db399f06ac0f3d8fb4b4613ed8b7fb",
+    "kloofendal.webp": "36c03e6241fb15f911723c49bc7f6db69ba193801a1dd5f35eea3b3221cd0cc9",
+    "cycles-volume.bin": "0ef5b8576e67486e4e621720f3120a1e33869250c17a4dc864dc5ac4b7998048"
+  }
+}

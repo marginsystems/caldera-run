@@ -1,3 +1,4 @@
+import {photoShader} from '../render/sky.ts';
 import {BoreField} from './coreCut.ts';
 import {buildSculptedBasaltRockGeo} from './basalt.ts';
 import { ReefWake } from '../fx/reefWake.ts';
@@ -19,6 +20,7 @@ import { createConcreteTextures } from '../vehicle/pbrTextures.ts';
 
 export interface EnvironmentObjects {
   readonly group: THREE.Group;
+  loadGallery(url:string):Promise<void>;
   readonly bores: BoreField;
   readonly wake: ReefWake;
   readonly waterMaterial: THREE.ShaderMaterial;
@@ -42,9 +44,8 @@ export async function buildEnvironment(bounce: CalderaBounceSidecar, manager: TH
 
   // Load Blender Cycles Spillway Gallery + 6-bounce lightmap, 2K Cycles full-map GI/AO,
   // and TRUE 4K (4096x4096) seamless basalt rock & wind-rippled sand textures in parallel!
-  const [galleryGltf, spillwayLightmap, rockTex4k, sandTex4k, terrainCyclesGi] = await Promise.all([
+  const [galleryGltf, rockTex4k, sandTex4k, terrainCyclesGi] = await Promise.all([
     gltfLoader.loadAsync('./models/spillway_gallery.glb'),
-    texLoader.loadAsync('./textures/spillway_lightmap.png'),
     texLoader.loadAsync('./textures/terrain_rock_4k.webp'),
     texLoader.loadAsync('./textures/terrain_sand_4k.webp'),
     texLoader.loadAsync('./textures/terrain_cycles_gi.webp'),
@@ -362,6 +363,9 @@ vec3 terWorldN = terN;
   // Blender exports UVLightMap on uv1 (channel 1) with glTF flipY=false!
   // Includes ALL concrete walls, coffered beams, gantry I-beams, skylight louvers, coolant pipes & rub-rails
   // baked in ONE 2048x2048 2-pass Metal Cycles 6-bounce GI + AO atlas (7 draws total instead of ~95)!
+  // Keep USE_LIGHTMAP stable when the deferred gallery atlas arrives.
+  const spillwayLightmap = new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);
+  spillwayLightmap.needsUpdate = true;
   spillwayLightmap.flipY = false;
   spillwayLightmap.colorSpace = THREE.SRGBColorSpace;
   spillwayLightmap.channel = 1;
@@ -972,7 +976,6 @@ float rockHeightVal = 0.5;
     uniforms: {
       uTime: { value: 0 },
       uSunDir: { value: new THREE.Vector3(0.46, 0.56, -0.69) },
-      uSkyColor: { value: new THREE.Color(0.68, 0.72, 0.66) },
     },
     vertexShader: `
       attribute vec2 aSlope;
@@ -1004,7 +1007,7 @@ float rockHeightVal = 0.5;
     fragmentShader: `
       uniform float uTime;
       uniform vec3 uSunDir;
-      uniform vec3 uSkyColor;
+      ${photoShader}
       varying vec3 vWorldPos;
       varying vec2 vUv;
       varying vec2 vSlope;
@@ -1045,7 +1048,7 @@ float rockHeightVal = 0.5;
         vec3 deepTeal = vec3(0.04, 0.20, 0.27);
         vec3 col = mix(deepTeal, shallowTurq, clamp(0.68 - vDepth * 0.22 + caust * 0.35, 0.0, 1.0));
         col += vec3(0.28, 0.92, 0.96) * caust * 0.55;
-        col = mix(col, uSkyColor * 0.95, fres * 0.65);
+        col = mix(col, samplePhoto(reflect(-viewDir,n)) * 0.95, fres * 0.65);
         col = mix(col, vec3(0.88, 0.96, 0.98), clamp(foam * 0.78, 0.0, 0.85));
         col += vec3(1.0, 0.92, 0.78) * spec;
 
@@ -1068,6 +1071,15 @@ float rockHeightVal = 0.5;
     waterMaterial,
     radarDish,
     galleryLights,
+    async loadGallery(url) {
+      const atlas = await new THREE.TextureLoader().loadAsync(url);
+      atlas.flipY = false;
+      atlas.channel = 1;
+      atlas.anisotropy = 8;
+      atlas.colorSpace = THREE.SRGBColorSpace;
+      for (const material of galleryMaterials) material.lightMap = atlas;
+      spillwayLightmap.dispose();
+    },
     setTerrainLight(cobalt, steppe, weights) {
       terrainUniforms.uAlternateLight.value = cobalt ?? terrainCyclesGi;
       terrainUniforms.uSteppeLight.value = steppe ?? terrainCyclesGi;

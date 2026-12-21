@@ -1,3 +1,4 @@
+import {steelRelief} from './steel.ts';
 import {applyWeatheredArmorShader} from './crawlerView.ts';
 import type {CalderaBounceSidecar} from '../gi/calderaBounce.ts';
 import * as T from 'three';
@@ -13,9 +14,10 @@ export function installFieldKit(parent:T.Group,asset:T.Group,bounce:CalderaBounc
     const beam=name==='Beam',lit=beam||name==='Instruments';
     m.material=lit?new T.MeshBasicMaterial({vertexColors:true,color:new T.Color().setScalar(beam?5:1.6)})
       :new T.MeshStandardMaterial({vertexColors:true,metalness:.36,roughness:.44});
-    if (name === 'Cage') {
+    if (name === 'Cage' || name.startsWith('Ram') || name === 'Shoe') {
       const metal = new T.MeshStandardMaterial({vertexColors:true,metalness:.53,roughness:.32});
       applyWeatheredArmorShader(metal, 'metal');
+      steelRelief(metal);
       bounce.patch(metal);
       m.material = metal;
     }

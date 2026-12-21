@@ -1,9 +1,10 @@
+import {loadSteel} from "./vehicle/steel.ts";
 import {CoreStation} from './vehicle/coreStation.ts';
 import {bindSkyProbes} from "./gi/skyProbes.ts";
 import {installFieldKit} from './vehicle/fieldKit.ts';
 import { SurveyAim } from './vehicle/surveyAim.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { LoadingManager } from 'three';
+import { LoadingManager, TextureLoader, RepeatWrapping } from 'three';
 import './ui/hud.css';
 import { Expedition, TAKE_SECONDS } from './sim/expedition.ts';
 import { frameExpedition } from './camera/expeditionCamera.ts';
@@ -45,7 +46,8 @@ function getOwa(): OwaRuntime | undefined {
 export async function main(resolveAsset: (url: string) => string): Promise<void> {
   const bootStatus = document.getElementById('boot-status');
   const canvas = document.getElementById('viewport') as HTMLCanvasElement;
-  const stage = new RenderStage(canvas);
+  const photo = new TextureLoader().loadAsync(new URL('./render/kloofendal.webp',import.meta.url).href);
+  const galleryUrl = resolveAsset('./textures/spillway_lightmap.png');
 
   // Real @marginsystems/bounce-light Web Worker sidecar (zero main-thread freeze!)
   const bounce = new CalderaBounceSidecar();
@@ -63,24 +65,30 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
   const initialPreset = SUN_PRESETS[presetIndex]!;
   const sky = new SkyBlend();
-  stage.prepareSky(0, initialPreset);
-  stage.applySunPreset(initialPreset, sky.weights);
-
   const manager = new LoadingManager().setURLModifier(resolveAsset);
 
   // Launch Rapier3D WASM + @marginsystems/bounce-light Web Worker IN PARALLEL with loading all CAD GLBs!
   const bouncePromise = bounce.bake(initialPreset);
-  const [env, crawlerAssets, scoutAsset, kit, corer] = await Promise.all([
+  const [env, crawlerAssets, scoutAsset, kit, corer, , panorama] = await Promise.all([
     buildEnvironment(bounce, manager),
     loadCrawlerAssets(bounce, manager),
     new GLTFLoader(manager).loadAsync('./models/scout.glb'),
     new GLTFLoader(manager).loadAsync('./models/recovery.glb'),
     new GLTFLoader(manager).loadAsync('./models/corer.glb'),
     initRapierPhysics(),
+    photo,
   ]);
+  panorama.wrapS = RepeatWrapping;
+  panorama.anisotropy = 16;
+  const stage = new RenderStage(canvas,panorama);
+  stage.prepareSky(0, initialPreset);
+  stage.applySunPreset(initialPreset, sky.weights);
+
+
   if (bootStatus) bootStatus.textContent = 'Rendering first frame';
   // Paint the status before synchronous scene setup and shader compilation.
   await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  Object.assign(env.waterMaterial.uniforms, stage.skyUniforms);
   stage.scene.add(env.group);
 
   const crawlerView = new CrawlerView(bounce, crawlerAssets);
@@ -139,9 +147,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   function applySky(preset: typeof initialPreset) {
     stage.applySunPreset(preset, sky.weights);
     env.waterMaterial.uniforms['uSunDir']!.value.set(...preset.dir);
-    env.waterMaterial.uniforms['uSkyColor']!.value.setRGB(...preset.skyHorizon);
   }
-  const probeWeights=bindSkyProbes(crawlerView.root,patrols.group,gravel.mesh);
+  const probes=bindSkyProbes(crawlerView.root,patrols.group,gravel.mesh);
   stage.bindSkyReflections();
   applySky(initialPreset);
   const cycleSunPreset = () => {
@@ -484,8 +491,14 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   stage.render(0);
   hud.update(sim);
   hud.hideBoot();
+  performance.mark("caldera-playable");
   getOwa()?.ready?.();
   // Give the first playable frame a chance to paint before any optional I/O.
+  requestAnimationFrame(() => setTimeout(() => {
+    void env.loadGallery(galleryUrl).catch(error => console.warn("Using live gallery lights",error));
+    void probes.load().catch(error => console.warn("Using live lighting", error));
+    void loadSteel().catch(error => console.warn("Using base steel", error));
+  }, 250));
   requestAnimationFrame(() => setTimeout(() => void lighting.warm(), 1500));
 
   const input: ControlInput = { throttle: 0, steer: 0, brake: false, guided: false };
@@ -593,7 +606,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     audio.setPaused(paused && !take);
     audio.update(active);
     const clock = take?.time ?? simTime;
-    probeWeights.fromArray(sky.weights).multiplyScalar(giEnabled?1:0);
+    probes.update(lightDt,sky.weights,giEnabled);
     syncKit(active);
     crawlerView.sync(active, clock, stage.getPreset().dir, viewDt, take?.time);
     if (take) frameExpedition(stage.camera, active, clock);

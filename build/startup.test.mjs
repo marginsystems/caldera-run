@@ -72,6 +72,11 @@ test('bootstrap stays inline and resolves runtime and CSS from a nested arcade p
   }
   assert.ok(readFileSync('public/textures/terrain_cycles_gi.webp').length <= 4553002,
     'Mars Dusk must stay within the previous boot map budget');
+  for (const [prefix,bytes] of [['cycles-volume',31*25*111*8],['steel-normal',readFileSync('src/vehicle/steel-normal.webp').length]]) {
+    const item = output.find(item=>item.fileName.startsWith('assets/'+prefix+'-'));
+    assert.equal(item.source.length,bytes);
+    assert.ok(!html.includes(item.fileName));
+  }
   const root = 'https://example.org/b/release/';
   for (const ext of ['.css', '.js']) {
     const chunk = output.find(item => item.fileName.startsWith('assets/main-') && item.fileName.endsWith(ext));
@@ -160,4 +165,32 @@ test('lost WebGL context retries on the replacement viewport', async () => {
   };
   assert.equal(await acquireGraphics(lost, () => {}), healthy);
   assert.equal(mounted, fresh);
+});
+
+test('six-face Cycles data covers every preset and tracks its bake inputs', async () => {
+  const {createHash} = await import('node:crypto');
+  const {DataUtils} = await import('three');
+  const manifest = JSON.parse(readFileSync('src/gi/cycles-volume.json'));
+  for (const path of ['blender/bake_map_cycles_gi.py','blender/bake_probes.py','src/render/kloofendal.webp','src/gi/cycles-volume.bin']) {
+    assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'),manifest.sha256[path.split('/').pop()]);
+  }
+  const volume = readFileSync('src/gi/cycles-volume.bin');
+  assert.equal(volume.length,31*25*111*8);
+  const values = Array.from({length:volume.length/2},(_,i)=>DataUtils.fromHalfFloat(volume.readUInt16LE(i*2)));
+  assert.ok(values.every(Number.isFinite));
+  const sample = (x,row,z,c) => values[4*((z*25+row)*31+x)+c];
+  for (const start of [1,9,17]) {
+    // Compare the gallery at (-8,-12) to the open canyon at (-8,124).
+    assert.ok(sample(14,start+1,26,3)<sample(14,start+1,43,3));
+    assert.ok(sample(14,start+5,43,3)>0);
+    assert.notEqual(sample(14,start,43,3),sample(14,start+3,43,3));
+  }
+  const sky = await sharp('src/render/kloofendal.webp').metadata();
+  assert.deepEqual([sky.width,sky.height],[4096,2048]);
+  const {data,info} = await sharp('src/vehicle/steel-normal.webp').raw().toBuffer({resolveWithObject:true});
+  assert.deepEqual([info.width,info.height,info.channels],[1024,1024,3]);
+  for(let i=0;i<data.length;i+=3*113) {
+    const norm = Math.hypot(data[i]-127.5,data[i+1]-127.5,data[i+2]-127.5);
+    assert.ok(data[i+2]>127 && Math.abs(norm-127.5)<1);
+  }
 });

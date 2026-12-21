@@ -1,5 +1,8 @@
 import { acquireGraphics } from './graphicsStartup.ts';
-import files from 'virtual:payload';
+import manifest from 'virtual:payload';
+
+// The gallery is away from spawn. Keep the same lossless image for streaming.
+const files = manifest.filter(file => !('path' in file && file.path === 'textures/spillway_lightmap.png'));
 
 const status = document.getElementById('boot-status')!;
 const count = document.getElementById('boot-count')!;
@@ -72,6 +75,9 @@ async function start() {
   paint();
   status.textContent = 'Assembling CR-07';
   if (graphics.isContextLost()) return graphicsFailed();
+  for (const file of manifest) {
+    if ('path' in file && !files.includes(file)) urls.set('./'+file.path,file.url);
+  }
   await main(url => urls.get(url) ?? url);
 }
 
@@ -81,6 +87,6 @@ void start().catch(error => {
   document.getElementById('boot-overlay')!.classList.add('failed');
 }).finally(() => {
   cancelAnimationFrame(pendingFrame);
-  for (const url of urls.values()) URL.revokeObjectURL(url);
+  for (const url of urls.values()) if (url.startsWith('blob:')) URL.revokeObjectURL(url);
   urls.clear();
 });

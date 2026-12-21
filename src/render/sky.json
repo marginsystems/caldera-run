@@ -1,0 +1,11 @@
+{
+  "asset": "kloofendal_overcast_puresky",
+  "provider": "Poly Haven",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/kloofendal_overcast_puresky",
+  "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_overcast_puresky_4k.hdr",
+  "file": "kloofendal_overcast_puresky_4k.hdr",
+  "width": 4096,
+  "height": 2048,
+  "sha256": "77ade807bd208195073a51b970dea574fa70cd80cf666aeedf5cd416ab5c8abd"
+}

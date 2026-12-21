@@ -65,9 +65,9 @@ def make_diffuse_mat(name: str, rgb: tuple[float, float, float], emission=None, 
     return mat
 
 
-def main():
+def main(probes=None):
     reset_scene()
-    setup_cycles_metal(samples=256)
+    setup_cycles_metal(samples=64 if probes else 256)
     scene = bpy.context.scene
 
     # Lighting is assigned from the runtime presets before each indirect bake.
@@ -185,18 +185,47 @@ def main():
         print(f'[CYCLES MAP BAKE] Saved {tmp_png.name} ({tmp_png.stat().st_size / 1024:.1f} KB)')
         return tmp_png
 
-    # Match the game sun in Blender coordinates, preserving the original
-    # exposure calibration. Approximate the sky dome by its hemispheric mean.
+    capture = probes(scene, data, terrain_obj) if probes else None
+
+    # Same square-root HDR encoding, sky grade and shortest arc as the dome.
+    tree = world.node_tree
+    env = tree.nodes.new('ShaderNodeTexEnvironment')
+    env.image = bpy.data.images.load(str(ROOT/'src/render/kloofendal.webp'))
+    env.image.colorspace_settings.name = 'Non-Color'
+    coords = tree.nodes.new('ShaderNodeTexCoord')
+    rotate = tree.nodes.new('ShaderNodeVectorRotate')
+    rotate.rotation_type = 'AXIS_ANGLE'
+    tree.links.new(coords.outputs['Generated'], rotate.inputs['Vector'])
+    tree.links.new(rotate.outputs[0], env.inputs[0])
+    square = tree.nodes.new('ShaderNodeVectorMath')
+    square.operation = 'MULTIPLY'
+    for i in (0,1):
+        tree.links.new(env.outputs[0], square.inputs[i])
+    grade = tree.nodes.new('ShaderNodeVectorMath')
+    grade.operation = 'MULTIPLY'
+    tree.links.new(square.outputs[0], grade.inputs[0])
+    tree.links.new(grade.outputs[0], bg.inputs['Color'])
+    yaw = .0816650390625 * math.tau
+    elev = .128662109375 * math.pi
+    bright = Vector((math.cos(yaw)*math.cos(elev),-math.sin(yaw)*math.cos(elev),math.sin(elev)))
     for preset in data['presets']:
         x, y, z = preset['dir']
         sun_obj.rotation_euler = (-Vector((x, -z, y))).to_track_quat('-Z', 'Y').to_euler()
         sun_data.color = preset['sunColor']
         sun_data.energy = 6.2 * preset['sunIntensity'] / 3.65
         sky = [(a+b)/2 for a, b in zip(preset['skyZenith'], preset['skyHorizon'])]
-        bg.inputs['Color'].default_value = (*sky, 1.0)
+        rotation = Vector((x,-z,y)).rotation_difference(bright)
+        rotate.inputs['Axis'].default_value = rotation.axis
+        rotate.inputs['Angle'].default_value = rotation.angle
+        grade.inputs[1].default_value = [v*5.362 for v in sky]
         bg.inputs['Strength'].default_value = 1.0
+        if capture:
+            capture(preset['id'])
+            continue
         bake_pass('DIFFUSE', {'INDIRECT'}, 'terrain_cycles_' + preset['id'], is_color=True)
 
+    if capture:
+        return
     # Static geometry shares the same occlusion under all three skies.
     bake_pass('AO', None, 'terrain_cycles_ao', is_color=False)
 

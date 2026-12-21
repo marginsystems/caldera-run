@@ -1,3 +1,4 @@
+import {photoShader} from './sky.ts';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -413,12 +414,22 @@ function createVolumetricAirPass(depthTexture: THREE.DepthTexture): ShaderPass {
   return pass;
 }
 
-function createSkyDome(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform> } {
+// Brightest overcast patch measured in the source panorama, Three.js +Y up.
+// Inverse of samplePhoto: u = atan(z,x)/2π + 0.5, v = asin(y)/π + 0.5.
+const yaw = (.0816650390625 - .5) * Math.PI * 2;
+const elevation = (.128662109375 - .5) * Math.PI;
+const bright = new THREE.Vector3(Math.cos(yaw)*Math.cos(elevation),Math.sin(elevation),Math.sin(yaw)*Math.cos(elevation));
+
+function orientSky(uniforms:Record<string, THREE.IUniform>, preset:SunPreset) {
+  uniforms.uRotation.value.setFromUnitVectors(new THREE.Vector3(...preset.dir).normalize(), bright);
+  uniforms.uGrade.value.set(...preset.skyHorizon).add(new THREE.Vector3(...preset.skyZenith)).multiplyScalar(5.362/2);
+}
+
+function createSkyDome(photo:THREE.Texture): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform> } {
   const uniforms: Record<string, THREE.IUniform> = {
-    uSunDir: { value: new THREE.Vector3(0.46, 0.56, -0.69) },
-    uZenith: { value: new THREE.Color(0.30, 0.41, 0.56) },
-    uHorizon: { value: new THREE.Color(0.76, 0.72, 0.65) },
-    uSunColor: { value: new THREE.Color(1.0, 0.88, 0.70) },
+    uPhoto: {value:photo},
+    uRotation: {value:new THREE.Quaternion()},
+    uGrade: {value:new THREE.Vector3()},
   };
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -433,19 +444,10 @@ function createSkyDome(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUn
       }
     `,
     fragmentShader: `
-      uniform vec3 uSunDir;
-      uniform vec3 uZenith;
-      uniform vec3 uHorizon;
-      uniform vec3 uSunColor;
+      ${photoShader}
       varying vec3 vDir;
       void main() {
-        vec3 d = normalize(vDir);
-        float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uZenith, pow(h, 0.52));
-        float band = exp(-abs(d.y) * 9.5);
-        col = mix(col, uHorizon * 1.06, band * 0.65);
-        float mu = max(dot(d, normalize(uSunDir)), 0.0);
-        col += uSunColor * (pow(mu, 10.0) * 0.48 + pow(mu, 200.0) * 4.8);
+        vec3 col = samplePhoto(normalize(vDir));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -475,7 +477,7 @@ export class RenderStage {
   private readonly airPass: ShaderPass;
   private readonly bloomPass: UnrealBloomPass;
   private readonly smaaPass: SMAAPass;
-  private readonly skyUniforms: Record<string, THREE.IUniform>;
+  readonly skyUniforms: Record<string, THREE.IUniform>;
   private readonly pmrem: THREE.PMREMGenerator;
   private readonly skies: THREE.WebGLRenderTarget[] = [];
   private readonly skyMix = {
@@ -497,7 +499,7 @@ export class RenderStage {
   private readonly tmpOrigin = new THREE.Vector3();
   private readonly tmpLightOrigin = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private readonly photo:THREE.Texture) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 0.79;
@@ -509,7 +511,7 @@ export class RenderStage {
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.35, 900);
     this.scene.add(this.camera);
 
-    const sky = createSkyDome();
+    const sky = createSkyDome(this.photo);
     this.skyDome = sky.mesh;
     this.skyUniforms = sky.uniforms;
     this.scene.add(this.skyDome);
@@ -594,10 +596,7 @@ export class RenderStage {
     this.hemiLight.groundColor.setRGB(preset.fogColor[0] * 0.15, preset.fogColor[1] * 0.13, preset.fogColor[2] * 0.12);
     this.hemiLight.intensity = 0.28;
 
-    this.skyUniforms['uSunDir']!.value.copy(this.sunVec);
-    this.skyUniforms['uZenith']!.value.setRGB(preset.skyZenith[0], preset.skyZenith[1], preset.skyZenith[2]);
-    this.skyUniforms['uHorizon']!.value.setRGB(preset.skyHorizon[0], preset.skyHorizon[1], preset.skyHorizon[2]);
-    this.skyUniforms['uSunColor']!.value.setRGB(preset.sunColor[0], preset.sunColor[1], preset.sunColor[2]);
+    orientSky(this.skyUniforms,preset);
 
     this.airPass.uniforms['uAirStrength']!.value = preset.airStrength * 1.15;
     this.airPass.uniforms['uAirColor']!.value.set(
@@ -618,11 +617,8 @@ export class RenderStage {
   prepareSky(index: number, preset: SunPreset): void {
     if (this.skies[index]) return;
     const envScene = new THREE.Scene();
-    const envSky = createSkyDome();
-    envSky.uniforms['uSunDir']!.value.set(...preset.dir);
-    envSky.uniforms['uZenith']!.value.setRGB(preset.skyZenith[0], preset.skyZenith[1], preset.skyZenith[2]);
-    envSky.uniforms['uHorizon']!.value.setRGB(preset.skyHorizon[0], preset.skyHorizon[1], preset.skyHorizon[2]);
-    envSky.uniforms['uSunColor']!.value.setRGB(preset.sunColor[0], preset.sunColor[1], preset.sunColor[2]);
+    const envSky = createSkyDome(this.photo);
+    orientSky(envSky.uniforms,preset);
     envScene.add(envSky.mesh);
     const target = this.pmrem.fromScene(envScene, 0.035);
     this.skies[index] = target;
