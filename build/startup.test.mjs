@@ -194,3 +194,11 @@ test('six-face Cycles data covers every preset and tracks its bake inputs', asyn
     assert.ok(data[i+2]>127 && Math.abs(norm-127.5)<1);
   }
 });
+
+test('the sky orientation maps the sun to the HDR bright patch used for Cycles', async () => {
+  const {bright} = await import('../src/render/sky.ts');
+  const u = Math.atan2(bright.z,bright.x)/(2*Math.PI)+.5;
+  const sourceV = .5-Math.asin(bright.y)/Math.PI;
+  assert.ok(Math.abs(u-.5816650390625)<1e-7);
+  assert.ok(Math.abs(sourceV-.371337890625)<1e-7);
+});

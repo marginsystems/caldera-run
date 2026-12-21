@@ -1,3 +1,11 @@
+import {Vector3} from 'three';
+
+// Brightest mean RGB pixel from the 4K HDR, measured from the top left.
+// TextureLoader flips the source rows. The shader adds .5 on both axes.
+const yaw = ((2382.5 / 4096) - .5) * Math.PI * 2;
+const elevation = (.5 - (760.5 / 2048)) * Math.PI;
+export const bright = new Vector3(Math.cos(yaw)*Math.cos(elevation),Math.sin(elevation),Math.sin(yaw)*Math.cos(elevation));
+
 export const photoShader = `
       uniform sampler2D uPhoto;
       uniform vec4 uRotation;

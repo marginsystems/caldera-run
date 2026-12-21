@@ -1,4 +1,4 @@
-import {photoShader} from './sky.ts';
+import {bright, photoShader} from './sky.ts';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -413,12 +413,6 @@ function createVolumetricAirPass(depthTexture: THREE.DepthTexture): ShaderPass {
   pass.uniforms['uAirShadow']!.value = dummyShadow;
   return pass;
 }
-
-// Brightest overcast patch measured in the source panorama, Three.js +Y up.
-// Inverse of samplePhoto: u = atan(z,x)/2π + 0.5, v = asin(y)/π + 0.5.
-const yaw = (.0816650390625 - .5) * Math.PI * 2;
-const elevation = (.128662109375 - .5) * Math.PI;
-const bright = new THREE.Vector3(Math.cos(yaw)*Math.cos(elevation),Math.sin(elevation),Math.sin(yaw)*Math.cos(elevation));
 
 function orientSky(uniforms:Record<string, THREE.IUniform>, preset:SunPreset) {
   uniforms.uRotation.value.setFromUnitVectors(new THREE.Vector3(...preset.dir).normalize(), bright);
