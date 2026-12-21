@@ -1,0 +1,89 @@
+{
+  "asset": "rock_face_03",
+  "name": "Rock Face 03",
+  "source": "https://polyhaven.com/a/rock_face_03",
+  "provider": "Poly Haven",
+  "authors": {
+    "Dario Barresi": "Photography",
+    "Rico Cilliers": "Processing"
+  },
+  "license": "CC0",
+  "kind": "surface",
+  "variant": "2k",
+  "provider_dimensions": [
+    2699.9995708465576,
+    2699.9995708465576
+  ],
+  "files": [
+    {
+      "role": "Diffuse",
+      "path": "Diffuse.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_diff_2k.jpg",
+      "bytes": 3814362,
+      "sha256": "644ee79df7ffbf5f6afc330b64dd3f33794bab8820915fe61ffe0c88ecfd7ece",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "nor_gl",
+      "path": "nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_nor_gl_2k.jpg",
+      "bytes": 4473242,
+      "sha256": "a498cef4ba6191f6959b6d03fb835263c77271948264a289af24497ab7111dec",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "arm",
+      "path": "arm.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_arm_2k.jpg",
+      "bytes": 3215097,
+      "sha256": "1921303981d12bccf72dd29d8a8daf823f1d9bb60400b447c64757203c1e2dad",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "Diffuse",
+      "path": "Diffuse.png",
+      "derived_from": "Diffuse.jpg",
+      "conversion": "centre 1024 px crop, sRGB (see README.md; no script in repo)",
+      "bytes": 2464585,
+      "sha256": "a3b7ad88944c3b9dccd5714fc3374c747f50d3bd8d4aeef1aafcf9051e257c75",
+      "pixels": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "role": "nor_gl",
+      "path": "nor_gl.png",
+      "derived_from": "nor_gl.jpg",
+      "conversion": "centre 1024 px crop, OpenGL normal (see README.md; no script in repo)",
+      "bytes": 2737039,
+      "sha256": "ce294b9c887315ef23fa3d474376bda3c4777c368f969d866eea61cfe397f573",
+      "pixels": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "role": "arm",
+      "path": "arm.png",
+      "derived_from": "arm.jpg",
+      "conversion": "centre 1024 px crop, packed roughness (see README.md; no script in repo)",
+      "bytes": 1993238,
+      "sha256": "7b29d40a5bfdfbd1014393e265065e88904739742363b93b7eb1242e84008882",
+      "pixels": [
+        1024,
+        1024
+      ]
+    }
+  ],
+  "download_bytes": 11502701
+}

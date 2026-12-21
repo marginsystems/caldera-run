@@ -111,3 +111,11 @@ export function toolPath(t:number,target:Vector3,depth:number){
   const transfer=phase(t,9.6,1.2);
   return {tip,transfer,coreLength:depth*phase(t,6.4,.55)};
 }
+
+// A separate find in the sample tray leaves the lithology estimate intact.
+export function discovery(roll:number) {
+  if(roll<.05)return {name:'Rare · platinum',points:100};
+  if(roll<.15)return {name:'Chromite',points:40};
+  if(roll<.35)return {name:'Olivine',points:20};
+  return {name:'Clean core',points:10};
+}

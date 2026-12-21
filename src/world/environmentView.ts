@@ -1008,6 +1008,10 @@ float rockHeightVal = 0.5;
       uniform float uTime;
       uniform vec3 uSunDir;
       ${photoShader}
+      uniform bool mirrorActive;
+      uniform mat4 mirrorVP;
+      uniform vec3 mirrorOffset;
+      uniform sampler2D mirrorImage;
       varying vec3 vWorldPos;
       varying vec2 vUv;
       varying vec2 vSlope;
@@ -1049,6 +1053,18 @@ float rockHeightVal = 0.5;
         vec3 col = mix(deepTeal, shallowTurq, clamp(0.68 - vDepth * 0.22 + caust * 0.35, 0.0, 1.0));
         col += vec3(0.28, 0.92, 0.96) * caust * 0.55;
         col = mix(col, samplePhoto(reflect(-viewDir,n)) * 0.95, fres * 0.65);
+        if(mirrorActive){
+          // Displace in world space so waves stay attached through camera orbits.
+          vec2 warp=n.xz*(1.2+min(vFoam,1.)*(1.+froth));
+          vec4 clip=mirrorVP*vec4(vWorldPos+mirrorOffset+vec3(warp.x,0.,warp.y),1.);
+          if(clip.w>0.){
+            vec2 uv=.5+.5*clip.xy/clip.w;
+            vec2 edgeFade=smoothstep(vec2(0.),vec2(.025),min(uv,1.-uv));
+            vec4 pod=texture2D(mirrorImage,uv);
+            // Coverage is premultiplied at MSAA edges.
+            col+=(pod.rgb*.87-col*pod.a)*(.47+.48*fres)*edgeFade.x*edgeFade.y;
+          }
+        }
         col = mix(col, vec3(0.88, 0.96, 0.98), clamp(foam * 0.78, 0.0, 0.85));
         col += vec3(1.0, 0.92, 0.78) * spec;
 

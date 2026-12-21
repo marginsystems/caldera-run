@@ -1,3 +1,5 @@
+import {makeCore} from '../world/stone.ts';
+import {discovery} from '../sim/coreLab.ts';
 import {boreRadius, type BoreField} from '../world/coreCut.ts';
 import type {ContactDustSystem} from '../fx/dustParticles.ts';
 import type {Gravel} from '../fx/gravel.ts';
@@ -24,8 +26,10 @@ export class CoreStation {
   private readonly slides:T.Mesh[];
   private readonly motor:T.Mesh;
   private readonly crown:T.Mesh;
-  private readonly sample=new T.Mesh(new T.CylinderGeometry(.054,.054,1,24,12),
-    new T.MeshStandardMaterial({vertexColors:true,roughness:.92}));
+  private readonly core=makeCore();
+  readonly sample=this.core.mesh;
+  private discovery='';
+  private points=0;
   private readonly beams=new T.LineSegments(new T.BufferGeometry(),
     new T.LineBasicMaterial({color:aqua,transparent:true,opacity:.66,depthWrite:false}));
   private readonly halo=new T.Mesh(new T.RingGeometry(.18,.20,48),
@@ -59,13 +63,6 @@ export class CoreStation {
     this.slides=Array.from({length:6},(_,i)=>part('Slide'+i));
     this.motor=part('Motor');
     this.crown=part('Crown');
-    const colors=[];
-    for(let i=0;i<this.sample.geometry.attributes.position.count;i++){
-      const h=this.sample.geometry.attributes.position.getY(i);
-      const shade=.36+.22*Math.cos(39*h)+.08*Math.sin(i*1.7);
-      colors.push(shade,shade*.62,shade*.4);
-    }
-    this.sample.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     this.beams.geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));
     this.beams.frustumCulled=false;
     this.halo.rotation.x=-Math.PI/2;
@@ -130,6 +127,9 @@ export class CoreStation {
         }
       }else if(this.time>=13){
         this.used.add(this.target.id);
+        const bonus=discovery(Math.random());
+        this.points+=bonus.points;
+        this.discovery=bonus.name+' +'+bonus.points;
         this.mode='report';
       }
     }
@@ -150,6 +150,7 @@ export class CoreStation {
     this.crown.position.copy(wrist);
     this.crown.rotation.y=phase(this.time,3.25,2.95)*Math.PI*24;
     this.sample.visible=length>0 && transfer<1;
+    if(length>0 && this.sample.scale.y!==length)this.core.mapLength(length);
     this.sample.scale.y=length;
     this.sample.position.copy(tip).addScaledVector(up,-length*.5-transfer*.47);
     this.lamp.position.copy(tip).add(new T.Vector3(.24,.24,.03));
@@ -182,7 +183,7 @@ export class CoreStation {
     if(scan){
       label=target?'Stereo · '+target.range.toFixed(1)+' m':'Searching';
       detail=!target?'Look for rocks ahead in the valley':!target.reachable?'Move closer and center the rock':
-        !stationary(s)?'Brake on steady ground':ready?'Both cameras locked':'Matching left and right views';
+        !stationary(s)?'Brake on steady ground':ready?'Both cameras locked · 35% bonus chance':'Matching left and right views';
       progress=phase(this.locked,0,.8);
     }else if(this.busy){
       label=phases.filter(([start])=>this.time>=start).at(-1)![1];
@@ -190,8 +191,8 @@ export class CoreStation {
       progress=this.time/13;
     }else if(this.mode==='report'&&target){
       const a=assay(target.id);
-      label='№ '+this.used.size+' · '+a.kind;
-      detail=Math.round(target.depth*1000)+' mm  ·  SiO₂ '+a.silica+'%  ·  FeO '+a.iron+'%  (sim.)';
+      label=this.discovery+' · '+this.points+' pts';
+      detail='№ '+this.used.size+' '+a.kind+' · '+Math.round(target.depth*1000)+' mm  ·  SiO₂ '+a.silica+'%  ·  FeO '+a.iron+'%  (sim.)';
       progress=1;
     }
     this.title.textContent=label;

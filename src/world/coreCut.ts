@@ -1,11 +1,13 @@
+import {tileMetres} from './stone.ts';
 import * as T from 'three';
 
 // The 68 mm pitch circle carries 20 mm diamond teeth. Allow 2 mm runout.
 export const boreRadius = .080;
-const sides = Array.from({length: 32}, (_, i) => {
+function cutter(seed:number) { return Array.from({length: 32}, (_, i) => {
   const a = i * Math.PI / 16;
-  return new T.Plane(new T.Vector3(Math.cos(a), 0, Math.sin(a)), -boreRadius);
-});
+  return new T.Plane(new T.Vector3(Math.cos(a), 0, Math.sin(a)), -boreRadius
+    - .013 * Math.pow(.5+.5*Math.sin(i*1.25+seed),2));
+}); }
 const vertical = new T.Vector3(0, 1, 0);
 
 function fan(out: number[], poly: T.Vector3[]) {
@@ -18,6 +20,8 @@ function fan(out: number[], poly: T.Vector3[]) {
 // about the contact, before undoing the original nonuniform instance scale.
 export function cutBasalt(source: T.BufferGeometry, instance: T.Matrix4, point: T.Vector3,
   axis: T.Vector3, depth: number, approach: number) {
+  // Uneven breakouts outside the crown envelope. Same outline on every feed step.
+  const sides = cutter(point.x*13+point.z*7);
   const orientation = new T.Quaternion().setFromUnitVectors(vertical, axis);
   const frame = new T.Matrix4().makeRotationFromQuaternion(orientation).setPosition(point);
   const local = frame.clone().invert().multiply(instance);
@@ -69,7 +73,7 @@ export function cutBasalt(source: T.BufferGeometry, instance: T.Matrix4, point: 
     const light = .22 + .78 * T.MathUtils.smoothstep(y, -depth, .004);
     const grain = .86 + .14 * Math.sin(418*y + 94*cut[i]);
     const v = light * grain;
-    tint.push(.23*v, .166*v, .12*v);
+    tint.push(.86*v, .69*v, .54*v);
   }
   const geometry = (values: number[], matrix: T.Matrix4) => {
     const g = new T.BufferGeometry();
@@ -79,6 +83,15 @@ export function cutBasalt(source: T.BufferGeometry, instance: T.Matrix4, point: 
     return g;
   };
   const lining = geometry(cut,frame);
+  const uv:number[]=[];
+  for(let i=0;i<cut.length;i+=9){
+    const wall=cut[i+1]!==cut[i+4] || cut[i+1]!==cut[i+7];
+    const alongX=Math.abs(cut[i]-cut[i+3]) + Math.abs(cut[i]-cut[i+6]) >
+      Math.abs(cut[i+2]-cut[i+5]) + Math.abs(cut[i+2]-cut[i+8]);
+    for(let j=i;j<i+9;j+=3) uv.push(.5+cut[j+(wall&&!alongX?2:0)]/tileMetres,
+      .5+cut[j+(wall?1:2)]/tileMetres);
+  }
+  lining.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   lining.setAttribute('color',new T.Float32BufferAttribute(tint,3));
   return { exterior: geometry(shell,local.invert()), lining };
 }
@@ -87,7 +100,7 @@ type Batch = T.InstancedMesh<T.BufferGeometry,T.MeshStandardMaterial>;
 export class BoreField {
   readonly root = new T.Group();
   private readonly slots = new Map<number,{ batch: Batch, index: number }>();
-  private readonly stone = new T.MeshStandardMaterial({vertexColors:true,roughness:.95});
+  readonly stone = new T.MeshStandardMaterial({vertexColors:true,roughness:.95});
   private readonly holes = new Map<number,{
     outside: Batch, inside: T.Mesh, matrix: T.Matrix4, point: T.Vector3, axis: T.Vector3, depth: number, approach: number
   }>();

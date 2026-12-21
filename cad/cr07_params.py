@@ -139,7 +139,7 @@ PARAMS = {
         'mount_y': -0.35,
         'rest_length': 2.94,
         'min_length': 1.42,
-        'max_length': 4.08,
+        'max_length': 4.98,
         'contact_radius': 0.50,
         'half_span': 0.86,           # sprocket center-to-center = 1.72 m
         'sprocket_radius': 0.44,     # pitch radius of track belt

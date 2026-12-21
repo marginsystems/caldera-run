@@ -510,7 +510,7 @@ test('CAD ram stroke keeps sleeve overlap, wire clearance and belt separation', 
   const rams = new TrackRams(scene, group);
   const matrix = new THREE.Matrix4();
   const meshes = group.children as import('three').InstancedMesh[];
-  const sleeves = meshes.slice(0,6);
+  const sleeves = meshes.slice(0,8);
   const radii = (mesh: import('three').Mesh) => {
     const p = mesh.geometry.getAttribute('position');
     let min = Infinity, max = 0;
@@ -521,16 +521,16 @@ test('CAD ram stroke keeps sleeve overlap, wire clearance and belt separation', 
     }
     return {min,max};
   };
-  const coil = radii(meshes[8]);
-  const seat = radii(meshes[7]);
+  const coil = radii(meshes[10]);
+  const seat = radii(meshes[9]);
   assert.ok(coil.min > radii(sleeves[0]).max && coil.max < seat.max);
-  for (let i=1; i<6; i++) assert.ok(radii(sleeves[i]).max < radii(sleeves[i-1]).min);
+  for (let i=1; i<sleeves.length; i++) assert.ok(radii(sleeves[i]).max < radii(sleeves[i-1]).min);
   const bogie = SUSPENSION_SPECS.find(s=>s.kind==='bogie')!;
   for (let step=0; step<=120; step++) {
     const y = bogie.mountY - bogie.minLength - (bogie.maxLength-bogie.minLength)*step/120;
     rams.update(0,1,y,bogie.localZ);
     for (let j=0; j<2; j++) {
-      const spring = meshes[8+j];
+      const spring = meshes[10+j];
       const height = 1.8 + spring.morphTargetInfluences![0];
       assert.ok(height/12 > 0.030, 'no coil bind');
       // Pitch about X leaves lateral clearance to the 470 mm half-width sprocket invariant.
@@ -858,4 +858,19 @@ test('manual ram travel is independent of drive selection and restores after lif
     assert.equal(run(true,.61),.61);
     assert.equal(run(false,-.1),0);
   } finally { s.rapierRig.dispose(); }
+});
+
+test('lab discoveries have distinct tiers without changing chemistry',async()=>{
+  const {discovery}=await import('./coreLab.ts');
+  assert.deepEqual([0,.05,.15,.35,.999].map(r=>discovery(r).points),[100,40,20,10,10]);
+});
+
+test('combined drive can jack the chassis beyond the old stop',()=>{
+  const s=createCrawlerState(-20,true);
+  try {
+    for(let i=0;i<420;i++)stepCrawler(s,{guided:false,brake:true,steer:0,throttle:0,
+      tracksDown:true,sharedDrive:true,manualTravel:1},1/120);
+    const lengths=s.units.filter(u=>u.spec.kind==='bogie').map(u=>u.length);
+    assert.ok(lengths.every(m=>m>4.08 && m<=4.98),String(lengths));
+  }finally{s.rapierRig.dispose();}
 });

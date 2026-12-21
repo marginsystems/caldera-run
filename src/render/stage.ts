@@ -458,6 +458,7 @@ const SHADOW_HEIGHT_RATIO = 7 / 8;
 const SHADOW_MAP_SIZE = 4096;
 
 export class RenderStage {
+  mirror?:import('./reefMirror.ts').ReefMirror;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
@@ -797,6 +798,7 @@ export class RenderStage {
 
     // Resolve MSAA once. The first enabled effect reads the scene directly.
     // Rendering here also updates the light matrix before we project the shafts.
+    this.mirror?.update(this.renderer,this.scene,this.camera,this.scenePass.target);
     this.scenePass.render(this.renderer);
     this.airPass.textureID = this.aoPass.enabled ? 'tDiffuse' : '';
     if (!this.aoPass.enabled) u['tDiffuse']!.value = this.scenePass.target.texture;

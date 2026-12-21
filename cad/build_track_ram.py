@@ -30,9 +30,9 @@ def ring(r, bore, bottom, height):
 # Each rigid sleeve nests with 2 mm radial clearance. The retaining bands on
 # sleeve 0 are 8 mm external collars (r 91-99 mm), outside its 85-91 mm wall.
 # Their clearance against the parent bore is not modelled in this file.
-for i in range(6):
+for i in range(8):
     r = 91 - i*8
-    bore = r-6 if i<5 else 0
+    bore = r-6 if i<7 else 0
     parts = [(ring(r,bore,0,692), dark if i==0 else chrome),
              (ring(r+1,bore,692,12), bronze), (ring(r,bore,704,16), steel)]
     if i==0:

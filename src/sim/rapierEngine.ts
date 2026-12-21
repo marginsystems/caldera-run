@@ -232,6 +232,7 @@ export interface RapierStepInput {
   readonly leftJack?: boolean;
   readonly rightJack?: boolean;
   readonly trackDrive?: boolean;
+  readonly sharedDrive?: boolean;
   readonly sampleBrake?: boolean;
   readonly travel?: number;
 }
@@ -744,6 +745,9 @@ export class RapierCrawlerRig {
     const topSpeed = input.boost ? cfg.maxBoostSpeed : cfg.maxDriveSpeed;
     const targetSpeed = effThrottle >= 0 ? effThrottle * topSpeed : effThrottle * cfg.maxReverseSpeed;
     const targetOmega = targetSpeed / cfg.wheelColliderRadius;
+    const split = input.trackDrive && input.sharedDrive ? .5 : 1;
+    // One bus, four motors per bank. Torque limits still govern at stall.
+    const watts = (input.boost ? 9000000 : 6000000) * split / 4;
     const maxTorque = input.boost ? cfg.wheelBoostMaxTorque : cfg.wheelDriveMaxTorque;
 
     // 1) Drive & Steer All 4 Motorized Swing-Axle Wheels + Gentle Grounded Anti-Roll Coupling!
@@ -780,12 +784,16 @@ export class RapierCrawlerRig {
       if (input.brake) {
         w.spinJoint.setMotorMaxForce(cfg.wheelBrakeMaxTorque);
         w.spinJoint.configureMotorVelocity(0, input.sampleBrake ? 3000000 : 95000);
-      } else if (input.trackDrive) {
+      } else if (input.trackDrive && !input.sharedDrive) {
         // Disengage the axle clutch completely, including motor drag.
         w.spinJoint.setMotorMaxForce(0);
         w.spinJoint.configureMotorVelocity(0, 0);
       } else if (Math.abs(effThrottle) > 0.03) {
-        w.spinJoint.setMotorMaxForce(maxTorque);
+        const axis = rotateVecByQuat({x:1,y:0,z:0}, w.wheelBody.rotation());
+        const av = w.wheelBody.angvel(), hub = w.steerBody.angvel();
+        const rpmRad = Math.abs((av.x-hub.x)*axis.x+(av.y-hub.y)*axis.y+(av.z-hub.z)*axis.z);
+        w.spinJoint.setMotorMaxForce(travel === undefined ? maxTorque :
+          Math.min(maxTorque * split, watts / Math.max(.01,rpmRad)));
         w.spinJoint.configureMotorVelocity(targetOmega, 130000);
       } else {
         // Free-rolling momentum with light drivetrain drag
@@ -806,8 +814,8 @@ export class RapierCrawlerRig {
       if (travel === undefined) {
         bg.prisJoint.configureMotorPosition(cfg.bogieFreeLength - 1.3 * kneel, cfg.bogieStiffness * (1 + 2.6 * pivot), damp);
       } else {
-        // Preload beyond the 4.08 m hard stop balances sag under chassis weight.
-        bg.prisJoint.configureMotorPosition(1.55 + 3.12 * extension - 1.3 * kneel,
+        // Preload beyond the 4.98 m hard stop balances sag under chassis weight.
+        bg.prisJoint.configureMotorPosition(1.55 + 3.12 * extension + .9 * clamp((extension - .75) * 4, 0, 1) - 1.3 * kneel,
           145000 - 45000 * extension, 17000);
       }
 
@@ -857,6 +865,10 @@ export class RapierCrawlerRig {
         const pull = pivot ? clamp(command * 200000 - vLong * 60000, -220000, 220000)
           : command * 180000 - vLong * 9500;
         fLong += (pull - fLong) * assist;
+      }
+      if (input.trackDrive && !input.brake) {
+        const cap = watts / Math.max(.01, Math.abs(vLong));
+        fLong = clamp(fLong * split, -cap, cap);
       }
       // Track grousers resist sideways sliding cleanly without snagging forward motion
       const fLat = clamp(-vLat * 14000, -24000, 24000);

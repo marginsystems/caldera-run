@@ -1,3 +1,4 @@
+import {loadStone} from './world/stone.ts';
 import {loadSteel} from "./vehicle/steel.ts";
 import {CoreStation} from './vehicle/coreStation.ts';
 import {bindSkyProbes} from "./gi/skyProbes.ts";
@@ -17,6 +18,7 @@ import { TireTrackSystem } from './fx/tireTracks.ts';
 import { TurretPulseFx } from './fx/turretFx.ts';
 import { SUN_PRESETS } from './gi/bounceGI.ts';
 import { CalderaBounceSidecar } from './gi/calderaBounce.ts';
+import { ReefMirror } from './render/reefMirror.ts';
 import { RenderStage } from './render/stage.ts';
 import {
   createCrawlerState,
@@ -55,6 +57,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   let presetIndex = 0;
   let giEnabled = true;
   let tracksDown = false;
+  let sharedDrive = false;
   let manualTravel: number | undefined;
   let trimUsed = false;
   const trimKeys = new Set<string>();
@@ -95,6 +98,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   const syncKit=installFieldKit(crawlerView.hullGroup,kit.scene,bounce);
 
   stage.scene.add(crawlerView.root);
+  stage.mirror=new ReefMirror(crawlerView.root,env.waterMaterial);
 
   const dust = new ContactDustSystem();
   stage.scene.add(dust.points);
@@ -248,8 +252,10 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   }
   function toggleTracks() {
     if (take || paused || lab.busy) return;
-    tracksDown = !tracksDown;
-    manualTravel = undefined;
+    // Keep operator trim across clutch changes. Untrimmed modes use presets.
+    if (sharedDrive) tracksDown = sharedDrive = false;
+    else if (tracksDown) sharedDrive = true;
+    else tracksDown = true;
     lift.blur();
   }
   lift.addEventListener('click', toggleTracks);
@@ -262,11 +268,16 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     jackButtons[side].blur();
   }
   jackButtons.forEach((button, side) => button.addEventListener('click', () => toggleJack(side)));
+  let rockMaps:Promise<void>|undefined;
   function scan(){
     if(take||paused||lab.busy)return;
     guided=false;
     syncHudFlags();
     lab.toggle();
+    rockMaps ??= loadStone(lab.sample.material,env.bores.stone).catch(error=>{
+      rockMaps=undefined;
+      console.warn('Using base rock',error);
+    });
     lab.scan.blur();
   }
   function drill(){
@@ -393,7 +404,9 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       stage.render(simTime);
       return stats;
     },
+    setReflection: (enabled:boolean)=>{stage.mirror!.enabled=enabled;},
     getStats: () => ({
+      mirror:stage.mirror?.stats,
       bounce: bounce.getStats(),
       bounceStrength: bounce.uniforms.uBounceStrength.value,
       bounceWetness: bounce.uniforms.uBounceWetness.value,
@@ -418,7 +431,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       const steps = Math.max(1, Math.round(seconds * 120));
       for (let i = 0; i < steps; i++) {
         patrols.step(1/120);
-        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, manualTravel, leftJack,rightJack }, 1 / 120);
+        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, sharedDrive, manualTravel, leftJack,rightJack }, 1 / 120);
         if (i % 4 === 0) {
           env.wake.update(sim, 4 / 120);
           dust.update(sim, 4 / 120);
@@ -549,12 +562,13 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       input.brake = keys.has('Space');
       input.guided = guided;
       input.tracksDown = tracksDown;
+      input.sharedDrive = sharedDrive;
       input.leftJack=leftJack;
       input.rightJack=rightJack;
       input.fullLift=keys.has('KeyE');
       input.kneel=keys.has('KeyK') && !tracksDown ? .32 : 0;
       const limited = (manualTravel ?? 0) > .45 && Math.hypot(sim.vx, sim.vz) >= 3;
-      const label = 'Q · ' + (tracksDown ? 'ATD' : 'AWD') + ' · ' + Math.round(sim.trackTravel * 100) + '%'
+      const label = 'Q · ' + (sharedDrive ? 'ALL 50/50' : tracksDown ? 'ATD' : 'AWD') + ' · ' + Math.round(sim.trackTravel * 100) + '%'
         + (limited ? ' · SLOW TO LIFT' : ' · Q + ↑↓');
       jackButtons.forEach((button, side) => {
         const on = side === 0 ? leftJack : rightJack;
@@ -563,7 +577,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
         if (button.textContent !== text) button.textContent = text;
       });
       if (lift.textContent !== label) lift.textContent = label;
-      lift.setAttribute('aria-pressed', String(tracksDown));
+      lift.setAttribute('aria-label', 'Cycle drive · ' + label);
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
 
       const parkForScan=lab.on && !fwd && !str && !input.boost && Math.abs(sim.forwardSpeed)<1.4;

@@ -8,9 +8,9 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 **Press J for the 30-second expedition.** Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
 
-**Stuck on a rock?** Press **Q** or click the drive selector. ATD lowers and powers the tracks and disengages the wheels. Use W/S to pull and A/D to pivot. Switch back to AWD to lift the tracks and drive on tires.
+**Stuck on a rock?** Press **Q** or click the drive selector. ATD lowers and powers the tracks and disengages the wheels. Use W/S to pull and A/D to pivot. Tap again for ALL (half the engine budget per bank) and once more for AWD. With no manual trim, AWD stows the tracks. The simulated drive bus allows 6 MW or 9 MW on boost, capped per motor at its current speed.
 
-**Track height** Hold **Q + ↑** to raise or **Q + ↓** to lower in either drive mode. Release to hold that setting. Tap **Q** for the next drive preset. Travel above 45% requires speeds below 3 m/s. Hold **E** in ATD below 3 m/s for full jack travel, then release to restore the selected setting. Hold **K** in AWD to lower the chassis. Full extension sacrifices lateral stability.
+**Track height** Hold **Q + ↑** to raise or **Q + ↓** to lower in any drive mode. Release to hold that setting. Tap **Q** for the next drive mode without losing trim. The stop is now 4.98 m from the bogie mount, up 90 cm. Travel above 45% requires speeds below 3 m/s. Hold **E** in ATD or ALL below 3 m/s for full jack travel, then release to restore the selected setting. Hold **K** in AWD to lower the chassis. Full extension sacrifices lateral stability.
 
 **Rolled over?** Tap **Z** for the left jack or **X** for the right. Tap again to fold. Use the lower side on a flank. On the roof, start with either jack, retract as you roll onto the other side, then deploy the new lower jack. Watch the roll angle and jack loads. A pad needs solid ground and room to swing. **R** is still an emergency reset.
 
@@ -21,6 +21,8 @@ One operator maps volcanic deposits, screens rock chips and returns sealed cores
 ### Collect a core
 
 Stop facing exposed rocks in the valley. The starting position has a target. Press **I** or click **Scan**. Both roof cameras need a clear view of the same point. Move closer if the arm cannot reach, then wait for both cameras to lock. Press **O** or click **Drill core**. The parking brake holds while the arm lowers, cuts, lifts the sample and delivers it to the nose port. Keep the rover steady through the 13-second cycle.
+
+Each delivered core scores once per session. A clean core earns 10 points (65%), olivine 20 (20%), chromite 40 (10%) and rare platinum 100 (5%). These fictional finds are independent of the chemistry. The first scan loads [Rock Face 03](https://polyhaven.com/a/rock_face_03) by Dario Barresi and Rico Cilliers, CC0. The sample and chipped bore use the centre 1.35 m of the 2.7 m scan at 1024² with sRGB diffuse, OpenGL normal and packed roughness.
 
 The lab reports core length and simulated silica and iron oxide estimates based on the rock’s appearance. Scanning again skips collected rocks until reload. The arm follows a calculated path. The crown cuts a 160 mm bore into the selected mesh as it feeds. Dust and chips scatter from the rim, and the camera pauses over the hole on withdrawal. Partial and complete cuts remain until reload. Vehicle collision still uses the coarse rock shape. The scanner uses the valley’s individual basalt rocks, excluding continuous terrain and cliffs.
 
@@ -118,7 +120,7 @@ The seven [local samples](./public/audio) come from the ElevenLabs effects gener
 
 | Action | Keys |
 | --- | --- |
-| AWD / ATD | Q or drive selector |
+| AWD / ATD / ALL | Q or drive selector |
 | Survey pulse | Aim with the pointer, click or press F. A hit alerts the rover. |
 | Drive, steer, brake, boost | WASD or arrows, Space, Shift |
 | Guided cruise, slow motion, seismic pulse | G, T, F |

@@ -18,7 +18,7 @@ export class TrackRams {
       parent.add(mesh);
       return mesh;
     };
-    this.stages = Array.from({length: 6}, (_, i) => pool('Sleeve' + i, 8));
+    this.stages = Array.from({length: 8}, (_, i) => pool('Sleeve' + i, 8));
     this.saddles = pool('Saddle', 8);
     this.seats = pool('Seat', 16);
 
@@ -54,9 +54,9 @@ export class TrackRams {
       this.seats.setMatrixAt(2*index, this.matrix.makeTranslation(x, bottom, z));
       this.seats.setMatrixAt(2*index+1, this.matrix.makeRotationX(Math.PI).setPosition(x, top, z));
       this.seats.instanceMatrix.needsUpdate = true;
-      for (let k = 0; k < 6; ++k) {
+      for (let k = 0; k < this.stages.length; ++k) {
         const stage = this.stages[k];
-        const offset = k * (span - 0.72) / 5;
+        const offset = k * (span - 0.72) / (this.stages.length - 1);
         stage.setMatrixAt(index, this.matrix.makeTranslation(x, bottom + 0.05 + offset, z));
         stage.instanceMatrix.needsUpdate = true;
       }

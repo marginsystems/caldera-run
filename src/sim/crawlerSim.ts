@@ -137,28 +137,28 @@ export const SUSPENSION_SPECS: readonly SuspensionSpec[] = [
   },
   {
     id: 'ML1', kind: 'bogie', side: -1, localX: -2.06, localZ: 2.10, mountY: -0.35,
-    restLength: 2.60, freeLength: 4.10, minLength: 1.42, maxLength: 4.08, contactRadius: 0.50,
+    restLength: 2.60, freeLength: 4.10, minLength: 1.42, maxLength: 4.98, contactRadius: 0.50,
     trackHalfSpan: 0.86, steerRatio: 0,
     unsprungMass: 520, stiffness: 12200, bumpDamping: 16500, reboundDamping: 1200, damping: 6800,
     tireStiffness: 650000, tireDamping: 24000, maxTireDeflection: 0.04,
   },
   {
     id: 'MR1', kind: 'bogie', side: 1, localX: 2.06, localZ: 2.10, mountY: -0.35,
-    restLength: 2.60, freeLength: 4.10, minLength: 1.42, maxLength: 4.08, contactRadius: 0.50,
+    restLength: 2.60, freeLength: 4.10, minLength: 1.42, maxLength: 4.98, contactRadius: 0.50,
     trackHalfSpan: 0.86, steerRatio: 0,
     unsprungMass: 520, stiffness: 12200, bumpDamping: 16500, reboundDamping: 1200, damping: 6800,
     tireStiffness: 650000, tireDamping: 24000, maxTireDeflection: 0.04,
   },
   {
     id: 'ML2', kind: 'bogie', side: -1, localX: -2.06, localZ: -2.10, mountY: -0.35,
-    restLength: 2.60, freeLength: 4.10, minLength: 1.42, maxLength: 4.08, contactRadius: 0.50,
+    restLength: 2.60, freeLength: 4.10, minLength: 1.42, maxLength: 4.98, contactRadius: 0.50,
     trackHalfSpan: 0.86, steerRatio: 0,
     unsprungMass: 520, stiffness: 12200, bumpDamping: 16500, reboundDamping: 1200, damping: 6800,
     tireStiffness: 650000, tireDamping: 24000, maxTireDeflection: 0.04,
   },
   {
     id: 'MR2', kind: 'bogie', side: 1, localX: 2.06, localZ: -2.10, mountY: -0.35,
-    restLength: 2.60, freeLength: 4.10, minLength: 1.42, maxLength: 4.08, contactRadius: 0.50,
+    restLength: 2.60, freeLength: 4.10, minLength: 1.42, maxLength: 4.98, contactRadius: 0.50,
     trackHalfSpan: 0.86, steerRatio: 0,
     unsprungMass: 520, stiffness: 12200, bumpDamping: 16500, reboundDamping: 1200, damping: 6800,
     tireStiffness: 650000, tireDamping: 24000, maxTireDeflection: 0.04,
@@ -225,6 +225,7 @@ export interface ControlInput {
   guided: boolean;
   boost?: boolean;
   tracksDown?: boolean;
+  sharedDrive?: boolean;
   manualTravel?: number;
   sampleBrake?: boolean;
   fullLift?: boolean;
@@ -371,10 +372,12 @@ export function createCrawlerState(startZ = 152, playerHydraulics = false): Craw
   const startYaw = Math.PI + Math.atan2(-spineSlopeX(startZ), 1);
   const startY = safeSpawnHullY(startX, startZ, startYaw);
 
-  const rapierRig = new RapierCrawlerRig(SUSPENSION_SPECS, startX, startY, startZ, startYaw);
+  const specs = playerHydraulics ? SUSPENSION_SPECS : SUSPENSION_SPECS.map(s =>
+    s.kind === "bogie" ? {...s, maxLength:4.08} : s);
+  const rapierRig = new RapierCrawlerRig(specs, startX, startY, startZ, startYaw);
   rapierRig.teleportTo(startX, startY, startZ, startYaw, playerHydraulics ? 0 : undefined);
 
-  const units: SuspensionUnitState[] = SUSPENSION_SPECS.map((spec) => ({
+  const units: SuspensionUnitState[] = specs.map((spec) => ({
     spec,
     length: spec.restLength,
     lengthVel: 0,
@@ -687,7 +690,7 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
 
   // Execute real Rapier3D WASM multi-body physics step!
   const stepRes = state.rapierRig.step(
-    { throttle, steer: steerInput, brake, sampleBrake:input.sampleBrake, boost: state.boosting, trackAssist: state.trackAssist, trackDrive: input.tracksDown,
+    { throttle, steer: steerInput, brake, sampleBrake:input.sampleBrake, boost: state.boosting, trackAssist: state.trackAssist, trackDrive: input.tracksDown, sharedDrive: input.sharedDrive,
       leftJack:input.leftJack, rightJack:input.rightJack,
       travel: state.playerHydraulics || input.tracksDown !== undefined ? state.trackTravel : undefined, kneel: input.kneel },
     dt,
