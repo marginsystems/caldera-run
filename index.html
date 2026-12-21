@@ -118,7 +118,11 @@
 
       <!-- Bottom Left: Speed, Gear, Live 8-Bar Suspension Travel -->
       <div class="hud-bottom-left">
-        <button id="track-lift" type="button" aria-label="Switch AWD / ATD" aria-pressed="false">Q · AWD → ATD</button>
+        <div class="hydraulics">
+          <button id="track-lift" type="button" aria-label="Switch AWD / ATD" aria-pressed="false">Q · AWD · 0% · Q + ↑↓</button>
+          <button id="jack-left" aria-pressed="false">Z · Left arm</button>
+          <button id="jack-right" aria-pressed="false">X · Right arm</button>
+        </div>
         <div id="track-mode" hidden>TRACK DRIVE · W/S PULL · A/D PIVOT</div>
         <div class="speed-block">
           <span class="speed-num" id="speed-num">00</span>
@@ -180,7 +184,8 @@
             <div><kbd>I</kbd> Stereo scan · stop near a rock · <kbd>O</kbd> Drill, return and analyze</div>
             <div><kbd>Z</kbd> Left jack · <kbd>X</kbd> Right jack · tap to extend or stow</div>
             <div><kbd>E</kbd> Hold for full track lift below 11 km/h in ATD · <kbd>K</kbd> Kneel in AWD</div>
-            <div><kbd>Q</kbd> Switch wheel drive (AWD) and track drive (ATD)</div>
+            <div><kbd>Q</kbd> Tap for AWD (stow) or ATD (45% travel)</div>
+            <div><kbd>Q</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> Raise / lower and hold height in either drive mode. Slow below 3 m/s for full travel.</div>
             <div>In ATD at low speed: W/S pulls with the middle tracks, A/D pivots</div>
             <div><kbd>Shift</kbd>: Overdrive Turbo Boost (twin exhaust afterburners, 112 km/h)</div>
             <div><kbd>F</kbd>: Fire seismic survey pulse · Aim with mouse or tap to fire</div>

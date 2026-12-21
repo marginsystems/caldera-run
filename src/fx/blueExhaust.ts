@@ -49,7 +49,7 @@ export class BlueExhaust {
             light+=(vec3(.016,.21,1.6)*exp(-1.55*r*r)+
               vec3(.65,1.52,2.1)*exp(-6.*r*r)*(.44+shock)*(1.-smoothstep(.05,.66,h)))*falloff;
           }
-          gl_FragColor=vec4(light*stepSize*6.*power,1.);
+          gl_FragColor=vec4(light*stepSize*3.8*power,1.);
         }`,
     });
     for (const side of [-1,1]) {

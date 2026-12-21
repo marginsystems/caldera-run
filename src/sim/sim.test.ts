@@ -761,7 +761,7 @@ test('CR-07 can right itself from both flanks and both roof directions using pad
         if(i===360)assert.ok(Math.abs(s.roll)>1.5);
         const initial=Math.sign(angle);
         const side=i<360||i>1450?0:i<900?initial:Math.abs(angle)===180?-initial:0;
-        stepCrawler(s,{throttle:0,steer:0,brake:true,guided:false,tracksDown:false,leftJack:side===1,rightJack:side===-1},1/120);
+        stepCrawler(s,{throttle:0,steer:0,brake:true,guided:false,tracksDown:false,leftJack:side===-1,rightJack:side===1},1/120);
         peak=Math.max(peak,...rig.jacks.map(j=>j.load));
       }
       assert.ok(peak>100000 && peak<=480000);
@@ -841,4 +841,21 @@ test('tilted crown removes only the selected rock and stops at the measured dept
   assert.ok(ray.intersectObject(field.root,true)[0].distance < 1.059);
   ray.set(new T.Vector3(3,1,0),new T.Vector3(0,-1,0));
   assert.equal(ray.intersectObject(batch)[0].instanceId,1);
+});
+
+test('manual ram travel is independent of drive selection and restores after lift', () => {
+  const s = createCrawlerState(-20, true);
+  const run = (tracksDown:boolean, manualTravel:number, fullLift=false) => {
+    for (let i=0;i<240;i++) stepCrawler(s,{guided:false,brake:true,steer:0,throttle:0,
+      tracksDown,manualTravel,fullLift},1/120);
+    assert.equal(s.trackDrive,tracksDown);
+    return s.trackTravel;
+  };
+  try {
+    assert.equal(run(false,.33),.33);
+    assert.equal(run(true,.61),.61);
+    assert.equal(run(true,.61,true),1);
+    assert.equal(run(true,.61),.61);
+    assert.equal(run(false,-.1),0);
+  } finally { s.rapierRig.dispose(); }
 });

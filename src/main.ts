@@ -53,6 +53,9 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   let presetIndex = 0;
   let giEnabled = true;
   let tracksDown = false;
+  let manualTravel: number | undefined;
+  let trimUsed = false;
+  const trimKeys = new Set<string>();
   let leftJack=false, rightJack=false;
   let guided = false;
   let slowmo = false;
@@ -81,7 +84,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   stage.scene.add(env.group);
 
   const crawlerView = new CrawlerView(bounce, crawlerAssets);
-  const syncKit=installFieldKit(crawlerView.hullGroup,kit.scene);
+  const syncKit=installFieldKit(crawlerView.hullGroup,kit.scene,bounce);
 
   stage.scene.add(crawlerView.root);
 
@@ -233,12 +236,25 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   }
 
   const lift = document.querySelector<HTMLButtonElement>('#track-lift')!;
+  function trimTracks(delta: number) {
+    manualTravel = Math.max(0, Math.min(1, (manualTravel ?? sim.trackTravel) + delta));
+  }
   function toggleTracks() {
     if (take || paused || lab.busy) return;
     tracksDown = !tracksDown;
+    manualTravel = undefined;
     lift.blur();
   }
   lift.addEventListener('click', toggleTracks);
+  const jackButtons = [document.querySelector<HTMLButtonElement>('#jack-left')!,
+    document.querySelector<HTMLButtonElement>('#jack-right')!];
+  function toggleJack(side: number) {
+    if (take || paused || lab.busy) return;
+    if (side === 0) leftJack = !leftJack;
+    else rightJack = !rightJack;
+    jackButtons[side].blur();
+  }
+  jackButtons.forEach((button, side) => button.addEventListener('click', () => toggleJack(side)));
   function scan(){
     if(take||paused||lab.busy)return;
     guided=false;
@@ -273,9 +289,24 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     if (code === 'Space' || code.startsWith('Arrow')) {
       e.preventDefault();
     }
+    if (code === 'KeyQ' && !e.repeat) {
+      if (paused || lab.busy) return;
+      trimUsed = false;
+    }
     keys.add(code);
+    if (keys.has('KeyQ')) {
+      for (const arrow of ['ArrowUp', 'ArrowDown']) {
+        if (keys.has(arrow)) {
+          if (!trimKeys.has(arrow) && !paused && !lab.busy) {
+            trimTracks(arrow === 'ArrowUp' ? -.02 : .02);
+          }
+          trimUsed = true;
+          trimKeys.add(arrow);
+        }
+      }
+    }
 
-    if (code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' || code === 'ShiftLeft' || code === 'ShiftRight' || code.startsWith('Arrow')) {
+    if (!trimKeys.has(code) && (code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' || code === 'ShiftLeft' || code === 'ShiftRight' || code.startsWith('Arrow'))) {
       if (guided) {
         guided = false;
         syncHudFlags();
@@ -283,11 +314,9 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     }
 
     if (e.repeat) return;
-    if (code === 'KeyZ' && !paused) leftJack=!leftJack;
-    if (code === 'KeyX' && !paused) rightJack=!rightJack;
-    if (code === 'KeyQ') {
-      toggleTracks();
-    } else if (code === 'KeyF') {
+    if (code === 'KeyZ') toggleJack(0);
+    if (code === 'KeyX') toggleJack(1);
+    if (code === 'KeyF') {
       fireRailgunPulse();
     } else if (code === 'KeyG') {
       lab.close();
@@ -327,9 +356,11 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     }
   });
 
-  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('blur', () => { keys.clear(); trimKeys.clear(); });
   window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyQ' && keys.has(e.code) && !trimUsed) toggleTracks();
     keys.delete(e.code);
+    trimKeys.delete(e.code);
   });
 
   const FIXED_DT = 1 / 120;
@@ -380,7 +411,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       const steps = Math.max(1, Math.round(seconds * 120));
       for (let i = 0; i < steps; i++) {
         patrols.step(1/120);
-        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, leftJack,rightJack }, 1 / 120);
+        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, manualTravel, leftJack,rightJack }, 1 / 120);
         if (i % 4 === 0) {
           env.wake.update(sim, 4 / 120);
           dust.update(sim, 4 / 120);
@@ -491,7 +522,14 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       simTime += dt;
       accum += dt;
 
-      const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      // Keep consumed arrows out of throttle until released, even if Q comes up first.
+      const trim = Number(trimKeys.has('ArrowDown')) - Number(trimKeys.has('ArrowUp'));
+      if (keys.has('KeyQ') && trim && !lab.busy) {
+        trimTracks(trim * dt * .55);
+      }
+      input.manualTravel = manualTravel;
+      const fwd = Number(keys.has('KeyW') || (keys.has('ArrowUp') && !trimKeys.has('ArrowUp')))
+        - Number(keys.has('KeyS') || (keys.has('ArrowDown') && !trimKeys.has('ArrowDown')));
       const str = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
       input.throttle = fwd;
       input.steer = str;
@@ -502,9 +540,15 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       input.rightJack=rightJack;
       input.fullLift=keys.has('KeyE');
       input.kneel=keys.has('KeyK') && !tracksDown ? .32 : 0;
-      const label = tracksDown
-        ? (sim.trackTravel < .449 ? 'ATD · LOWERING…' : sim.trackTravel>.71 ? 'ATD · RECOVERY' : 'Q · ATD → AWD')
-        : (sim.trackTravel > 0.001 ? 'AWD · RAISING…' : 'Q · AWD → ATD');
+      const limited = (manualTravel ?? 0) > .45 && Math.hypot(sim.vx, sim.vz) >= 3;
+      const label = 'Q · ' + (tracksDown ? 'ATD' : 'AWD') + ' · ' + Math.round(sim.trackTravel * 100) + '%'
+        + (limited ? ' · SLOW TO LIFT' : ' · Q + ↑↓');
+      jackButtons.forEach((button, side) => {
+        const on = side === 0 ? leftJack : rightJack;
+        button.setAttribute('aria-pressed', String(on));
+        const text = (side === 0 ? 'Z · Left' : 'X · Right') + (on ? ' · Fold' : ' arm');
+        if (button.textContent !== text) button.textContent = text;
+      });
       if (lift.textContent !== label) lift.textContent = label;
       lift.setAttribute('aria-pressed', String(tracksDown));
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');

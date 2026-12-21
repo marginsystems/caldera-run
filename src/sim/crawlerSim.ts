@@ -225,6 +225,7 @@ export interface ControlInput {
   guided: boolean;
   boost?: boolean;
   tracksDown?: boolean;
+  manualTravel?: number;
   sampleBrake?: boolean;
   fullLift?: boolean;
   leftJack?: boolean;
@@ -269,6 +270,7 @@ export interface CrawlerState {
   boosting: boolean;
   trackAssist: number;
   trackTravel: number;
+  trackDrive: boolean;
   readonly playerHydraulics: boolean;
   driveThrottle: number;
   braking: boolean;
@@ -432,7 +434,7 @@ export function createCrawlerState(startZ = 152, playerHydraulics = false): Craw
     boostFuel: 1.0,
     boosting: false,
     trackAssist: 0,
-    trackTravel: 0,
+    trackTravel: 0, trackDrive: false,
     playerHydraulics,
     driveThrottle: 0,
     braking: false,
@@ -669,8 +671,13 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
 
   // Full leverage to 2 m/s, fading to ordinary drive by 5 m/s. Needs track contact.
   const trackContact = state.units.some((u) => u.grounded && u.spec.kind === 'bogie');
-  const lift=input.fullLift && Math.hypot(state.vx,state.vz)<3;
-  const target = input.tracksDown ? (lift ? 1 : .45 + (throttle===0 && !brake ? .24*Math.abs(steerInput) : 0)) : 0;
+  state.trackDrive = !!input.tracksDown;
+  const slow = Math.hypot(state.vx, state.vz) < 3;
+  const pivot = throttle === 0 && !brake ? .24 * Math.abs(steerInput) : 0;
+  const preset = input.tracksDown ? .45 + pivot : 0;
+  // Override the ram command independently of which drivetrain receives power.
+  const target = input.fullLift && input.tracksDown && slow ? 1
+    : input.manualTravel === undefined ? preset : clamp(input.manualTravel, 0, slow ? 1 : .45);
   state.trackTravel += clamp(target - state.trackTravel, -dt, dt);
   state.trackAssist = input.tracksDown && trackContact && !input.guided && !brake && !input.boost
     ? clamp((5 - Math.hypot(state.vx, state.vy, state.vz)) / 3, 0, 1) : 0;

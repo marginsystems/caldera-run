@@ -1,18 +1,29 @@
+import {applyWeatheredArmorShader} from './crawlerView.ts';
+import type {CalderaBounceSidecar} from '../gi/calderaBounce.ts';
 import * as T from 'three';
 import type {CrawlerState} from '../sim/crawlerSim.ts';
 
 const up=new T.Vector3(0,1,0);
-export function installFieldKit(parent:T.Group,asset:T.Group){
+export function installFieldKit(parent:T.Group,asset:T.Group,bounce:CalderaBounceSidecar){
   const part=(name:string)=>{
     const m=asset.getObjectByName(name) as T.Mesh;
+    // The CAD exporter omits normals. Standard lighting and triplanar
+    // weathering both need them after replacing GLTFLoader's material.
+    if (!m.geometry.hasAttribute('normal')) m.geometry.computeVertexNormals();
     const beam=name==='Beam',lit=beam||name==='Instruments';
     m.material=lit?new T.MeshBasicMaterial({vertexColors:true,color:new T.Color().setScalar(beam?5:1.6)})
       :new T.MeshStandardMaterial({vertexColors:true,metalness:.36,roughness:.44});
+    if (name === 'Cage') {
+      const metal = new T.MeshStandardMaterial({vertexColors:true,metalness:.53,roughness:.32});
+      applyWeatheredArmorShader(metal, 'metal');
+      bounce.patch(metal);
+      m.material = metal;
+    }
     m.castShadow=!lit;
     m.receiveShadow=!lit;
     return m;
   };
-  const fixed=['Guard','Optics','Bridge','Instruments','Beam'].map(part);
+  const fixed=['Cage','Guard','Optics','Bridge','Instruments','Beam'].map(part);
   parent.add(...fixed);
   const arms=[0,1].map(()=>{
     const group=new T.Group();
@@ -50,7 +61,7 @@ export function installFieldKit(parent:T.Group,asset:T.Group){
     });
     const roll=Math.round(s.roll*180/Math.PI);
     const speed=Math.round(Math.abs(s.forwardSpeed)*3.6);
-    const mode=s.trackTravel>.71?'LIFT':s.trackTravel>.4?'ATD':'AWD';
+    const mode=s.trackTravel>.71?'LIFT':s.trackDrive?'ATD':'AWD';
     const key=[speed,roll,mode,...jacks.map(j=>Math.round(j.load/10000))].join('/');
     if(key===previous)return;
     previous=key;

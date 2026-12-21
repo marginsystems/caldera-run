@@ -265,7 +265,7 @@ function getSharedArmorMaps() {
  * rivets, chipped paint micro-wear, roughness breakup & lower-hull ochre volcanic dust)
  * cleanly BEFORE Neon's @marginsystems/bounce-light patch chains on top!
  */
-function applyWeatheredArmorShader(
+export function applyWeatheredArmorShader(
   material: THREE.MeshStandardMaterial,
   kind: ArmorWeatherKind,
 ): void {
@@ -274,7 +274,8 @@ function applyWeatheredArmorShader(
   const maps = getSharedArmorMaps();
   const prevCompile = material.onBeforeCompile.bind(material);
   const baseKey = material.customProgramCacheKey();
-  const nextKey = baseKey ? `${baseKey}|armor-${kind}` : `armor-${kind}`;
+  const signal = material.name === 'HullSignalRed';
+  const nextKey = (signal ? 'clevis|' : '') + (baseKey ? `${baseKey}|armor-${kind}` : `armor-${kind}`);
 
   material.onBeforeCompile = (shader, renderer) => {
     prevCompile(shader, renderer);
@@ -365,6 +366,13 @@ vec4 sampleTriplanarArmor(sampler2D tex, vec3 p, vec3 n, float scale) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+${signal ? `
+  // The CAD export shares paint between the tow eyes, stack bands and decals.
+  vec3 pHull = abs(vArmorLocalPos);
+  bool eye = pHull.z > 7.83 && abs(pHull.x - .86) < .09 && abs(pHull.y - .46) < .16;
+  bool band = length(vec2(pHull.x - .68, vArmorLocalPos.z + 7.22)) < .20 && abs(pHull.y - 2.) < .04;
+  if (eye || band) diffuseColor.rgb = eye ? vec3(.092,.109,.122) : vec3(.083,.074,.13);
+` : ''}
 vec3 armorDetCol = vec3(1.0);
 {
   vec3 an = normalize(vArmorLocalNorm);
@@ -727,7 +735,7 @@ export class CrawlerView {
   private readonly trackRams: TrackRams;
   private readonly heatShimmer = new EngineHeatShimmer();
   private lastHeatData: { vents: readonly THREE.Vector3[]; heatStrength: number; trailDir: THREE.Vector3 } | null = null;
-  private readonly headlampCones: THREE.ShaderMaterial[] = [];
+  private readonly lampScatter: THREE.ShaderMaterial;
   private fxPhase = 0;
   private solarYawCur = 0.42;
   private solarTiltCur = 0.34;
@@ -751,9 +759,22 @@ export class CrawlerView {
     this.aft = new AftHardware(this.hullGroup);
     this.hullGroup.add(this.heatShimmer.group);
 
-    // Forward armored headlamp spotlight (sweeps cleanly across Spillway Gallery walls & sand!)
+    // Project five overlapping elliptical lobes with a soft upper cutoff.
+    const pixels = new Uint8Array(128 * 128 * 4);
+    for (let i = 0; i < 128 * 128; i++) {
+      const x = (i % 128 - 63.5) / 64, y = (Math.floor(i / 128) - 63.5) / 64;
+      let spread = 0;
+      for (let j = -2; j <= 2; j++) spread += Math.exp(-11 * (x - .23*j)**2);
+      const light = Math.round(255 * Math.min(1, spread * .47) * Math.exp(-9*y*y)
+        * (1 - smoothstep(.15, .38, y)));
+      pixels.set([light,light,light,255], i*4);
+    }
+    const pattern = new THREE.DataTexture(pixels,128,128);
+    pattern.magFilter = pattern.minFilter = THREE.LinearFilter;
+    pattern.needsUpdate = true;
     for(const side of [-1,1]) {
-    const mainBeam = new THREE.SpotLight(0xffefd4, 112, 62, .36, .74, 1.4);
+    const mainBeam = new THREE.SpotLight(0xffefd4, 112, 62, .48, .35, 1.4);
+    mainBeam.map = pattern;
     mainBeam.position.set(side*1.12, .978, 8.04);
     mainBeam.target.position.set(side*2, -3.5, 28);
     this.hullGroup.add(mainBeam);
@@ -761,51 +782,32 @@ export class CrawlerView {
     this.headlights.push(mainBeam);
     }
 
-    // Subtle Volumetric Headlamp Light Cones (brighten dramatically inside the Spillway Gallery & Amber Dusk!)
-    const coneGeo = new THREE.ConeGeometry(2.6, 18.0, 20, 1, true);
-    coneGeo.translate(0, -9.0, 0);
-    coneGeo.rotateX(-Math.PI * 0.5);
-    for (const side of [-1, 1] as const) {
-      const coneMat = new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        uniforms: {
-          uOpacity: { value: 0.08 },
-          uColor: { value: new THREE.Color(1.0, 0.90, 0.72) },
-        },
-        vertexShader: `
-          varying vec2 vUv;
-          varying vec3 vNormalV;
-          varying vec3 vViewPos;
-          void main() {
-            vUv = uv;
-            vNormalV = normalize(normalMatrix * normal);
-            vec4 mv = modelViewMatrix * vec4(position, 1.0);
-            vViewPos = -mv.xyz;
-            gl_Position = projectionMatrix * mv;
+    // Lens scatter stays on the lamp plane, aligned with the emitter row.
+    const lensPlane = new THREE.PlaneGeometry(1.19, .45);
+    const scatter = new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      uniforms:{uOpacity:{value:.08}},
+      vertexShader:`
+        varying vec2 vUv;
+        void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader:`
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main(){
+          vec2 p=(vUv-.5)*vec2(1.19,.45);
+          float glow=0.;
+          for(int j=-2;j<=2;j++){
+            vec2 d=(p-vec2(float(j)*.119,0.))*vec2(8.,16.);
+            glow+=exp(-dot(d,d));
           }
-        `,
-        fragmentShader: `
-          uniform float uOpacity;
-          uniform vec3 uColor;
-          varying vec2 vUv;
-          varying vec3 vNormalV;
-          varying vec3 vViewPos;
-          void main() {
-            float uy = clamp(vUv.y, 0.0, 1.0);
-            float along = smoothstep(0.0, 0.14, 1.0 - uy) * smoothstep(0.02, 0.24, uy) * pow(max(uy, 1e-4), 1.65);
-            float rim = pow(max(abs(dot(normalize(vNormalV), normalize(vViewPos))), 1e-4), 1.4);
-            gl_FragColor = vec4(uColor * 1.4, along * rim * uOpacity);
-          }
-        `,
-      });
-      const cone = new THREE.Mesh(coneGeo, coneMat);
-      cone.position.set(side * 1.12, .978, 8.04);
-      cone.rotation.x = .22;
-      this.hullGroup.add(cone);
-      this.headlampCones.push(coneMat);
+          gl_FragColor=vec4(1.,.90,.72,glow*uOpacity);
+        }`,
+    });
+    this.lampScatter = scatter;
+    for(const side of [-1,1]){
+      const lens = new THREE.Mesh(lensPlane,scatter);
+      lens.position.set(side*1.12,.978,8.006);
+      this.hullGroup.add(lens);
     }
 
     this.exhaust = new BlueExhaust(this.hullGroup);
@@ -1074,13 +1076,11 @@ export class CrawlerView {
       this.barrelRestPos.z - state.turretRecoil * 0.44,
     );
 
-    // Overdrive exhaust afterburner plumes & Spillway Gallery volumetric headlamp beams
+    // Overdrive exhaust afterburner plumes & Spillway Gallery lamp scatter
     this.fxPhase += 0.28;
     const inGallery = Math.max(0, 1 - Math.abs(state.z + 23) / 34);
     const beamOpacity = 0.045 + inGallery * 0.16 + (state.boosting ? 0.04 : 0);
-    for (const cm of this.headlampCones) {
-      cm.uniforms['uOpacity']!.value = beamOpacity * beam;
-    }
+    this.lampScatter.uniforms['uOpacity']!.value = beamOpacity * beam;
 
     // ------------------------------------------------------------------
     // LIVE ARTICULATED EXO-RESEARCH POD MACHINERY KINEMATICS

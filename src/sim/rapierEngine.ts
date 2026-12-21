@@ -252,7 +252,8 @@ export class RapierCrawlerRig {
   readonly bogies: RapierBogieRig[] = [];
   readonly unitCount = 8;
 
-  readonly jacks=[new Jack(-1),new Jack(1)];
+  // Facing +Z with +Y up, the driver sees +X on the left.
+  readonly jacks=[new Jack(1),new Jack(-1)];
   private steerSmooth = 0;
   private readonly prevGrounded: boolean[] = Array(8).fill(true);
   private readonly unitImpacts: number[] = Array(8).fill(0);

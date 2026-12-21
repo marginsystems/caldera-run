@@ -4,13 +4,15 @@ import * as T from 'three';
 export class AftHardware {
   private readonly glow:T.SpriteMaterial;
   constructor(parent:T.Group) {
-    const nickel = new T.MeshStandardMaterial({color:0xb3b5ae,metalness:.67,roughness:.34});
-    const shield = new T.MeshStandardMaterial({color:0x586066,metalness:.5,roughness:.38});
+    const nickel = new T.MeshStandardMaterial({color:0x787d87,metalness:.67,roughness:.34});
+    const shield = new T.MeshStandardMaterial({color:0x434556,metalness:.5,roughness:.38});
     const ceramic = new T.MeshStandardMaterial({color:0x201d1c,roughness:.7});
-    const copper = new T.MeshStandardMaterial({color:0xc05b31,metalness:.38});
+    const copper = new T.MeshStandardMaterial({color:0x68516b,metalness:.38});
+    const oxide = new T.MeshStandardMaterial({color:0x464466, metalness:.76, roughness:.37});
+    const lip = new T.MeshStandardMaterial({color:0x5b6983, metalness:.81, roughness:.28});
     // Keep the metal finishes distinct in deep shade under the rear deck.
-    for (const material of [nickel,shield,copper,ceramic]) {
-      material.emissive.copy(material.color).multiplyScalar(.16);
+    for (const material of [nickel,shield,copper,ceramic,oxide,lip]) {
+      material.emissive.copy(material.color).multiplyScalar(.035);
     }
     function repeat(geo:T.BufferGeometry,mat:T.Material,n:number,r:number,y:number,tilt=0) {
       const mesh = new T.InstancedMesh(geo,mat,n*2);
@@ -31,8 +33,8 @@ export class AftHardware {
     repeat(new T.CylinderGeometry(.023,.023,.039,6).rotateX(Math.PI/2),nickel,8,.204,1.604);
     repeat(new T.TorusGeometry(.20,.015,8,48).rotateX(Math.PI/2),copper,1,0,1.995);
     repeat(new T.BoxGeometry(.018,.245,.038),nickel,20,.195,2.145,.025);
-    repeat(new T.BoxGeometry(.066,.213,.026),shield,16,.188,2.335,-.197);
-    repeat(new T.BoxGeometry(.047,.042,.029),nickel,16,.175,2.421,-.197);
+    repeat(new T.BoxGeometry(.066,.213,.026),oxide,16,.188,2.335,-.197);
+    repeat(new T.BoxGeometry(.047,.042,.029),lip,16,.175,2.421,-.197);
     repeat(new T.CylinderGeometry(.154,.181,.15,32,1,true),ceramic,1,0,2.369);
     repeat(new T.CylinderGeometry(.151,.151,.014,32),ceramic,1,0,2.302);
     repeat(new T.CylinderGeometry(.011,.011,.018,6).rotateX(Math.PI/2),copper,16,.206,2.328);

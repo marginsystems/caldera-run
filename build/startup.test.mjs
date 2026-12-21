@@ -121,3 +121,43 @@ test('late terrain light cannot overwrite the selected sky and a failed warmup r
   assert.ok(applied.at(-1)[0].isTexture);
   assert.equal(applied.at(-1)[1], null);
 });
+
+import { acquireGraphics } from '../src/graphicsStartup.ts';
+
+test('graphics startup uses the viewport immediately when available', async () => {
+  const context = { isContextLost: () => false };
+  const canvas = { getContext(type, options) {
+    assert.equal(type, 'webgl2');
+    assert.equal(options.powerPreference, 'high-performance');
+    return context;
+  } };
+  assert.equal(await acquireGraphics(canvas, assert.fail), context);
+});
+
+test('graphics startup recovers from temporary GPU failure and bounds retries', async () => {
+  const context = { isContextLost: () => false };
+  const attempts = [];
+  const canvas = { getContext(_, options) {
+    attempts.push(options.powerPreference);
+    return attempts.length === 2 ? context : null;
+  } };
+  assert.equal(await acquireGraphics(canvas, () => {}), context);
+  assert.deepEqual(attempts, ['high-performance', 'default']);
+  attempts.length = 0;
+  canvas.getContext = (_, options) => { attempts.push(options.powerPreference); return null; };
+  assert.equal(await acquireGraphics(canvas, () => {}), null);
+  assert.deepEqual(attempts, ['high-performance', 'default', 'low-power']);
+});
+
+test('lost WebGL context retries on the replacement viewport', async () => {
+  const healthy = { isContextLost: () => false };
+  const fresh = { getContext: () => healthy };
+  let mounted;
+  const lost = {
+    getContext: () => ({ isContextLost: () => true }),
+    cloneNode: () => fresh,
+    replaceWith(node) { mounted = node; },
+  };
+  assert.equal(await acquireGraphics(lost, () => {}), healthy);
+  assert.equal(mounted, fresh);
+});

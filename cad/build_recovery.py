@@ -8,23 +8,47 @@ brass=(188,128,63)
 red=(193,58,27)
 arch=[(-2140,1000),(-2140,2450),(-1680,3480),(-820,4040),(0,4210),
       (820,4040),(1680,3480),(2140,2450),(2140,1000)]
-joint=tessellate(Sphere(96))
+# Continuously bent tube with straight lower legs. Keep the original contact
+# stations so the Rapier capsules follow the shoulders and crown.
+from build123d import Spline, Plane, Circle, sweep
+from solid_mesh import trimesh
+rail=(80,91,102)
+path=Spline(*[(x,y,0) for x,y in arch], tangents=[(0,1,0),(0,-1,0)])
+tube=sweep(Plane.XZ.offset(-1000) * Circle(75).translate((-2140,0,0)),path=path)
+assert tube.is_valid
+verts,faces=tube.tessellate(.7,.15)
+mesh=trimesh.Trimesh([(p.X,p.Y,p.Z) for p in verts],faces)
 for z in [-4750,4750]:
-    for (x,y),(u,v) in zip(arch,arch[1:]):
-        put(blank(94,hypot(u-x,v-y),0,0),steel,(x+u)/2,(y+v)/2,z,
-            rx=-pi/2,rz=atan2(x-u,v-y))
-        put(joint,steel,x,y,z)
+    put(mesh,rail,0,0,z)
     for s in [-1,1]:
         box(coal,s*2010,1120,z,440,480,370,59)
         for dy in [1340,1450,2240]:
-            cyl(amber if dy==1450 else alloy,s*2140,dy,z,114,64,'y')
+            cyl(alloy,s*2140,dy,z,94,64,'y')
         for dy in [1000,1220]:
             for dz in [-102,102]:
                 cyl(bright,s*2238,dy,z+dz,29,29,'x')
+        # Forged shoulder saddles and paired flanges
+        for dz in [0,-100,100]:
+            cyl(steel if not dz else alloy,s*1680,3480,z+dz,109 if not dz else 118,188 if not dz else 18)
+        for i in range(6):
+            cyl(bright,s*1680+91*cos(i*pi/3),3480+91*sin(i*pi/3),z,13,246)
 for s in [-1,1]:
-    cyl(steel,s*1680,3480,0,51,9500)
-    for z in [-4630,4630]:
-        cyl(amber,s*1680,3480,z,65,124)
+    # Deep side rails with bolted splice plates and diagonal knee braces
+    box(rail,s*1680,3480,0,105,155,9320,22)
+    for y in (3410,3550):
+        box(alloy,s*1680,y,0,114,19,9280,7)
+    for k in [-1,1]:
+        for z in [k*4460,k*1650,k*3500]:
+            box(steel,s*1680,3480,z,140,193,310,23)
+            for dz in [-95,95]:
+                for dy in [-47,47]:
+                    cyl(bright,s*1756,3480+dy,z+dz,18,24,'x')
+        start=(s*2140,2240,k*4750)
+        end=(s*1680,3480,k*3500)
+        brace=trimesh.creation.cylinder(radius=47,segment=[start,end],sections=36)
+        put(brace,steel,0,0,0)
+save('Cage')
+for s in [-1,1]:
     x=s*2480
     box(steel,s*2150,1650,810,620,420,490,70)
     cyl(coal,x,1760,810,266,286,'y')

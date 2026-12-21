@@ -10,7 +10,7 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 **Stuck on a rock?** Press **Q** or click the drive selector. ATD lowers and powers the tracks and disengages the wheels. Use W/S to pull and A/D to pivot. Switch back to AWD to lift the tracks and drive on tires.
 
-**High-centered?** Q selects normal track drive with the tires sharing the load. Hold **E** in ATD below 3 m/s for full jack travel, then release to settle back onto the tires. Hold **K** in AWD to lower the chassis. Full extension sacrifices lateral stability.
+**Track height** Hold **Q + ↑** to raise or **Q + ↓** to lower in either drive mode. Release to hold that setting. Tap **Q** for the next drive preset. Travel above 45% requires speeds below 3 m/s. Hold **E** in ATD below 3 m/s for full jack travel, then release to restore the selected setting. Hold **K** in AWD to lower the chassis. Full extension sacrifices lateral stability.
 
 **Rolled over?** Tap **Z** for the left jack or **X** for the right. Tap again to fold. Use the lower side on a flank. On the roof, start with either jack, retract as you roll onto the other side, then deploy the new lower jack. Watch the roll angle and jack loads. A pad needs solid ground and room to swing. **R** is still an emergency reset.
 

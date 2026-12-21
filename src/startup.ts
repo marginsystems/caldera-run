@@ -1,3 +1,4 @@
+import { acquireGraphics } from './graphicsStartup.ts';
 import files from 'virtual:payload';
 
 const status = document.getElementById('boot-status')!;
@@ -50,7 +51,16 @@ async function download(file: typeof files[number]) {
   }
 }
 
+function graphicsFailed() {
+  document.querySelector('.boot-error')!.textContent =
+    'WebGL 2 unavailable. Enable graphics acceleration in browser settings, relaunch the browser, then retry.';
+  document.getElementById('boot-overlay')!.classList.add('failed');
+}
+
 async function start() {
+  status.textContent = 'Checking graphics';
+  const graphics = await acquireGraphics(document.querySelector<HTMLCanvasElement>('#viewport')!);
+  if (!graphics) return graphicsFailed();
   status.textContent = 'Downloading vehicle & terrain';
   paint();
   const runtime = import('./main.ts');
@@ -61,6 +71,7 @@ async function start() {
   cancelAnimationFrame(pendingFrame);
   paint();
   status.textContent = 'Assembling CR-07';
+  if (graphics.isContextLost()) return graphicsFailed();
   await main(url => urls.get(url) ?? url);
 }
 
