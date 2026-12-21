@@ -75,6 +75,12 @@ export function startup() {
         if (!page.source.includes(tag)) this.error('Startup module tag missing from index.html');
         const code = entry.code.replace(/<\/script/gi, '<\\/script');
         page.source = page.source.replace(tag, () => `<script type="module">${code}</script>`);
+        // The inline entry has no standalone URL after this step.
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type === 'chunk' && [...chunk.imports, ...chunk.dynamicImports].includes(entry.fileName)) {
+            throw new Error(chunk.fileName + ' imports the inlined startup module');
+          }
+        }
         delete bundle[entry.fileName];
       },
     },

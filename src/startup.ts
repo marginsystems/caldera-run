@@ -78,7 +78,7 @@ async function start() {
   for (const file of manifest) {
     if ('path' in file && !files.includes(file)) urls.set('./'+file.path,file.url);
   }
-  await main(url => urls.get(url) ?? url);
+  await main(url => urls.get(url) ?? url, () => import('./ui/archive.ts'));
 }
 
 void start().catch(error => {

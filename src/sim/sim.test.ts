@@ -874,3 +874,57 @@ test('combined drive can jack the chassis beyond the old stop',()=>{
     assert.ok(lengths.every(m=>m>4.08 && m<=4.98),String(lengths));
   }finally{s.rapierRig.dispose();}
 });
+
+test('lab reload preserves unique cores, scores and drill sites even alongside a corrupt record',async()=>{
+  const {Archive}=await import('./archive.ts');
+  const {Vector3}=await import('three');
+  const {getWorldBoulders}=await import('./worldLayout.ts');
+  const data=new Map<string,string>();
+  const store=()=>({
+    length:data.size,key:(i:number)=>[...data.keys()][i],
+    getItem:(key:string)=>data.get(key)??null,
+    setItem:(key:string,value:string)=>data.set(key,value),
+  } as unknown as Storage);
+  const target=(id:number)=>{
+    const {x,y,z}=getWorldBoulders()[id];
+    return {id,point:new Vector3(x,y+.01,z),range:7,depth:.13,reachable:true};
+  };
+  const a=new Archive(store),b=new Archive(store),axis=new Vector3(0,1,.05);
+  const first=a.deliver(target(1),axis);
+  assert.deepEqual(b.deliver(target(1),axis),first);
+  const second=b.deliver(target(2),axis);
+  data.set('cr07.lab.v1.3','{');
+  const c=new Archive(store);
+  assert.equal(c.used.size,2);
+  assert.ok(c.warning);
+  assert.deepEqual(c.deliver(target(1),axis),first);
+  assert.equal(c.points,first.bonus.points+second.bonus.points);
+  const blocked=new Archive(()=>{throw Error('private')});
+  blocked.deliver(target(1),axis);
+  assert.ok(blocked.warning);
+  assert.equal(blocked.records.length,1);
+  // An isolated tab cannot read the first write, but agrees on the find.
+  assert.deepEqual(blocked.records[0].bonus,first.bonus);
+  assert.equal(blocked.points,first.bonus.points);
+});
+
+test('a rotten site record can be replaced and failed writes are retried',async()=>{
+  const {Archive}=await import('./archive.ts');
+  const {Vector3}=await import('three');
+  const {getWorldBoulders}=await import('./worldLayout.ts');
+  const {x,y,z}=getWorldBoulders()[1];
+  const target={id:1,point:new Vector3(x,y,z),range:7,depth:.13,reachable:true};
+  let raw='{',fail=true;
+  const key='cr07.lab.v1.'+Math.round(x*1000)+'.'+Math.round(z*1000);
+  const store=()=>({length:1,key:()=>key,getItem:()=>raw,setItem:(_:string,v:string)=>{
+    if(fail)throw Error('quota');
+    raw=v;
+  }} as unknown as Storage);
+  const a=new Archive(store);
+  a.deliver(target,new Vector3(0,1,0));
+  assert.match(a.warning,/Unsaved/);
+  fail=false;
+  a.flush();
+  assert.equal(a.warning,'');
+  assert.deepEqual(new Archive(store).records,a.records);
+});

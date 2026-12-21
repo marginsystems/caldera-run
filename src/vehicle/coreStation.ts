@@ -1,5 +1,5 @@
 import {makeCore} from '../world/stone.ts';
-import {discovery} from '../sim/coreLab.ts';
+import {Archive} from '../sim/archive.ts';
 import {boreRadius, type BoreField} from '../world/coreCut.ts';
 import type {ContactDustSystem} from '../fx/dustParticles.ts';
 import type {Gravel} from '../fx/gravel.ts';
@@ -16,7 +16,10 @@ const stationary=(s:CrawlerState)=>Math.hypot(s.vx,s.vy,s.vz)<.65 && Math.abs(s.
 const aqua=0x71fff0;
 
 export class CoreStation {
-  private readonly used=new Set<number>();
+  readonly archive=new Archive();
+  private readonly used=this.archive.used;
+  private readonly axis=new T.Vector3(0,1,0);
+  private readonly inventory=document.getElementById('geo-lab') as HTMLButtonElement;
   private readonly bar=document.getElementById('geo-progress')!;
   private readonly detail=document.getElementById('geo-detail')!;
   private readonly title=document.getElementById('geo-title')!;
@@ -26,10 +29,11 @@ export class CoreStation {
   private readonly slides:T.Mesh[];
   private readonly motor:T.Mesh;
   private readonly crown:T.Mesh;
+  private coreLength=0;
   private readonly core=makeCore();
   readonly sample=this.core.mesh;
   private discovery='';
-  private points=0;
+
   private readonly beams=new T.LineSegments(new T.BufferGeometry(),
     new T.LineBasicMaterial({color:aqua,transparent:true,opacity:.66,depthWrite:false}));
   private readonly halo=new T.Mesh(new T.RingGeometry(.18,.20,48),
@@ -88,6 +92,7 @@ export class CoreStation {
     const check=survey(position(s),attitude(s),this.used);
     if(check?.id!==this.target.id||!check.reachable)return;
     this.target=check;
+    this.axis.copy(up).applyQuaternion(attitude(s));
     this.mode='run';
     this.ejecta=0;
     this.time=0;
@@ -112,7 +117,7 @@ export class CoreStation {
       }else if(this.time>3.5 && this.time-dt<6){
         const feed=phase(this.time,3.5,2.5);
         const q=attitude(s);
-        const gained=this.bores.advance(this.target.id,this.target.point,up.clone().applyQuaternion(q),
+        const gained=this.bores.advance(this.target.id,this.target.point,this.axis,
           this.target.depth*feed,feed===1,park.y-localPoint(s,this.target).y);
         // Emit only for depth newly cut, so a rescan over an existing bore stays quiet.
         this.ejecta+=gained/this.target.depth*(92+380*this.target.depth);
@@ -126,9 +131,7 @@ export class CoreStation {
           if(Math.random()<.57)this.gravel.drillChip(rim,direction);
         }
       }else if(this.time>=13){
-        this.used.add(this.target.id);
-        const bonus=discovery(Math.random());
-        this.points+=bonus.points;
+        const {bonus}=this.archive.deliver(this.target,this.axis);
         this.discovery=bonus.name+' +'+bonus.points;
         this.mode='report';
       }
@@ -150,8 +153,8 @@ export class CoreStation {
     this.crown.position.copy(wrist);
     this.crown.rotation.y=phase(this.time,3.25,2.95)*Math.PI*24;
     this.sample.visible=length>0 && transfer<1;
-    if(length>0 && this.sample.scale.y!==length)this.core.mapLength(length);
-    this.sample.scale.y=length;
+    if(length>0 && this.coreLength!==length)this.core.mapLength(length,this.target?.id);
+    this.coreLength=length;
     this.sample.position.copy(tip).addScaledVector(up,-length*.5-transfer*.47);
     this.lamp.position.copy(tip).add(new T.Vector3(.24,.24,.03));
     this.lamp.intensity=this.busy?.75:0;
@@ -174,6 +177,9 @@ export class CoreStation {
       this.halo.scale.setScalar(1.55-.55*phase(this.locked,0,.8));
     }
     const ready=scan&&target?.reachable&&this.locked>=.8&&stationary(s);
+    this.inventory.disabled=this.busy;
+    const caption='U · Lab  '+this.used.size+' / '+this.archive.points+' pts';
+    if(this.inventory.textContent!==caption)this.inventory.textContent=caption;
     this.collect.disabled=!ready;
     this.collect.hidden=!scan;
     this.scan.setAttribute('aria-pressed',String(scan));
@@ -191,12 +197,12 @@ export class CoreStation {
       progress=this.time/13;
     }else if(this.mode==='report'&&target){
       const a=assay(target.id);
-      label=this.discovery+' · '+this.points+' pts';
+      label=this.discovery+' · '+this.archive.points+' pts';
       detail='№ '+this.used.size+' '+a.kind+' · '+Math.round(target.depth*1000)+' mm  ·  SiO₂ '+a.silica+'%  ·  FeO '+a.iron+'%  (sim.)';
       progress=1;
     }
     this.title.textContent=label;
-    this.detail.textContent=detail;
+    this.detail.textContent=detail+(this.archive.warning?' · '+this.archive.warning:'');
     this.bar.style.transform='scaleX('+progress+')';
     if(!show || !target || !(this.busy || scan&&stationary(s)))return;
     // Side-on inspection follows the diamond crown, then the transfer lock.

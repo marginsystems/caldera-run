@@ -45,7 +45,8 @@ function getOwa(): OwaRuntime | undefined {
   return (window as unknown as { OWA?: OwaRuntime }).OWA;
 }
 
-export async function main(resolveAsset: (url: string) => string): Promise<void> {
+export async function main(resolveAsset: (url: string) => string,
+  loadArchive:()=>Promise<typeof import('./ui/archive.ts')>): Promise<void> {
   const bootStatus = document.getElementById('boot-status');
   const canvas = document.getElementById('viewport') as HTMLCanvasElement;
   const photo = new TextureLoader().loadAsync(new URL('./render/kloofendal.webp',import.meta.url).href);
@@ -269,15 +270,49 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   }
   jackButtons.forEach((button, side) => button.addEventListener('click', () => toggleJack(side)));
   let rockMaps:Promise<void>|undefined;
+  function stoneMaps(){
+    return rockMaps ??= loadStone(lab.sample.material,env.bores.stone).catch(error=>{
+      rockMaps=undefined;
+      console.warn('Using base rock',error);
+    });
+  }
+  const archiveDialog=document.createElement('dialog');
+  archiveDialog.id='archive';
+  archiveDialog.setAttribute('aria-label','Core inventory');
+  document.body.append(archiveDialog);
+  let resume=false, opening=0;
+  archiveDialog.onclose=()=>{
+    if(archiveDialog.open)return;
+    paused=!resume;
+    syncHudFlags();
+  };
+  async function inventory(){
+    if(take||lab.busy||archiveDialog.open)return;
+    keys.clear();
+    trimKeys.clear();
+    const request=++opening;
+    lab.archive.flush();
+    resume=!paused;
+    paused=true;
+    syncHudFlags();
+    archiveDialog.textContent='Opening core inventory…';
+    archiveDialog.showModal();
+    try{
+      const {showArchive}=await loadArchive();
+      if(request===opening && archiveDialog.open)showArchive(archiveDialog,lab.archive,sim,lab.sample.material,stoneMaps);
+    }catch(error){
+      if(request!==opening||!archiveDialog.open)return;
+      console.warn('Inventory unavailable',error);
+      archiveDialog.textContent='Could not open inventory. Press Esc to return.';
+    }
+  }
+  document.getElementById('geo-lab')!.onclick=inventory;
   function scan(){
     if(take||paused||lab.busy)return;
     guided=false;
     syncHudFlags();
     lab.toggle();
-    rockMaps ??= loadStone(lab.sample.material,env.bores.stone).catch(error=>{
-      rockMaps=undefined;
-      console.warn('Using base rock',error);
-    });
+    void stoneMaps();
     lab.scan.blur();
   }
   function drill(){
@@ -289,6 +324,11 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   window.addEventListener('keydown', (e) => {
     const code = e.code;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if(archiveDialog.open){
+      if(code==='KeyU'&&!e.repeat && !(e.target instanceof HTMLInputElement))archiveDialog.close();
+      return;
+    }
+    if(code==='KeyU'&&!e.repeat)return void inventory();
     if (code === 'KeyM') {
       if (!e.repeat) {
         audio.toggleMute();
@@ -512,6 +552,18 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     void probes.load().catch(error => console.warn("Using live lighting", error));
     void loadSteel().catch(error => console.warn("Using base steel", error));
   }, 250));
+  // Replay one cut per frame after startup. Survey exclusion is immediate.
+  document.addEventListener("visibilitychange",()=>lab.archive.flush());
+  window.addEventListener("pagehide",()=>lab.archive.flush());
+  const pending=Array.from(lab.archive.sites);
+  function restore(){
+    const next=pending.shift();
+    if(!next)return;
+    const [r,id]=next;
+    env.bores.advance(id,r.point,r.axis,r.depth,true,5);
+    if(pending.length)requestAnimationFrame(restore);
+  }
+  if(pending.length)requestAnimationFrame(()=>{void stoneMaps();restore();});
   requestAnimationFrame(() => setTimeout(() => void lighting.warm(), 1500));
 
   const input: ControlInput = { throttle: 0, steer: 0, brake: false, guided: false };
@@ -520,6 +572,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   function frame(now: number): void {
     requestAnimationFrame(frame);
     const frameSec = Math.max(0.001, (now - lastTime) / 1000);
+    if(archiveDialog.open){audio.setPaused(true);lastTime=now;return;}
     const rawDt = Math.min(0.05, frameSec);
     lastTime = now;
     fpsSmoothed += (Math.min(144, 1 / frameSec) - fpsSmoothed) * 0.08;
