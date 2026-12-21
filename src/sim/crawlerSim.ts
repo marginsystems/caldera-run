@@ -225,6 +225,7 @@ export interface ControlInput {
   guided: boolean;
   boost?: boolean;
   tracksDown?: boolean;
+  sampleBrake?: boolean;
   fullLift?: boolean;
   leftJack?: boolean;
   rightJack?: boolean;
@@ -679,7 +680,7 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
 
   // Execute real Rapier3D WASM multi-body physics step!
   const stepRes = state.rapierRig.step(
-    { throttle, steer: steerInput, brake, boost: state.boosting, trackAssist: state.trackAssist, trackDrive: input.tracksDown,
+    { throttle, steer: steerInput, brake, sampleBrake:input.sampleBrake, boost: state.boosting, trackAssist: state.trackAssist, trackDrive: input.tracksDown,
       leftJack:input.leftJack, rightJack:input.rightJack,
       travel: state.playerHydraulics || input.tracksDown !== undefined ? state.trackTravel : undefined, kneel: input.kneel },
     dt,

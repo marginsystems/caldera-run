@@ -1,3 +1,4 @@
+import {CoreStation} from './vehicle/coreStation.ts';
 import {bindSkyProbes} from "./gi/skyProbes.ts";
 import {installFieldKit} from './vehicle/fieldKit.ts';
 import { SurveyAim } from './vehicle/surveyAim.ts';
@@ -66,11 +67,12 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
   // Launch Rapier3D WASM + @marginsystems/bounce-light Web Worker IN PARALLEL with loading all CAD GLBs!
   const bouncePromise = bounce.bake(initialPreset);
-  const [env, crawlerAssets, scoutAsset, kit] = await Promise.all([
+  const [env, crawlerAssets, scoutAsset, kit, corer] = await Promise.all([
     buildEnvironment(bounce, manager),
     loadCrawlerAssets(bounce, manager),
     new GLTFLoader(manager).loadAsync('./models/scout.glb'),
     new GLTFLoader(manager).loadAsync('./models/recovery.glb'),
+    new GLTFLoader(manager).loadAsync('./models/corer.glb'),
     initRapierPhysics(),
   ]);
   if (bootStatus) bootStatus.textContent = 'Rendering first frame';
@@ -80,6 +82,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
   const crawlerView = new CrawlerView(bounce, crawlerAssets);
   const syncKit=installFieldKit(crawlerView.hullGroup,kit.scene);
+  const lab=new CoreStation(crawlerView.hullGroup,corer.scene);
   stage.scene.add(crawlerView.root);
 
   const dust = new ContactDustSystem();
@@ -150,7 +153,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
   const sight = new SurveyAim(canvas, () => fireRailgunPulse(), patrols.trace);
   let lastPulseAt = -10;
   const fireRailgunPulse = () => {
-    if (paused || take || cam.mode === 'cab' || simTime - lastPulseAt < 0.38) return;
+    if (paused || take || lab.on || cam.mode === 'cab' || simTime - lastPulseAt < 0.38) return;
     lastPulseAt = simTime;
     const shot = turretFx.fireFromTurret(crawlerView.barrelPivot, patrols.trace);
     patrols.strike(shot.target);
@@ -230,11 +233,24 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
 
   const lift = document.querySelector<HTMLButtonElement>('#track-lift')!;
   function toggleTracks() {
-    if (take || paused) return;
+    if (take || paused || lab.busy) return;
     tracksDown = !tracksDown;
     lift.blur();
   }
   lift.addEventListener('click', toggleTracks);
+  function scan(){
+    if(take||paused||lab.busy)return;
+    guided=false;
+    syncHudFlags();
+    lab.toggle();
+    lab.scan.blur();
+  }
+  function drill(){
+    if(!take&&!paused)lab.start(sim);
+    lab.collect.blur();
+  }
+  lab.scan.addEventListener('click',scan);
+  lab.collect.addEventListener('click',drill);
   window.addEventListener('keydown', (e) => {
     const code = e.code;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -245,6 +261,9 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       }
       return;
     }
+    if (!e.repeat && code==='KeyI') return scan();
+    if (!e.repeat && code==='KeyO') return drill();
+    if(lab.busy && ['KeyG','KeyJ','KeyZ','KeyX'].includes(code))return;
     if (code === 'KeyJ' || take) {
       e.preventDefault();
       if (!e.repeat && (code === 'KeyJ' || code === 'Escape')) toggleTake();
@@ -270,6 +289,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     } else if (code === 'KeyF') {
       fireRailgunPulse();
     } else if (code === 'KeyG') {
+      lab.close();
       guided = !guided;
       syncHudFlags();
     } else if (code === 'KeyT') {
@@ -285,6 +305,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       syncHudFlags();
     } else if (code === 'KeyR') {
       leftJack=rightJack=false;
+      lab.close();
       recoverCrawler(sim);
       cam.snapTo(sim, stage.camera);
     } else if (code === 'KeyP' || code === 'Escape') {
@@ -297,6 +318,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     } else if (/^Digit[1-7]$/.test(code) && !paused) {
       guided = false;
       const zones = [130,62,-12,-78,-132,-176,540];
+      lab.close();
       teleportCrawlerToZ(sim, zones[Number(code.slice(5))-1]);
       tracks.reset();
       cam.snapTo(sim, stage.camera);
@@ -397,6 +419,7 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     },
     jumpToZ: (z: number, yawOffset = 0.62, pitchOffset = 0.22, zoom = 1.0, camMode: CameraMode = 'chase') => {
       cam.mode = camMode;
+      lab.close();
       teleportCrawlerToZ(sim, z);
       cam.setOrbit(yawOffset, pitchOffset, zoom);
       const wetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
@@ -485,10 +508,19 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
       lift.setAttribute('aria-pressed', String(tracksDown));
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
 
+      const parkForScan=lab.on && !fwd && !str && !input.boost && Math.abs(sim.forwardSpeed)<1.4;
+      input.sampleBrake=lab.busy || parkForScan;
+      if(input.sampleBrake){
+        input.throttle=input.steer=0;
+        input.brake=true;
+        input.boost=input.guided=input.fullLift=false;
+        input.kneel=0;
+      }
       let substeps = 0;
       while (accum >= FIXED_DT && substeps < 14) {
         patrols.step(FIXED_DT);
         stepCrawler(sim, input, FIXED_DT);
+        lab.step(sim,FIXED_DT);
         accum -= FIXED_DT;
         substeps++;
       }
@@ -521,7 +553,8 @@ export async function main(resolveAsset: (url: string) => string): Promise<void>
     crawlerView.sync(active, clock, stage.getPreset().dir, viewDt, take?.time);
     if (take) frameExpedition(stage.camera, active, clock);
     else cam.update(sim, stage.camera, rawDt, simTime);
-    sight.update(crawlerView, stage.camera, active, !take && !paused && cam.mode !== 'cab', viewDt);
+    lab.sync(active,stage.camera,!take);
+    sight.update(crawlerView, stage.camera, active, !take && !lab.on && !paused && cam.mode !== 'cab', viewDt);
     const heatLive = crawlerView.getHeatShimmerData();
     if (heatLive) stage.setEngineHeatVents(heatLive.vents, heatLive.heatStrength, heatLive.trailDir);
     if (take || !paused) stage.markShadowDirty();

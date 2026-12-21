@@ -1,0 +1,186 @@
+import * as T from 'three';
+import {assay,cameras,park,phase,phases,shoulder,survey,toolHeight,toolPath,type Target} from '../sim/coreLab.ts';
+import type {CrawlerState} from '../sim/crawlerSim.ts';
+
+const up=new T.Vector3(0,1,0);
+const position=(s:CrawlerState)=>new T.Vector3(s.x,s.y,s.z);
+const attitude=(s:CrawlerState)=>new T.Quaternion(s.qx,s.qy,s.qz,s.qw);
+const localPoint=(s:CrawlerState,t:Target)=>t.point.clone().sub(position(s)).applyQuaternion(attitude(s).invert());
+const stationary=(s:CrawlerState)=>Math.hypot(s.vx,s.vy,s.vz)<.65 && Math.abs(s.roll)<.46 &&
+  Math.abs(s.pitch)<.48 && s.units.filter(u=>u.grounded).length>=3;
+const aqua=0x71fff0;
+
+export class CoreStation {
+  private readonly used=new Set<number>();
+  private readonly bar=document.getElementById('geo-progress')!;
+  private readonly detail=document.getElementById('geo-detail')!;
+  private readonly title=document.getElementById('geo-title')!;
+  readonly scan=document.getElementById('geo-scan')!;
+  readonly collect=document.getElementById('geo-core') as HTMLButtonElement;
+  private readonly fork:T.Mesh;
+  private readonly slides:T.Mesh[];
+  private readonly motor:T.Mesh;
+  private readonly crown:T.Mesh;
+  private readonly sample=new T.Mesh(new T.CylinderGeometry(.054,.054,1,24,12),
+    new T.MeshStandardMaterial({vertexColors:true,roughness:.92}));
+  private readonly beams=new T.LineSegments(new T.BufferGeometry(),
+    new T.LineBasicMaterial({color:aqua,transparent:true,opacity:.66,depthWrite:false}));
+  private readonly halo=new T.Mesh(new T.RingGeometry(.18,.20,48),
+    new T.MeshBasicMaterial({color:aqua,side:T.DoubleSide}));
+  private readonly lamp=new T.PointLight(0xffedcd,0,1.5);
+  private target:Target|null=null;
+  private time=0;
+  private next=0;
+  private locked=0;
+  private note='';
+  private mode:'off'|'scan'|'run'|'report'='off';
+  get busy(){return this.mode==='run'}
+  get on(){return this.mode==='scan'||this.busy}
+  constructor(parent:T.Group,asset:T.Group){
+    const part=(name:string)=>{
+      const m=asset.getObjectByName(name) as T.Mesh;
+      m.material=new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.4});
+      m.receiveShadow=m.castShadow=true;
+      return m;
+    };
+    this.fork=part('Fork');
+    this.fork.position.copy(shoulder);
+    this.slides=Array.from({length:6},(_,i)=>part('Slide'+i));
+    this.motor=part('Motor');
+    this.crown=part('Crown');
+    const colors=[];
+    for(let i=0;i<this.sample.geometry.attributes.position.count;i++){
+      const h=this.sample.geometry.attributes.position.getY(i);
+      const shade=.36+.22*Math.cos(39*h)+.08*Math.sin(i*1.7);
+      colors.push(shade,shade*.62,shade*.4);
+    }
+    this.sample.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    this.beams.geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));
+    this.beams.frustumCulled=false;
+    this.halo.rotation.x=-Math.PI/2;
+    parent.add(part('Manifold'),this.fork,...this.slides,this.motor,this.crown,
+      this.sample,this.lamp,this.beams,this.halo);
+    this.beams.visible=this.halo.visible=this.sample.visible=false;
+    this.pose(park,0,0);
+  }
+  close(note=''){
+    this.mode='off';
+    this.note=note;
+    this.target=null;
+    this.locked=this.time=this.next=0;
+  }
+  toggle(){
+    if(this.busy)return;
+    const start=this.mode!=='scan';
+    this.close();
+    if(start)this.mode='scan';
+  }
+  start(s:CrawlerState){
+    if(this.mode!=='scan'||!this.target?.reachable||this.locked<.8||!stationary(s))return;
+    const check=survey(position(s),attitude(s),this.used);
+    if(check?.id!==this.target.id||!check.reachable)return;
+    this.target=check;
+    this.mode='run';
+    this.time=0;
+  }
+  step(s:CrawlerState,dt:number){
+    if(this.mode==='scan'){
+      this.next-=dt;
+      if(this.next<=0){
+        this.next=.18;
+        const hit=survey(position(s),attitude(s),this.used);
+        if(!hit||hit.id!==this.target?.id)this.locked=0;
+        this.target=hit;
+      }
+      if(!stationary(s))this.locked=0;
+      else if(this.target)this.locked+=dt;
+    }else if(this.busy&&this.target){
+      this.time+=dt;
+      const path=toolPath(this.time,localPoint(s,this.target),this.target.depth);
+      if(path.tip.clone().addScaledVector(up,toolHeight).distanceTo(shoulder)>6.44 ||
+        Math.abs(s.roll)>.65 || Math.abs(s.pitch)>.65){
+        this.close('Position lost · scan again');
+      }else if(this.time>=13){
+        this.used.add(this.target.id);
+        this.mode='report';
+      }
+    }
+  }
+  private pose(tip:T.Vector3,length:number,transfer:number){
+    const wrist=tip.clone().addScaledVector(up,toolHeight);
+    const axis=wrist.clone().sub(shoulder);
+    const stroke=(axis.length()-1.24)/5;
+    axis.normalize();
+    this.fork.rotation.y=Math.atan2(axis.x,axis.z);
+    this.slides.forEach((m,i)=>{
+      m.position.copy(shoulder).addScaledVector(axis,i*stroke);
+      m.quaternion.copy(this.fork.quaternion);
+      m.rotateX(Math.acos(axis.y));
+    });
+    this.motor.position.copy(wrist);
+    this.motor.rotation.y=this.fork.rotation.y;
+    this.crown.position.copy(wrist);
+    this.crown.rotation.y=phase(this.time,3.25,2.95)*Math.PI*24;
+    this.sample.visible=length>0 && transfer<1;
+    this.sample.scale.y=length;
+    this.sample.position.copy(tip).addScaledVector(up,-length*.5-transfer*.47);
+    this.lamp.position.copy(tip).add(new T.Vector3(.24,.24,.03));
+    this.lamp.intensity=this.busy?.75:0;
+  }
+  sync(s:CrawlerState,camera:T.PerspectiveCamera,show:boolean){
+    const target=this.target;
+    const scan=this.mode==='scan';
+    const p=target?localPoint(s,target):park;
+    const path=target&&this.busy?toolPath(this.time,p,target.depth):null;
+    this.pose(path?.tip??park,path?.coreLength??0,path?.transfer??0);
+    this.beams.visible=this.halo.visible=!!target&&scan&&show;
+    if(this.beams.visible){
+      const attr=this.beams.geometry.attributes.position;
+      cameras.forEach((c,i)=>{
+        attr.setXYZ(i*2,c.x,c.y,c.z);
+        attr.setXYZ(i*2+1,p.x,p.y,p.z);
+      });
+      attr.needsUpdate=true;
+      this.halo.position.copy(p).addScaledVector(up,.032);
+      this.halo.scale.setScalar(1.55-.55*phase(this.locked,0,.8));
+    }
+    const ready=scan&&target?.reachable&&this.locked>=.8&&stationary(s);
+    this.collect.disabled=!ready;
+    this.collect.hidden=!scan;
+    this.scan.setAttribute('aria-pressed',String(scan));
+    this.scan.toggleAttribute('disabled',this.busy);
+    let label='Stereo survey',detail=this.note||'Point the nose at exposed rock';
+    let progress=0;
+    if(scan){
+      label=target?'Stereo · '+target.range.toFixed(1)+' m':'Searching';
+      detail=!target?'Look for rocks ahead in the valley':!target.reachable?'Move closer and center the rock':
+        !stationary(s)?'Brake on steady ground':ready?'Both cameras locked':'Matching left and right views';
+      progress=phase(this.locked,0,.8);
+    }else if(this.busy){
+      label=phases.filter(([start])=>this.time>=start).at(-1)![1];
+      detail='CR–07   /   '+Math.round(100*this.time/13)+'%   ·   Brake engaged';
+      progress=this.time/13;
+    }else if(this.mode==='report'&&target){
+      const a=assay(target.id);
+      label='№ '+this.used.size+' · '+a.kind;
+      detail=Math.round(target.depth*1000)+' mm  ·  SiO₂ '+a.silica+'%  ·  FeO '+a.iron+'%  (sim.)';
+      progress=1;
+    }
+    this.title.textContent=label;
+    this.detail.textContent=detail;
+    this.bar.style.transform='scaleX('+progress+')';
+    if(!show || !target || !(this.busy || scan&&stationary(s)))return;
+    // Side-on inspection follows the diamond crown, then the transfer lock.
+    const close=phase(this.time,2,1.7)-phase(this.time,6.5,1.5);
+    const handoff=phase(this.time,8,1.6)-phase(this.time,11,1);
+    const focus=new T.Vector3(0,.35,8.65).lerp(p,.5);
+    if(path)focus.lerp(path.tip,.87+.13*Math.max(close,handoff)).addScaledVector(up,.16-.24*handoff);
+    const distance=6.6-close*5.35-handoff*4.95;
+    const eye=focus.clone().addScaledVector(new T.Vector3(.87,.46,.50),distance);
+    const q=attitude(s),origin=position(s);
+    camera.position.copy(eye.applyQuaternion(q).add(origin));
+    camera.lookAt(focus.applyQuaternion(q).add(origin));
+    camera.fov=46;
+    camera.updateProjectionMatrix();
+  }
+}

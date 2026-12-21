@@ -68,6 +68,15 @@
     </script>
     <!-- boot-landscape -->
     <div id="hud">
+      <section id="geo" aria-label="Geology station">
+        <strong id="geo-title">Stereo survey</strong>
+        <div id="geo-detail"></div>
+        <div class="geo-actions">
+          <button id="geo-scan" type="button"><kbd>I</kbd> Scan</button>
+          <button id="geo-core" type="button" hidden disabled><kbd>O</kbd> Drill core</button>
+        </div>
+        <div id="geo-progress"></div>
+      </section>
       <span id="survey-mark" hidden></span>
       <span id="patrol-alert" role="status" hidden>HOSTILE PATROL</span>
       <!-- Top Left: Brand -->
@@ -168,6 +177,7 @@
           <p><strong>Lighting</strong> · Jump to the Spillway Gallery with 3. Press B to compare the baked light on the concrete and the worker-computed bounce on the crawler. L moves the sun.</p>
           <div class="help-keys">
             <div><kbd>WASD</kbd> / Arrows: Drive &amp; Steer</div>
+            <div><kbd>I</kbd> Stereo scan · stop near a rock · <kbd>O</kbd> Drill, return and analyze</div>
             <div><kbd>Z</kbd> Left jack · <kbd>X</kbd> Right jack · tap to extend or stow</div>
             <div><kbd>E</kbd> Hold for full track lift below 11 km/h in ATD · <kbd>K</kbd> Kneel in AWD</div>
             <div><kbd>Q</kbd> Switch wheel drive (AWD) and track drive (ATD)</div>

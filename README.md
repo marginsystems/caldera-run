@@ -16,7 +16,15 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 ## CR-07 field specification
 
-One operator maps volcanic deposits, screens rock chips and returns sealed cores to base. A second seat accommodates a field scientist. The stereo heads above the windshield survey the route. The nose arrays illuminate it. This is a short sortie vehicle with a proposed equipment manifest. The simulation does not model consumables, sample collection or pressure loads.
+One operator maps volcanic deposits, screens rock chips and returns sealed cores to base. A second seat accommodates a field scientist. The stereo heads above the windshield survey the route. The nose arrays illuminate it. This is a short sortie vehicle with a proposed equipment manifest. The simulation does not model consumables or pressure loads.
+
+### Collect a core
+
+Stop facing exposed rocks in the valley. The starting position has a target. Press **I** or click **Scan**. Both roof cameras need a clear view of the same point. Move closer if the arm cannot reach, then wait for both cameras to lock. Press **O** or click **Drill core**. The parking brake holds while the arm lowers, cuts, lifts the sample and delivers it to the nose port. Keep the rover steady through the 13-second cycle.
+
+The lab reports core length and simulated silica and iron oxide estimates based on the rock’s appearance. Scanning again skips collected rocks until reload. The arm follows a calculated path and the cut leaves the rock mesh intact. The scanner uses the valley’s individual basalt rocks, excluding continuous terrain and cliffs.
+
+Regenerate [the corer assembly](./public/models/corer.glb) with `python cad/build_corer.py` in the CAD environment.
 
 | Loaded subsystem | kg | Design assumption |
 | --- | ---: | --- |

@@ -232,6 +232,7 @@ export interface RapierStepInput {
   readonly leftJack?: boolean;
   readonly rightJack?: boolean;
   readonly trackDrive?: boolean;
+  readonly sampleBrake?: boolean;
   readonly travel?: number;
 }
 
@@ -777,7 +778,7 @@ export class RapierCrawlerRig {
       // Motorized wheel spin / hydraulic disc brakes / gentle coasting!
       if (input.brake) {
         w.spinJoint.setMotorMaxForce(cfg.wheelBrakeMaxTorque);
-        w.spinJoint.configureMotorVelocity(0, 95000);
+        w.spinJoint.configureMotorVelocity(0, input.sampleBrake ? 3000000 : 95000);
       } else if (input.trackDrive) {
         // Disengage the axle clutch completely, including motor drag.
         w.spinJoint.setMotorMaxForce(0);

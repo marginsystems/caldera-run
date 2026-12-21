@@ -769,3 +769,38 @@ test('CR-07 can right itself from both flanks and both roof directions using pad
     }finally{w.free()}
   }
 });
+
+test('parked stereo survey holds its rock through a complete sampling cycle', async () => {
+  const {Vector3,Quaternion}=await import('three');
+  const {survey,assay,toolPath,shoulder,toolHeight,park}=await import('./coreLab.ts');
+  const s=createCrawlerState(152,true);
+  const tick=()=>stepCrawler(s,{throttle:0,steer:0,brake:true,sampleBrake:true,guided:false,tracksDown:false},1/120);
+  const pos=()=>new Vector3(s.x,s.y,s.z);
+  const rot=()=>new Quaternion(s.qx,s.qy,s.qz,s.qw);
+  try {
+    for(let i=0;i<120;i++)tick();
+    const target=survey(pos(),rot(),new Set());
+    assert.ok(target?.reachable);
+    assert.ok(target.depth>0 && target.depth<=.22);
+    assert.notEqual(survey(pos(),rot(),new Set([target.id]))?.id,target.id);
+    assert.notEqual(survey(pos(),rot().multiply(new Quaternion(0,1,0,0)),new Set())?.id,target.id);
+    const origin=pos();
+    for(let i=0;i<=1560;i++){
+      tick();
+      const local=target.point.clone().sub(pos()).applyQuaternion(rot().invert());
+      const {tip,transfer,coreLength}=toolPath(i/120,local,target.depth);
+      const reach=tip.clone().add(new Vector3(0,toolHeight,0)).distanceTo(shoulder);
+      assert.ok(reach>=1.24 && reach<=6.44);
+      if(i===420)assert.ok(tip.distanceTo(local)<1e-6);
+      if(i===720)assert.ok(Math.abs(local.y-tip.y-target.depth)<1e-6);
+      if(i===1152){
+        assert.ok(tip.distanceTo(park)<1e-6);
+        assert.equal(coreLength,target.depth);
+        assert.equal(transfer,0);
+      }
+      if(i===1560)assert.equal(transfer,1);
+    }
+    assert.ok(pos().distanceTo(origin)<.15);
+    assert.ok(assay(target.id).kind.includes('basalt'));
+  } finally { s.rapierRig.dispose(); }
+});
