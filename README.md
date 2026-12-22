@@ -6,6 +6,8 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 [![CR-07 driving over a basalt ridge with its suspension extended](./cover.jpg)](https://playcalderarun.com)
 
+Open Web Arcade features Caldera Run in its list of [open-source racing games like Need for Speed](https://openwebarcade.com/collections/open-source-racing-games).
+
 **Press J for the 30-second expedition.** Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
 
 **Belly on a rock?** Tap **Y** or click **Wheels** for full lift. Tap again to return to normal. Hold **Y + ↓** to push all four wheels down or **Y + ↑** to retract them. With lift selected, W/S targets a 6 km/h crawl in either direction. The percentage shows suspension trim. Actual clearance depends on wheel contact. The extra preload fades between 2 and 4 m/s and backs off for boost or kneeling. Slow down to restore the setting. Return to normal before crossing a slope. **Q** still controls the tracks separately.
