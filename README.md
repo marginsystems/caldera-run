@@ -8,7 +8,9 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 **Press J for the 30-second expedition.** Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
 
-**Stuck on a rock?** Press **Q** or click the drive selector. ATD lowers and powers the tracks and disengages the wheels. Use W/S to pull and A/D to pivot. Tap again for ALL (half the engine budget per bank) and once more for AWD. With no manual trim, AWD stows the tracks. The simulated drive bus allows 6 MW or 9 MW on boost, capped per motor at its current speed.
+**Belly on a rock?** Tap **Y** or click **Wheels** for full lift. Tap again to return to normal. Hold **Y + ↓** to push all four wheels down or **Y + ↑** to retract them. With lift selected, W/S targets a 6 km/h crawl in either direction. The percentage shows suspension trim. Actual clearance depends on wheel contact. The extra preload fades between 2 and 4 m/s and backs off for boost or kneeling. Slow down to restore the setting. Return to normal before crossing a slope. **Q** still controls the tracks separately.
+
+**Need track traction?** Press **Q** or click the drive selector. ATD lowers and powers the tracks and disengages the wheels. Use W/S to pull and A/D to pivot. Tap again for ALL (half the engine budget per bank) and once more for AWD. With no manual trim, AWD stows the tracks. The simulated drive bus allows 6 MW or 9 MW on boost, capped per motor at its current speed.
 
 **Track height** Hold **Q + ↑** to raise or **Q + ↓** to lower in any drive mode. Release to hold that setting. Tap **Q** for the next drive mode without losing trim. The stop is now 4.98 m from the bogie mount, up 90 cm. Travel above 45% requires speeds below 3 m/s. Hold **E** in ATD or ALL below 3 m/s for full jack travel, then release to restore the selected setting. Hold **K** in AWD to lower the chassis. Full extension sacrifices lateral stability.
 

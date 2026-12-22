@@ -219,6 +219,10 @@ export interface SuspensionUnitState {
   impact: number;
 }
 
+export function wheelLiftLimit(speed: number) {
+  return clamp((4 - speed) / 2, 0, 1);
+}
+
 export interface ControlInput {
   throttle: number; // -1..1
   steer: number; // -1 (left)..1 (right)
@@ -228,6 +232,7 @@ export interface ControlInput {
   tracksDown?: boolean;
   sharedDrive?: boolean;
   manualTravel?: number;
+  wheelLift?: number;
   sampleBrake?: boolean;
   fullLift?: boolean;
   leftJack?: boolean;
@@ -272,6 +277,7 @@ export interface CrawlerState {
   boostFuel: number;
   boosting: boolean;
   trackAssist: number;
+  wheelLift: number;
   trackTravel: number;
   trackDrive: boolean;
   readonly playerHydraulics: boolean;
@@ -440,7 +446,7 @@ export function createCrawlerState(startZ = 152, playerHydraulics = false): Craw
     boostFuel: 1.0,
     boosting: false,
     trackAssist: 0,
-    trackTravel: 0, trackDrive: false,
+    wheelLift: 0, trackTravel: 0, trackDrive: false,
     playerHydraulics,
     driveThrottle: 0,
     braking: false,
@@ -463,6 +469,7 @@ export function teleportCrawlerToZ(state: CrawlerState, targetZ: number): void {
   state.braking = false;
   state.boosting = false;
   state.turretYaw=state.turretRecoil=0;state.turretPitch=.04;
+  state.wheelLift = 0;
   state.rapierRig.teleportTo(tx, ty, targetZ, yaw, state.playerHydraulics ? state.trackTravel : undefined);
   syncStateFromRapier(state, 1 / 120);
   state.steerAngle = 0;
@@ -679,7 +686,11 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
   // Full leverage to 2 m/s, fading to ordinary drive by 5 m/s. Needs track contact.
   const trackContact = state.units.some((u) => u.grounded && u.spec.kind === 'bogie');
   state.trackDrive = !!input.tracksDown;
-  const slow = Math.hypot(state.vx, state.vz) < 3;
+  const speed = Math.hypot(state.vx, state.vz);
+  const slow = speed < 3;
+  // Fade out extra preload between 2 and 4 m/s. Hold the setting while coring.
+  const lift = input.kneel || input.boost ? 0 : clamp(input.wheelLift ?? 0, 0, 1) * wheelLiftLimit(speed);
+  if (!input.sampleBrake) state.wheelLift += clamp(lift - state.wheelLift, -dt * .75, dt * .5);
   const pivot = throttle === 0 && !brake ? .24 * Math.abs(steerInput) : 0;
   const preset = input.tracksDown ? .45 + pivot : 0;
   // Override the ram command independently of which drivetrain receives power.
@@ -695,7 +706,8 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
   // Execute real Rapier3D WASM multi-body physics step!
   const stepRes = state.rapierRig.step(
     { throttle, steer: steerInput, brake, sampleBrake:input.sampleBrake, boost: state.boosting, trackAssist: state.trackAssist, trackDrive: input.tracksDown, sharedDrive: input.sharedDrive,
-      leftJack:input.leftJack, rightJack:input.rightJack,
+      crawl: state.wheelLift > 0 && !input.boost,
+      wheelLift: state.wheelLift, leftJack:input.leftJack, rightJack:input.rightJack,
       travel: state.playerHydraulics || input.tracksDown !== undefined ? state.trackTravel : undefined, kneel: input.kneel },
     dt,
   );

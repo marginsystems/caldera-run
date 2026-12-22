@@ -3,7 +3,7 @@ import {Vector3} from 'three';
 import {Shell,shellGroups,attach,segment,mount,Struts} from './shell.ts';
 import {arch,hoops,Jack} from './recovery.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { clamp } from './math.ts';
+import { clamp, wrapAngle } from './math.ts';
 import { buildTerrainHeightfieldData, getWorldBoulders, spineX, WORLD_ARCH } from './worldLayout.ts';
 
 let _rapierReady = false;
@@ -139,6 +139,7 @@ export const RAPIER_RIG_SPEC = {
   wheelSwingStiffness: 278000,
   wheelSwingDamping: 88000,
   wheelPreloadAngle: 0.395, // 72% hull weight at low squatted stance -> massive real tire grip & zero pogo bounce!
+  wheelLiftAngle: .215, // Additional swing in radians inside the CAD droop stops.
   wheelMinSwingRad: -0.34, // deep droop down into dune troughs
   wheelMaxSwingRad: 0.135, // bump up cleanly inside wheel arches (respects minLength=1.48m!)
   // Mid-belly hydraulic prismatic + walking-beam hinge bogies (low muscular ride height + asymmetric valving!):
@@ -239,6 +240,8 @@ export interface RapierStepInput {
   readonly trackDrive?: boolean;
   readonly sharedDrive?: boolean;
   readonly sampleBrake?: boolean;
+  readonly wheelLift?: number;
+  readonly crawl?: boolean;
   readonly travel?: number;
 }
 
@@ -262,6 +265,8 @@ export class RapierCrawlerRig {
   readonly shell:Shell;
   private basalt!:BasaltContacts;
   readonly jacks=[new Jack(1),new Jack(-1)];
+  private liftBias = 0;
+  private liftServo = 0;
   private steerSmooth = 0;
   private readonly prevGrounded: boolean[] = Array(8).fill(true);
   private readonly unitImpacts: number[] = Array(8).fill(0);
@@ -670,6 +675,7 @@ export class RapierCrawlerRig {
     this.hullBody.setRotation(q0, true);
     this.hullBody.setLinvel(zero, true);
     this.hullBody.setAngvel(zero, true);
+    this.liftServo = 0;
     this.shell.reset();
     this.jacks.forEach(j=>j.reset());
     this.steerSmooth = 0;
@@ -761,8 +767,10 @@ export class RapierCrawlerRig {
     const vFwd = hlv.x * hullFwd.x + hlv.y * hullFwd.y + hlv.z * hullFwd.z;
 
     const effThrottle = input.boost ? Math.max(input.throttle, 1.0) : input.throttle;
-    const topSpeed = input.boost ? cfg.maxBoostSpeed : cfg.maxDriveSpeed;
-    const targetSpeed = effThrottle >= 0 ? effThrottle * topSpeed : effThrottle * cfg.maxReverseSpeed;
+    // Low range targets tread speed, retaining torque and allowing gravity and slip.
+    const topSpeed = input.crawl ? 1.7 : input.boost ? cfg.maxBoostSpeed : cfg.maxDriveSpeed;
+    const reverseSpeed = input.crawl ? topSpeed : cfg.maxReverseSpeed;
+    const targetSpeed = effThrottle >= 0 ? effThrottle * topSpeed : effThrottle * reverseSpeed;
     const targetOmega = targetSpeed / cfg.wheelColliderRadius;
     const split = input.trackDrive && input.sharedDrive ? .5 : 1;
     // One bus, four motors per bank. Torque limits still govern at stall.
@@ -771,6 +779,11 @@ export class RapierCrawlerRig {
 
     // 1) Drive & Steer All 4 Motorized Swing-Axle Wheels + Gentle Grounded Anti-Roll Coupling!
     // Read current swing angles for real anti-roll stabilization between FL/FR (0,1) and RL/RR (2,3)
+    const lift = clamp(input.wheelLift ?? 0, 0, 1);
+    // Ramp hydraulic authority in and out. Control mean axle droop so a
+    // single tyre can still compress against a rock or drop into a rut.
+    const authority = Math.min(1, lift * 5);
+    this.liftServo += clamp(authority - this.liftServo, -2 * dt, 2 * dt);
     const swingAngles: number[] = [];
     for (let wi = 0; wi < this.wheels.length; wi++) {
       const w = this.wheels[wi]!;
@@ -779,6 +792,10 @@ export class RapierCrawlerRig {
       w.struts.update(angZ);
       swingAngles.push(angZ);
     }
+    const meanDroop = swingAngles.reduce((sum,a,i)=>sum-this.wheels[i]!.side*wrapAngle(a),0)/4;
+    const extra = cfg.wheelLiftAngle * lift;
+    const error = .04 + extra - meanDroop;
+    this.liftBias = extra + this.liftServo * clamp(18 * error, -.65, .95);
 
     for (let wi = 0; wi < this.wheels.length; wi++) {
       const w = this.wheels[wi]!;
@@ -792,7 +809,7 @@ export class RapierCrawlerRig {
         arbTargetShift = clamp(-rollDiff * 0.64 + hullRight.y*.27, -0.16, 0.16);
       }
       w.swingJoint.configureMotorPosition(
-        -w.side * (cfg.wheelPreloadAngle - 0.48 * kneel - Math.max(0.48 * pivot, 0.25 * extension)) + arbTargetShift,
+        -w.side * (cfg.wheelPreloadAngle + this.liftBias - 0.48 * kneel - Math.max(0.48 * pivot, 0.25 * extension * (1 - this.liftServo))) + arbTargetShift,
         cfg.wheelSwingStiffness,
         cfg.wheelSwingDamping,
       );
@@ -873,7 +890,7 @@ export class RapierCrawlerRig {
       } else if (Math.abs(effThrottle) > 0.03) {
         const headroom = effThrottle >= 0
           ? clamp(1 - Math.max(0, vLong) / topSpeed, 0, 1)
-          : clamp(1 - Math.max(0, -vLong) / cfg.maxReverseSpeed, 0, 1);
+          : clamp(1 - Math.max(0, -vLong) / reverseSpeed, 0, 1);
         const thrust = (input.boost ? cfg.bogieBoostThrust : cfg.bogieDriveThrust) * effThrottle * (0.45 + 0.55 * headroom);
         fLong = input.trackDrive ? thrust * Math.min(1, headroom * 5) : thrust;
       } else {
@@ -890,6 +907,10 @@ export class RapierCrawlerRig {
         fLong += (pull - fLong) * assist;
       }
       if (input.trackDrive && !input.brake) {
+        if (input.crawl && command !== 0) {
+          const limit = clamp((command * topSpeed - vLong) * 120000, -180000, 180000);
+          fLong = command > 0 ? Math.min(fLong, limit) : Math.max(fLong, limit);
+        }
         const cap = watts / Math.max(.01, Math.abs(vLong));
         fLong = clamp(fLong * split, -cap, cap);
       }
@@ -1064,7 +1085,7 @@ export class RapierCrawlerRig {
       this.prevGrounded[w.unitIndex] = c.grounded;
 
       // Estimate wheel load from real Rapier contact impulse OR spring compression fallback when solver reports 0 on sleep
-      const estSpringLoad = Math.max(12000, (RAPIER_RIG_SPEC.wheelPreloadAngle + w.side * camberAngle) * RAPIER_RIG_SPEC.wheelSwingStiffness / RAPIER_RIG_SPEC.wheelArmDx);
+      const estSpringLoad = Math.max(12000, (RAPIER_RIG_SPEC.wheelPreloadAngle + this.liftBias + w.side * camberAngle) * RAPIER_RIG_SPEC.wheelSwingStiffness / RAPIER_RIG_SPEC.wheelArmDx);
       const measuredLoad = c.normalForce > 1000 ? c.normalForce : estSpringLoad;
       const fTarget = c.grounded ? measuredLoad : 0;
       const fRate = fTarget > w.smoothedNormalForce ? 0.45 : 0.18;

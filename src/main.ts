@@ -22,6 +22,7 @@ import { ReefMirror } from './render/reefMirror.ts';
 import { RenderStage } from './render/stage.ts';
 import {
   createCrawlerState,
+  wheelLiftLimit,
   initRapierPhysics,
   recoverCrawler,
   stepCrawler,
@@ -60,6 +61,7 @@ export async function main(resolveAsset: (url: string) => string,
   let tracksDown = false;
   let sharedDrive = false;
   let manualTravel: number | undefined;
+  let wheelRequest = 0;
   let trimUsed = false;
   const trimKeys = new Set<string>();
   let leftJack=false, rightJack=false;
@@ -251,7 +253,18 @@ export async function main(resolveAsset: (url: string) => string,
   }
 
   const lift = document.querySelector<HTMLButtonElement>('#track-lift')!;
-  function trimTracks(delta: number) {
+  const wheelButton = document.querySelector<HTMLButtonElement>('#wheel-lift')!;
+  function toggleWheels() {
+    if (take || paused || lab.busy || archiveDialog.open) return;
+    wheelRequest = wheelRequest > 0 ? 0 : 1;
+    wheelButton.blur();
+  }
+  wheelButton.addEventListener('click', toggleWheels);
+  function trimHeight(delta: number) {
+    if (keys.has('KeyY')) {
+      wheelRequest = Math.max(0, Math.min(1, wheelRequest + delta));
+      return;
+    }
     manualTravel = Math.max(0, Math.min(1, (manualTravel ?? sim.trackTravel) + delta));
   }
   function toggleTracks() {
@@ -350,16 +363,17 @@ export async function main(resolveAsset: (url: string) => string,
     if (code === 'Space' || code.startsWith('Arrow')) {
       e.preventDefault();
     }
-    if (code === 'KeyQ' && !e.repeat) {
+    if (code === 'KeyQ' || code === 'KeyY') {
+      if (e.repeat || keys.has(code === 'KeyQ' ? 'KeyY' : 'KeyQ')) return;
       if (paused || lab.busy) return;
       trimUsed = false;
     }
     keys.add(code);
-    if (keys.has('KeyQ')) {
+    if (keys.has('KeyQ') || keys.has('KeyY')) {
       for (const arrow of ['ArrowUp', 'ArrowDown']) {
         if (keys.has(arrow)) {
           if (!trimKeys.has(arrow) && !paused && !lab.busy) {
-            trimTracks(arrow === 'ArrowUp' ? -.02 : .02);
+            trimHeight(arrow === 'ArrowUp' ? -.02 : .02);
           }
           trimUsed = true;
           trimKeys.add(arrow);
@@ -395,6 +409,7 @@ export async function main(resolveAsset: (url: string) => string,
       cam.cycleMode();
       syncHudFlags();
     } else if (code === 'KeyR') {
+      wheelRequest = 0;
       leftJack=rightJack=false;
       lab.close();
       recoverCrawler(sim);
@@ -410,6 +425,7 @@ export async function main(resolveAsset: (url: string) => string,
       guided = false;
       const zones = [130,62,-12,-78,-132,-176,540];
       lab.close();
+      wheelRequest = 0;
       teleportCrawlerToZ(sim, zones[Number(code.slice(5))-1]);
       tracks.reset();
       cam.snapTo(sim, stage.camera);
@@ -419,6 +435,7 @@ export async function main(resolveAsset: (url: string) => string,
 
   window.addEventListener('blur', () => { keys.clear(); trimKeys.clear(); });
   window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyY' && keys.has(e.code) && !trimUsed) toggleWheels();
     if (e.code === 'KeyQ' && keys.has(e.code) && !trimUsed) toggleTracks();
     keys.delete(e.code);
     trimKeys.delete(e.code);
@@ -461,6 +478,7 @@ export async function main(resolveAsset: (url: string) => string,
       recovery:sim.rapierRig.jacks.map(j=>({length:j.length,axis:j.axis.toArray(),load:j.load})),
       turret:[sim.turretYaw,sim.turretPitch],
       rollDeg: Number((sim.roll * 57.2958).toFixed(1)),
+      wheelLift: sim.wheelLift,
       groundedUnits: sim.units.filter((u) => u.grounded).length,
       wheelLengths: sim.units.filter((u) => u.spec.kind === 'wheel').map((u) => Number(u.length.toFixed(2))),
       wheelDeflections: sim.units.filter((u) => u.spec.kind === 'wheel').map((u) => Number(u.tireDeflection.toFixed(3))),
@@ -476,7 +494,7 @@ export async function main(resolveAsset: (url: string) => string,
       const steps = Math.max(1, Math.round(seconds * 120));
       for (let i = 0; i < steps; i++) {
         patrols.step(1/120);
-        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, sharedDrive, manualTravel, leftJack,rightJack }, 1 / 120);
+        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, sharedDrive, manualTravel, wheelLift:wheelRequest, leftJack,rightJack }, 1 / 120);
         if (i % 4 === 0) {
           env.wake.update(sim, 4 / 120);
           dust.update(sim, 4 / 120);
@@ -517,6 +535,7 @@ export async function main(resolveAsset: (url: string) => string,
     jumpToZ: (z: number, yawOffset = 0.62, pitchOffset = 0.22, zoom = 1.0, camMode: CameraMode = 'chase') => {
       cam.mode = camMode;
       lab.close();
+      wheelRequest = 0;
       teleportCrawlerToZ(sim, z);
       cam.setOrbit(yawOffset, pitchOffset, zoom);
       const wetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
@@ -608,12 +627,13 @@ export async function main(resolveAsset: (url: string) => string,
       simTime += dt;
       accum += dt;
 
-      // Keep consumed arrows out of throttle until released, even if Q comes up first.
+      // Keep consumed arrows out of throttle until released, even if the modifier comes up first.
       const trim = Number(trimKeys.has('ArrowDown')) - Number(trimKeys.has('ArrowUp'));
-      if (keys.has('KeyQ') && trim && !lab.busy) {
-        trimTracks(trim * dt * .55);
+      if ((keys.has('KeyQ') || keys.has('KeyY')) && trim && !lab.busy) {
+        trimHeight(trim * dt * .55);
       }
       input.manualTravel = manualTravel;
+      input.wheelLift = wheelRequest;
       const fwd = Number(keys.has('KeyW') || (keys.has('ArrowUp') && !trimKeys.has('ArrowUp')))
         - Number(keys.has('KeyS') || (keys.has('ArrowDown') && !trimKeys.has('ArrowDown')));
       const str = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -639,6 +659,11 @@ export async function main(resolveAsset: (url: string) => string,
       if (lift.textContent !== label) lift.textContent = label;
       lift.setAttribute('aria-label', 'Cycle drive · ' + label);
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+      const restricted = wheelRequest > 0 && (input.kneel || input.boost || wheelLiftLimit(Math.hypot(sim.vx,sim.vz)) < 1);
+      const suffix = restricted ? ' · ' + (input.kneel || input.boost ? 'HOLD' : 'SLOW') : wheelRequest > 0 ? ' · CRAWL' : ' · ↑↓';
+      const height = 'Y · Wheels ' + Math.round(sim.wheelLift * 100) + '%' + suffix;
+      if (wheelButton.textContent !== height) wheelButton.textContent = height;
+      wheelButton.setAttribute('aria-pressed', String(wheelRequest > 0));
 
       const parkForScan=lab.on && !fwd && !str && !input.boost && Math.abs(sim.forwardSpeed)<1.4;
       input.sampleBrake=lab.busy || parkForScan;

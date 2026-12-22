@@ -974,3 +974,60 @@ test('mid-rail and stowed ram are solid and the twin barrels stop at rock then r
     assert.ok(s.turretPitch<-.19);
   }finally{w.free()}
 });
+
+test('four-wheel trim raises the loaded belly off a rock without deploying tracks', async () => {
+  const { default: R } = await import('@dimforge/rapier3d-compat');
+  const s = createCrawlerState(152, true);
+  const rig = s.rapierRig, w = rig.world;
+  try {
+    w.colliders.getAll().filter(c => !c.parent() || c.parent()?.isFixed())
+      .forEach(c => w.removeCollider(c, false));
+    w.createCollider(R.ColliderDesc.cuboid(100, 1, 100).setTranslation(0, -1, 0));
+    const rock = w.createCollider(R.ColliderDesc.ball(.68).setTranslation(0, 3.04, 0));
+    const gap = () => rig.hullCollider.contactCollider(rock, 2)!.distance;
+    rig.teleportTo(0, 4.6, 0, 0, 0);
+    const wheels = s.units.filter(u => u.spec.kind === 'wheel');
+    function run(wheelLift: number, ticks: number, throttle = 0) {
+      for (let i = 0; i < ticks; i++) {
+        stepCrawler(s, { throttle, steer: 0, brake: !throttle, guided: false, tracksDown: false, wheelLift }, 1/120);
+        assert.equal(s.trackTravel, 0);
+        assert.ok(wheels.every(u => Math.abs(u.camberAngle) < .35));
+      }
+    }
+    run(0, 360);
+    assert.ok(Math.abs(gap()) < .01);
+    const rest = wheels.map(u => u.localPosY);
+    run(1, 120);
+    assert.ok(Math.abs(s.wheelLift - .5) < .001);
+    run(1, 300);
+    assert.ok(gap() > .24);
+    assert.ok(wheels.every((u,i) => u.grounded && u.localPosY < rest[i] - .22));
+    run(0, 420);
+    assert.ok(Math.abs(gap()) < .01);
+    run(1, 420);
+    run(1, 240, 1);
+    assert.ok(s.forwardSpeed < 2 && s.wheelLift === 1);
+    assert.ok(s.z > 2 && gap() > .20);
+  } finally { w.free(); }
+});
+
+test('wheel lift holds through drive changes, yields to speed and leaves track trim alone', () => {
+  const s = createCrawlerState(152, true);
+  try {
+    const step = (speed:number, tracksDown:boolean, sharedDrive = false) => {
+      s.vx = speed;
+      s.vz = 0;
+      stepCrawler(s, { throttle:0, steer:0, brake:true, guided:false, wheelLift:1,
+        manualTravel:.25, tracksDown, sharedDrive }, 1/120);
+    };
+    for (let i=0; i<300; i++) step(0, false);
+    for (let i=0; i<60; i++) step(0, true, i>30);
+    assert.equal(s.wheelLift, 1);
+    assert.equal(s.trackTravel, .25);
+    for (let i=0; i<120; i++) step(3, true);
+    assert.equal(s.wheelLift, .5);
+    for (let i=0; i<120; i++) step(5, false);
+    assert.equal(s.wheelLift, 0);
+    assert.equal(s.trackTravel, .25);
+  } finally { s.rapierRig.world.free(); }
+});
