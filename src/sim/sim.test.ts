@@ -417,7 +417,9 @@ test('REAL 6-DOF 2-MASS SUSPENSION PHYSICS: static mid-stroke equilibrium, smoot
   let sawReboundUp = false;
   let maxAirUnits = 0;
 
-  for (let frame = 0; frame < 540; frame++) {
+  // Cover the full descent and the runout at z=27. The solid equipment
+  // changes the line over the rocks, so the downhill stretch can exceed 9 s.
+  for (let frame = 0; frame < 660; frame++) {
     stepCrawler(sim, { throttle: 1.0, steer: 0, brake: false, guided: true, boost: true }, 1 / 60);
     // Force full boost on guided line for a high-speed ridge jump check
     sim.boosting = true;
@@ -429,6 +431,7 @@ test('REAL 6-DOF 2-MASS SUSPENSION PHYSICS: static mid-stroke equilibrium, smoot
     if (sawImpactDown && sim.vy > 0.35) sawReboundUp = true;
   }
 
+  assert.ok(sim.z < 30, "Crawler stalled before the runout");
   assert.ok(maxUpVy > 1.2, `Expected real upward slope launch velocity at high speed, got maxUpVy=${maxUpVy.toFixed(2)} m/s`);
   assert.ok(minDownVy < -1.4, `Expected real downward drop velocity off crests, got minDownVy=${minDownVy.toFixed(2)} m/s`);
   assert.ok(sawReboundUp, 'Expected heavy pod to compress into springs on landing and rebound smoothly upward');
@@ -739,7 +742,7 @@ test('level wheel support balances gravity in world coordinates', async () => {
 test('CR-07 can right itself from both flanks and both roof directions using pad contact',async()=>{
   const {default:R}=await import('@dimforge/rapier3d-compat');
   const {Quaternion,Vector3}=await import('three');
-  for(const angle of [90,-90,180,-180]){
+  for(const angle of [90,-90,180,-180,-99,99]){
     const s=createCrawlerState(152,true),rig=s.rapierRig,w=rig.world;
     try {
       const fixed:import('@dimforge/rapier3d-compat').Collider[]=[];
@@ -747,6 +750,10 @@ test('CR-07 can right itself from both flanks and both roof directions using pad
       fixed.forEach(c=>w.removeCollider(c,false));
       w.createCollider(R.ColliderDesc.cuboid(100,1,100).setTranslation(0,-1,0));
       rig.teleportTo(0,4,0,0,0);
+      if(Math.abs(angle)===99){
+        // An outcrop between the two hoops, next to the stowed jack.
+        w.createCollider(R.ColliderDesc.ball(.65).setTranslation(-Math.sign(angle)*2.6,.07,-.4));
+      }
       const q=new Quaternion().setFromAxisAngle(new Vector3(0,0,1),angle*Math.PI/180);
       const center=rig.hullBody.translation();
       w.bodies.forEach(b=>{
@@ -758,13 +765,18 @@ test('CR-07 can right itself from both flanks and both roof directions using pad
       });
       let peak=0;
       for(let i=0;i<1800;i++){
-        if(i===360)assert.ok(Math.abs(s.roll)>1.5);
+        if(i===360)assert.ok(Math.abs(s.roll)>1.5,angle+" settled at "+s.roll);
         const initial=Math.sign(angle);
         const side=i<360||i>1450?0:i<900?initial:Math.abs(angle)===180?-initial:0;
         stepCrawler(s,{throttle:0,steer:0,brake:true,guided:false,tracksDown:false,leftJack:side===-1,rightJack:side===1},1/120);
         peak=Math.max(peak,...rig.jacks.map(j=>j.load));
+        for(const jack of rig.jacks)assert.ok(jack.length>=1.58&&jack.length<=6.13);
+        if(i===460){
+          const jack=rig.jacks[angle<0?0:1];
+          assert.ok(jack.axis.z>-.999||jack.load>0,angle+" selected jack neither moved nor loaded");
+        }
       }
-      assert.ok(peak>100000 && peak<=480000);
+      assert.ok(peak>100000 && peak<=480000,angle+" peak force "+peak);
       assert.ok(Math.abs(s.roll)<.1 && s.units.filter(u=>u.grounded).length>=4,angle+' deg, final roll '+s.roll);
     }finally{w.free()}
   }
@@ -789,6 +801,7 @@ test('parked stereo survey holds its rock through a complete sampling cycle', as
       tick();
       const local=target.point.clone().sub(pos()).applyQuaternion(rot().invert());
       const {tip,transfer,coreLength}=toolPath(i/120,local,target.depth);
+      assert.ok(s.rapierRig.shell.tool(tip),'unexpected arm interference at tick '+i);
       const reach=tip.clone().add(new Vector3(0,toolHeight,0)).distanceTo(shoulder);
       assert.ok(reach>=1.24 && reach<=6.44);
       if(i===420)assert.ok(tip.distanceTo(local)<1e-6);
@@ -927,4 +940,37 @@ test('a rotten site record can be replaced and failed writes are retried',async(
   a.flush();
   assert.equal(a.warning,'');
   assert.deepEqual(new Archive(store).records,a.records);
+});
+
+test('mid-rail and stowed ram are solid and the twin barrels stop at rock then reverse',async()=>{
+  const {default:R}=await import('@dimforge/rapier3d-compat');
+  const {Vector3,Quaternion}=await import('three');
+  const {slewTurret}=await import('./crawlerSim.ts');
+  const s=createCrawlerState(152,true),{world:w,hullBody:h}=s.rapierRig;
+  w.step(); // Populate Rapier’s query pipeline before probing the shell.
+  try{
+    const q=new Quaternion().copy(h.rotation());
+    const point=(x:number,y:number,z:number)=>new Vector3(x,y,z).applyQuaternion(q).add(h.translation());
+    for(const sign of [-1,1]){
+      for(const p of [point(sign*1.68,3.48,1.1),point(sign*2.48,1.76,-.76),
+        point(sign*1.91,2.86,4.125),point(sign*1.12,.96,7.96)]){
+        assert.ok(w.intersectionWithShape(p,q,new R.Ball(.035),undefined,undefined,undefined,undefined,
+          c=>c.parent()?.handle===h.handle),'unprotected '+JSON.stringify(p));
+      }
+    }
+    const rock=point(1.55,2.58,1.41);
+    w.createCollider(R.ColliderDesc.ball(.25).setTranslation(rock.x,rock.y,rock.z));
+    w.step();
+    slewTurret(s,1.6,0,1);
+    assert.ok(s.turretYaw>.1&&s.turretYaw<.64,'yaw '+s.turretYaw);
+    slewTurret(s,0,0,1);
+    assert.ok(Math.abs(s.turretYaw)<.001);
+    const lip=point(-.18,2.29,2.04);
+    w.createCollider(R.ColliderDesc.ball(.08).setTranslation(lip.x,lip.y,lip.z));
+    w.step();
+    slewTurret(s,0,.35,.5);
+    assert.ok(s.turretPitch>0&&s.turretPitch<.07);
+    slewTurret(s,0,-.2,.5);
+    assert.ok(s.turretPitch<-.19);
+  }finally{w.free()}
 });

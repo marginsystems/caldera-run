@@ -1,3 +1,4 @@
+import {shellGroups} from '../sim/shell.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as T from 'three';
 import { TurretPulseFx, type Trace } from '../fx/turretFx.ts';
@@ -193,7 +194,7 @@ class Patrol {
     const hit=world.castRayAndGetNormal(new RAPIER.Ray(this.pivot,this.axis),145,true,
       undefined,undefined,undefined,this.body);
     // A ridge, rock or structure between the gun and the crawler blocks fire.
-    if(!hit || !(hit.collider.collisionGroups() & 0x0002_0000)) return;
+    if(!hit || !(hit.collider.collisionGroups() & 0x0006_0000)) return;
     this.cooldown=2.4;
     this.fx.fireFromTurret(gun,()=>({
       distance:Math.max(.05,hit.timeOfImpact-2.48),normal:new T.Vector3().copy(hit.normal),
@@ -219,7 +220,7 @@ export class Patrols {
   // Same first solid surface for pointer, barrel sight and shot. Ignore CR-07 itself.
   readonly trace:Trace = (origin,direction) => {
     const hit=this.player.rapierRig.world.castRayAndGetNormal(
-      new RAPIER.Ray(origin,direction),195,true,undefined,0x0002_0001);
+      new RAPIER.Ray(origin,direction),195,true,undefined,shellGroups);
     if(!hit) return null;
     const index=this.units.findIndex(u=>u.body.handle===hit.collider.parent()?.handle);
     return {distance:hit.timeOfImpact,normal:new T.Vector3().copy(hit.normal),

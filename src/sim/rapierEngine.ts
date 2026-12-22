@@ -1,3 +1,6 @@
+import {BasaltContacts} from './basaltContacts.ts';
+import {Vector3} from 'three';
+import {Shell,shellGroups,attach,segment,mount,Struts} from './shell.ts';
 import {arch,hoops,Jack} from './recovery.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { clamp } from './math.ts';
@@ -25,8 +28,8 @@ export function isRapierReady(): boolean {
 
 // Collision group bitmasks: (membership << 16) | filter
 // World = group 0 (0x0001), interacts with all (0xFFFF)
-// Vehicle = group 1 (0x0002), interacts ONLY with world (0x0001) — zero internal self-collision!
-// Helper links (swingArm, steerKnuckle, bogieSlider) = group 2 (0x0004), filter 0 (no colliders)
+// Tyres and track belts (2) see the softened wheel surfaces (1).
+// Shell (4) sees terrain and architecture (1), plus full basalt (8).
 const GROUP_WORLD = 0x0001_ffff;
 const GROUP_VEHICLE = 0x0002_0001;
 
@@ -160,6 +163,7 @@ export const RAPIER_RIG_SPEC = {
 } as const;
 
 export interface RapierWheelRig {
+  readonly struts:Struts;
   readonly unitIndex: number;
   readonly id: string;
   readonly side: -1 | 1;
@@ -185,6 +189,7 @@ export interface RapierWheelRig {
 }
 
 export interface RapierBogieRig {
+  readonly struts:Struts;
   readonly unitIndex: number;
   readonly id: string;
   readonly side: -1 | 1;
@@ -254,6 +259,8 @@ export class RapierCrawlerRig {
   readonly unitCount = 8;
 
   // Facing +Z with +Y up, the driver sees +X on the left.
+  readonly shell:Shell;
+  private basalt!:BasaltContacts;
   readonly jacks=[new Jack(1),new Jack(-1)];
   private steerSmooth = 0;
   private readonly prevGrounded: boolean[] = Array(8).fill(true);
@@ -308,12 +315,12 @@ export class RapierCrawlerRig {
       );
     this.hullBody = this.world.createRigidBody(hullDesc);
 
-    const hullColDesc = RAPIER.ColliderDesc.roundCuboid(1.78, 0.92, 6.90, 0.12)
-      .setTranslation(0, 1.15, 0)
+    const hullColDesc = RAPIER.ColliderDesc.roundCuboid(1.805, .745, 6.66, .31)
+      .setTranslation(0, 1.135, 0)
       .setDensity(0)
       .setFriction(0.22)
       .setRestitution(0.05)
-      .setCollisionGroups(GROUP_VEHICLE);
+      .setCollisionGroups(shellGroups);
     this.hullCollider = this.world.createCollider(hullColDesc, this.hullBody);
 
     for(const z of hoops) for(let i=1;i<arch.length;i++){
@@ -322,8 +329,10 @@ export class RapierCrawlerRig {
       this.world.createCollider(RAPIER.ColliderDesc.capsule(Math.hypot(x-u,y-v)/2,.095)
         .setTranslation((x+u)/2,(y+v)/2,z)
         .setRotation({x:0,y:0,z:Math.sin(angle),w:Math.cos(angle)})
-        .setDensity(0).setFriction(.46).setCollisionGroups(GROUP_VEHICLE),this.hullBody);
+        .setDensity(0).setFriction(.46).setCollisionGroups(shellGroups),this.hullBody);
     }
+    this.shell=new Shell(this.world,this.hullBody);
+    this.jacks.forEach(j=>j.install(this.world,this.hullBody));
     // 3) Build All 4 Swing-Axle Wheels & 4 Hydraulic Tracked Bogies with Real Rapier Joints!
     const cylRotZ90: QuatXYZW = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
 
@@ -370,6 +379,12 @@ export class RapierCrawlerRig {
               { x: 0, y: 0, z: 0, w: 1 },
             ),
         );
+        attach(this.world,swingBody,segment(new Vector3(-s.side*cfg.wheelArmDx,-cfg.wheelArmDy,0),new Vector3(),.19));
+        if(s.side>0){
+          mount(this.world,this.hullBody,RAPIER.ColliderDesc.roundCuboid(.63,.35,.37,.095)
+            .setTranslation(0,cfg.diffPivotY,s.localZ));
+          mount(this.world,this.hullBody,RAPIER.ColliderDesc.capsule(.75,.23).setTranslation(0,-.91,s.localZ));
+        }
         const swingData = RAPIER.JointData.revolute(
           { x: s.side * cfg.diffPivotAbsX, y: cfg.diffPivotY, z: s.localZ },
           { x: -s.side * cfg.wheelArmDx, y: -cfg.wheelArmDy, z: 0 },
@@ -438,6 +453,7 @@ export class RapierCrawlerRig {
         spinJoint.setMotorMaxForce(cfg.wheelDriveMaxTorque);
 
         this.wheels.push({
+          struts:new Struts(this.world,this.hullBody,s.side,s.localZ,true),
           unitIndex: i,
           id: s.id,
           side: s.side,
@@ -539,6 +555,7 @@ export class RapierCrawlerRig {
         );
 
         this.bogies.push({
+          struts:new Struts(this.world,this.hullBody,s.side,s.localZ,false),
           unitIndex: i,
           id: s.id,
           side: s.side,
@@ -571,11 +588,11 @@ export class RapierCrawlerRig {
       .setFriction(1.12)
       .setRestitution(0.02)
       .setCollisionGroups(GROUP_WORLD);
-    this.world.createCollider(terrainDesc);
+    this.basalt=new BasaltContacts(this.world,this.world.createCollider(terrainDesc));
 
     // 2) Exact Solid Architecture Boxes (Basalt Arch piers, Spillway Gallery walls & pillars, Spire Outpost)
     for (const box of WORLD_ARCH.boxes) {
-      if (box.kind === 'tunnel-roof' || box.kind === 'beacon-frame') continue;
+
       const hx = (box.maxX - box.minX) * 0.5;
       const hy = (box.maxY - box.minY) * 0.5;
       const hz = (box.maxZ - box.minZ) * 0.5;
@@ -637,7 +654,7 @@ export class RapierCrawlerRig {
           .setTranslation(b.x, b.y - 0.03, b.z)
           .setFriction(0.95)
           .setRestitution(0.01)
-          .setCollisionGroups(GROUP_WORLD);
+          .setCollisionGroups(0x0001_fffb); // Exclude group 4, which uses the full rock.
         this.world.createCollider(hullDesc);
       }
     }
@@ -653,6 +670,7 @@ export class RapierCrawlerRig {
     this.hullBody.setRotation(q0, true);
     this.hullBody.setLinvel(zero, true);
     this.hullBody.setAngvel(zero, true);
+    this.shell.reset();
     this.jacks.forEach(j=>j.reset());
     this.steerSmooth = 0;
 
@@ -722,6 +740,7 @@ export class RapierCrawlerRig {
 
   private stepSubstep(input: RapierStepInput, dt: number): number {
     const cfg = RAPIER_RIG_SPEC;
+    this.basalt.visit(this.world,this.hullBody.translation());
     // Expedition uses the passive suspension. Player rams have one second of travel.
     const travel = input.travel;
     const extension = travel === undefined ? 0 : travel * travel * (3 - 2 * travel);
@@ -757,6 +776,7 @@ export class RapierCrawlerRig {
       const w = this.wheels[wi]!;
       const relQ = quatMul(quatConj(hq), w.swingBody.rotation());
       const angZ = 2 * Math.atan2(relQ.z, relQ.w);
+      w.struts.update(angZ);
       swingAngles.push(angZ);
     }
 
@@ -803,8 +823,11 @@ export class RapierCrawlerRig {
     }
 
     // 2) Real Asymmetric Hydraulic Valving + Caterpillar Track Drive on Mid-Belly Bogies!
+    const center=this.hullBody.translation();
     for (let bi = 0; bi < this.bogies.length; bi++) {
       const bg = this.bogies[bi]!;
+      const pin=bg.sliderBody.translation();
+      bg.struts.update((pin.x-center.x)*hullUp.x+(pin.y-center.y)*hullUp.y+(pin.z-center.z)*hullUp.z);
       const blv = bg.bogieBody.linvel();
       // Asymmetric off-road hydraulic valving: high bump damping kills upward hop on crests,
       // low droop damping + pressurized hydraulic follow-through presses ungrounded tracks swiftly into every dune trough!

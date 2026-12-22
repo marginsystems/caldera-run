@@ -88,7 +88,7 @@ export class CoreStation {
     if(start)this.mode='scan';
   }
   start(s:CrawlerState){
-    if(this.mode!=='scan'||!this.target?.reachable||this.locked<.8||!stationary(s))return;
+    if(s.rapierRig.shell.tip.distanceTo(park)>.001||this.mode!=='scan'||!this.target?.reachable||this.locked<.8||!stationary(s))return;
     const check=survey(position(s),attitude(s),this.used);
     if(check?.id!==this.target.id||!check.reachable)return;
     this.target=check;
@@ -98,6 +98,11 @@ export class CoreStation {
     this.time=0;
   }
   step(s:CrawlerState,dt:number){
+    const shell=s.rapierRig.shell;
+    if(!this.busy&&!shell.tip.equals(park)){
+      const gap=shell.tip.distanceTo(park);
+      shell.tool(shell.tip.clone().lerp(park,Math.min(1,dt*3/gap)));
+    }
     if(this.mode==='scan'){
       this.next-=dt;
       if(this.next<=0){
@@ -114,6 +119,8 @@ export class CoreStation {
       if(path.tip.clone().addScaledVector(up,toolHeight).distanceTo(shoulder)>6.44 ||
         Math.abs(s.roll)>.65 || Math.abs(s.pitch)>.65){
         this.close('Position lost · scan again');
+      }else if(!shell.tool(path.tip)){
+        this.close('Drill path obstructed · reposition');
       }else if(this.time>3.5 && this.time-dt<6){
         const feed=phase(this.time,3.5,2.5);
         const q=attitude(s);
@@ -164,7 +171,7 @@ export class CoreStation {
     const scan=this.mode==='scan';
     const p=target?localPoint(s,target):park;
     const path=target&&this.busy?toolPath(this.time,p,target.depth):null;
-    this.pose(path?.tip??park,path?.coreLength??0,path?.transfer??0);
+    this.pose(s.rapierRig.shell.tip,path?.coreLength??0,path?.transfer??0);
     this.beams.visible=this.halo.visible=!!target&&scan&&show;
     if(this.beams.visible){
       const attr=this.beams.geometry.attributes.position;
@@ -176,7 +183,8 @@ export class CoreStation {
       this.halo.position.copy(p).addScaledVector(up,.032);
       this.halo.scale.setScalar(1.55-.55*phase(this.locked,0,.8));
     }
-    const ready=scan&&target?.reachable&&this.locked>=.8&&stationary(s);
+    const parked=s.rapierRig.shell.tip.distanceTo(park)<=.001;
+    const ready=parked&&scan&&target?.reachable&&this.locked>=.8&&stationary(s);
     this.inventory.disabled=this.busy;
     const caption='U · Lab  '+this.used.size+' / '+this.archive.points+' pts';
     if(this.inventory.textContent!==caption)this.inventory.textContent=caption;
@@ -188,7 +196,7 @@ export class CoreStation {
     let progress=0;
     if(scan){
       label=target?'Stereo · '+target.range.toFixed(1)+' m':'Searching';
-      detail=!target?'Look for rocks ahead in the valley':!target.reachable?'Move closer and center the rock':
+      detail=!parked?'Waiting for drill to stow':!target?'Look for rocks ahead in the valley':!target.reachable?'Move closer and center the rock':
         !stationary(s)?'Brake on steady ground':ready?'Both cameras locked · 35% bonus chance':'Matching left and right views';
       progress=phase(this.locked,0,.8);
     }else if(this.busy){

@@ -1,3 +1,4 @@
+import {whips,turretMount} from '../sim/shell.ts';
 import { Pilot } from './pilot.ts';
 import { AftHardware } from './aftHardware.ts';
 import { TrackRams } from './trackRams.ts';
@@ -842,11 +843,7 @@ export class CrawlerView {
     this.hullGroup.add(markerInst);
 
     // 2) OpenCASCADE Planetary Geo-Seismic Scanner & Twin Core-Pulse Emitter Pod!
-    this.turretGroup.position.set(
-      RESEARCH_POD_SPEC.scanner_x,
-      RESEARCH_POD_SPEC.scanner_y,
-      RESEARCH_POD_SPEC.scanner_z,
-    );
+    this.turretGroup.position.copy(turretMount);
     this.hullGroup.add(this.turretGroup);
     this.turretGroup.add(assets.turretBase);
 
@@ -887,16 +884,10 @@ export class CrawlerView {
     const matChrome = bounce.patch(new THREE.MeshStandardMaterial({ color: 0xaab2ba, roughness: 0.36, metalness: 0.80 }));
 
     // 3) 4 Physically Swaying Roof Whip Antennas anchored cleanly onto low-slung roof deck (y = 2.04 m)!
-    const antCoords: readonly [number, number, number][] = [
-      [-1.12, 2.04, -6.48],
-      [1.12, 2.04, -6.48],
-      [-1.14, 2.04, 1.05],
-      [1.14, 2.04, 1.05],
-    ];
-    antCoords.forEach(([x, y, z], i) => {
+    whips.forEach(([x,y,z,len])=>{
       const pivot = new THREE.Group();
       pivot.position.set(x, y, z);
-      const len = 2.7 + (i % 2) * 0.75;
+
       const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.028, len, 6), matDarkSteel);
       rod.position.y = len * 0.5;
       pivot.add(rod);
@@ -1178,6 +1169,11 @@ export class CrawlerView {
       const p = this.antennaPivots[i]!;
       p.rotation.x = a.pitch.x;
       p.rotation.z = a.roll.x;
+      p.visible=a.reach>.055;
+      const [rod,tip]=p.children;
+      rod.scale.y=a.reach/whips[i][3];
+      rod.position.y=a.reach*.5;
+      tip.position.y=a.reach;
     }
 
     for (let i = 0; i < state.units.length; i++) {

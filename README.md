@@ -12,7 +12,7 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 **Track height** Hold **Q + ↑** to raise or **Q + ↓** to lower in any drive mode. Release to hold that setting. Tap **Q** for the next drive mode without losing trim. The stop is now 4.98 m from the bogie mount, up 90 cm. Travel above 45% requires speeds below 3 m/s. Hold **E** in ATD or ALL below 3 m/s for full jack travel, then release to restore the selected setting. Hold **K** in AWD to lower the chassis. Full extension sacrifices lateral stability.
 
-**Rolled over?** Tap **Z** for the left jack or **X** for the right. Tap again to fold. Use the lower side on a flank. On the roof, start with either jack, retract as you roll onto the other side, then deploy the new lower jack. Watch the roll angle and jack loads. A pad needs solid ground and room to swing. **R** is still an emergency reset.
+**Rolled over?** Tap **Z** for the left jack or **X** for the right. Tap again to fold. Use the lower side on a flank. On the roof, start with either jack, retract as you roll onto the other side, then deploy the new lower jack. At −99° use **Z**. At +99° use **X**. Watch the swing, extension in metres and hydraulic load in kN. A pad needs solid ground and room to swing. **R** is still an emergency reset.
 
 ## CR-07 field specification
 
@@ -50,7 +50,7 @@ The 960 kg wheel budget assumes purpose-built lightweight wheels. A [Michelin XD
 
 For scale, [Hapag-Lloyd's 40-foot container specification](https://static-cf.hapag-lloyd.com/content/dam/website/downloads/press_and_media/publications/15211_Container_Specification_engl_Gesamt_web.pdf#page=10) includes a 3.75 t empty steel box. [NASA's pressurized rover concept](https://www.nasa.gov/wp-content/uploads/2026/03/2-building-the-moon-base.pdf#page=22) lists a 15 t rover. A [handheld XRF analyzer](https://assets.thermofisher.com/TFS-Assets/CAD/Application-Notes/xl5-in-stiu-geochemical-analysis.pdf#page=6) can weigh just 1.3 kg. Much of the payload allowance is for sample handling and containment.
 
-The [parametric recovery kit](./cad/build_recovery.py) exports to public/models/recovery.glb. Rapier uses capsule segments for the cage and swept spherical pads with a compliant, force-limited contact model for the jacks. The cylinders have no separate rigid-body inertia. The [bench tests](./src/sim/sim.test.ts) start at ±90° and ±180° on level ground.
+The [parametric recovery kit](./cad/build_recovery.py) exports to public/models/recovery.glb. The load-bearing [collision shapes](./src/sim/shell.ts) cover the curved hoops, rails, braces, hardpoints, cabin, roof instruments, recovery hardware, suspension and drill. The hull and actuators use full-size convex envelopes of the rendered basalt. Tyres and belts retain their compliant contact surfaces. Each jack sweeps before extending and transmits up to 480 kN at contact. A loaded jack keeps its minimum 1.58 m length. Turret rotation, elevation, recoil and automatic return check the barrel path in increments of at most 28 mm. Flexible antennae retract against obstructions. The drill crown can enter the sample, while the motor and slide stop at obstructions. These are compound collision shapes with mass accounted for in the vehicle assembly. The [bench tests](./src/sim/sim.test.ts) cover both sides, roof recovery, angled drops beside a rock and barrel stops.
 
 ## Explore the valley
 

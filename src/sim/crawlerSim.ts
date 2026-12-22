@@ -1,3 +1,4 @@
+import {whips,whipReach} from './shell.ts';
 import cadManifest from '../vehicle/cadManifest.json' with { type: 'json' };
 import { clamp, lerp, stepSpring, wrapAngle, type SpringAxis } from './math.ts';
 import {
@@ -235,6 +236,7 @@ export interface ControlInput {
 }
 
 export interface AntennaState {
+  reach:number;
   pitch: SpringAxis;
   roll: SpringAxis;
 }
@@ -403,7 +405,8 @@ export function createCrawlerState(startZ = 152, playerHydraulics = false): Craw
     impact: 0,
   }));
 
-  const antennas: AntennaState[] = Array.from({ length: 4 }, () => ({
+  const antennas: AntennaState[] = whips.map(w=>({
+    reach:w[3],
     pitch: { x: 0, v: 0 },
     roll: { x: 0, v: 0 },
   }));
@@ -459,6 +462,7 @@ export function teleportCrawlerToZ(state: CrawlerState, targetZ: number): void {
   state.driveThrottle = 0;
   state.braking = false;
   state.boosting = false;
+  state.turretYaw=state.turretRecoil=0;state.turretPitch=.04;
   state.rapierRig.teleportTo(tx, ty, targetZ, yaw, state.playerHydraulics ? state.trackTravel : undefined);
   syncStateFromRapier(state, 1 / 120);
   state.steerAngle = 0;
@@ -473,8 +477,8 @@ export function recoverCrawler(state: CrawlerState): void {
 export function slewTurret(s: CrawlerState, yaw: number, pitch: number, dt: number): void {
   const turn = dt * Math.PI * .6; // 108 degrees/s
   const tilt = dt * Math.PI * .3;
-  s.turretYaw = wrapAngle(s.turretYaw + clamp(wrapAngle(yaw - s.turretYaw), -turn, turn));
-  s.turretPitch += clamp(clamp(pitch, -.68, .35) - s.turretPitch, -tilt, tilt);
+  s.rapierRig.shell.aim(s,s.turretYaw+clamp(wrapAngle(yaw-s.turretYaw),-turn,turn),
+    s.turretPitch+clamp(clamp(pitch,-.68,.35)-s.turretPitch,-tilt,tilt),s.turretRecoil);
 }
 
 export function triggerTurretRecoil(state: CrawlerState, axis: {x:number; y:number; z:number}): void {
@@ -483,7 +487,7 @@ export function triggerTurretRecoil(state: CrawlerState, axis: {x:number; y:numb
   const com = hull.worldCom();
   hull.applyImpulseAtPoint({x: axis.x * kick, y: axis.y * kick, z: axis.z * kick},
     {x: com.x, y: com.y + 1.45, z: com.z}, true);
-  state.turretRecoil = 1.0;
+  state.rapierRig.shell.aim(state,state.turretYaw,state.turretPitch,1);
   state.cameraImpulse = Math.max(state.cameraImpulse, 0.55);
 }
 
@@ -713,14 +717,13 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
     const targetR = clamp(-latAccel * 0.025 + state.rollRate * 0.32, -0.45, 0.45);
     stepSpring(ant.pitch, targetP, freq, damp, dt);
     stepSpring(ant.roll, targetR, freq * 1.05, damp, dt);
+    ant.reach=whipReach(state.rapierRig.world,state.rapierRig.hullBody,i,ant.pitch.x,ant.roll.x);
   }
 
   // Return to the forward rest position when the pointer leaves.
-  if (!state.manualAim) {
-    state.turretYaw += clamp(-state.turretYaw, -1.2 * dt, 1.2 * dt);
-    state.turretPitch = lerp(state.turretPitch, clamp(-state.pitch * 0.65 + 0.05, -0.15, 0.25), Math.min(1, dt * 4));
-  }
-
-  state.turretRecoil = Math.max(0, state.turretRecoil * Math.exp(-9.5 * dt) - dt * 0.15);
+  state.rapierRig.shell.aim(state,
+    state.manualAim ? state.turretYaw : state.turretYaw + clamp(-state.turretYaw,-1.2*dt,1.2*dt),
+    state.manualAim ? state.turretPitch : lerp(state.turretPitch,clamp(-state.pitch*.65+.05,-.15,.25),Math.min(1,dt*4)),
+    Math.max(0,state.turretRecoil*Math.exp(-9.5*dt)-dt*.15));
   state.cameraImpulse = Math.max(state.cameraImpulse * Math.exp(-6.5 * dt), stepRes.maxImpact);
 }

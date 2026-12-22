@@ -34,7 +34,7 @@ export class ScoutSuspension {
       // beveled convex rock colliders as well as the Rapier terrain heightfield.
       this.origin.set(w.x,.8,w.z).applyQuaternion(q).add(pos);
       const hit=world.castShape(this.origin,this.rotation,this.down,wheelShape,0,3,true,
-        RAPIER.QueryFilterFlags.ONLY_FIXED);
+        RAPIER.QueryFilterFlags.ONLY_FIXED,0x0002_0001);
       const ground=hit ? hit.time_of_impact-.8 : Infinity;
       const previous=w.length;
       // Free extension follows a damped unsprung mass, rather than snapping
