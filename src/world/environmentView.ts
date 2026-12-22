@@ -1037,7 +1037,7 @@ float rockHeightVal = 0.5;
         ));
         n = normalize(n + surface * 1.6);
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float fres = pow(1.0 - max(dot(viewDir, n), 0.0), 3.2);
+        float fres = pow(max(1.0 - max(dot(viewDir, n), 0.0), 0.0), 3.2);
         vec3 halfVec = normalize(uSunDir + viewDir);
         float spec = pow(max(dot(n, halfVec), 0.0), 84.0) * 3.8;
 
