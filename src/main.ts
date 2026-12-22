@@ -33,7 +33,7 @@ import { smoothstep } from './sim/math.ts';
 import { Patrols } from './world/patrols.ts';
 import { HudController } from './ui/hud.ts';
 import { CrawlerView, loadCrawlerAssets } from './vehicle/crawlerView.ts';
-import { SkyBlend } from './gi/skyBlend.ts';
+import { DEFAULT_SKY, FADE_SECONDS, SkyBlend } from './gi/skyBlend.ts';
 import { terrainLighting } from './gi/terrainLighting.ts';
 import { buildEnvironment } from './world/environmentView.ts';
 
@@ -55,7 +55,7 @@ export async function main(resolveAsset: (url: string) => string,
   // Real @marginsystems/bounce-light Web Worker sidecar (zero main-thread freeze!)
   const bounce = new CalderaBounceSidecar();
 
-  let presetIndex = 0;
+  let presetIndex = DEFAULT_SKY;
   let giEnabled = true;
   let tracksDown = false;
   let sharedDrive = false;
@@ -68,7 +68,11 @@ export async function main(resolveAsset: (url: string) => string,
   let paused = false;
 
   const initialPreset = SUN_PRESETS[presetIndex]!;
-  const sky = new SkyBlend();
+  const sky = new SkyBlend(presetIndex);
+  // Start decoding the existing Cobalt bake alongside the models. Only
+  // update() calls the binding, after the environment has been assembled.
+  const lighting = terrainLighting((...args) => env.setTerrainLight(...args));
+  void lighting.select(initialPreset.id);
   const manager = new LoadingManager().setURLModifier(resolveAsset);
 
   // Launch Rapier3D WASM + @marginsystems/bounce-light Web Worker IN PARALLEL with loading all CAD GLBs!
@@ -85,7 +89,7 @@ export async function main(resolveAsset: (url: string) => string,
   panorama.wrapS = RepeatWrapping;
   panorama.anisotropy = 16;
   const stage = new RenderStage(canvas,panorama);
-  stage.prepareSky(0, initialPreset);
+  stage.prepareSky(presetIndex, initialPreset);
   stage.applySunPreset(initialPreset, sky.weights);
 
 
@@ -148,7 +152,6 @@ export async function main(resolveAsset: (url: string) => string,
     syncGiLabel(fpsSmoothed);
   };
 
-  const lighting = terrainLighting(env.setTerrainLight);
   function applySky(preset: typeof initialPreset) {
     stage.applySunPreset(preset, sky.weights);
     env.waterMaterial.uniforms['uSunDir']!.value.set(...preset.dir);
@@ -543,6 +546,8 @@ export async function main(resolveAsset: (url: string) => string,
   crawlerView.sync(sim, 0, stage.getPreset().dir, 0);
   cam.snapTo(sim, stage.camera);
   stage.updateSunTracking(sim.x, sim.y, sim.z);
+  // Use the selected bake immediately if ready, otherwise fade it in when available.
+  lighting.update(FADE_SECONDS);
   stage.render(0);
   hud.update(sim);
   hud.hideBoot();

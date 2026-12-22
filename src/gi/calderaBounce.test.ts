@@ -70,3 +70,17 @@ test('retargeting the sun preserves the visible sky and a unit light direction',
   assert.deepEqual(sky.weights, [0, 0, 1]);
   assert.equal(sky.advance(1), false);
 });
+
+test('Cobalt Dusk starts fully weighted and returns after one light cycle', async () => {
+  const { DEFAULT_SKY, SkyBlend, FADE_SECONDS } = await import('./skyBlend.ts');
+  const sky = new SkyBlend(DEFAULT_SKY);
+  assert.deepEqual(sky.weights, [0, 1, 0]);
+  assert.equal(sky.sample().label, 'COBALT DUSK');
+  assert.equal(sky.advance(1), false);
+  for (const [step, id] of ['overcast-steppe', 'mars-dusk', 'cobalt-twilight'].entries()) {
+    sky.start((DEFAULT_SKY + step + 1) % SUN_PRESETS.length);
+    sky.advance(FADE_SECONDS);
+    assert.equal(sky.sample().id, id);
+  }
+  assert.deepEqual(sky.weights, [0, 1, 0]);
+});

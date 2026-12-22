@@ -1,5 +1,7 @@
 import { SUN_PRESETS, type SunPreset } from './bounceGI.ts';
 
+// Keep the baked terrain and probe channel order intact.
+export const DEFAULT_SKY = 1; // Cobalt Dusk
 export const FADE_SECONDS = 3.2;
 export type Weights = [number, number, number];
 export function ease(t: number) {
@@ -8,10 +10,15 @@ export function ease(t: number) {
 
 // Retarget from the visible mix, even halfway through a previous fade.
 export class SkyBlend {
-  readonly weights: Weights = [1, 0, 0];
+  readonly weights: Weights = [0, 0, 0];
   private from: Weights = [1, 0, 0];
   private elapsed = FADE_SECONDS;
-  private target = 0;
+  private target: number;
+
+  constructor(initial = 0) {
+    this.target = initial;
+    this.weights[initial] = 1;
+  }
 
   start(target: number) {
     this.from = [...this.weights];

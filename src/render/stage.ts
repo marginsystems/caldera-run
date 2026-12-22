@@ -617,9 +617,12 @@ export class RenderStage {
     envScene.add(envSky.mesh);
     const target = this.pmrem.fromScene(envScene, 0.035);
     this.skies[index] = target;
-    this.scene.environment = this.skies[0]!.texture;
-    this.skyMix.skyB.value = this.skies[1]?.texture ?? this.skies[0]!.texture;
-    this.skyMix.skyC.value = this.skies[2]?.texture ?? this.skies[0]!.texture;
+    // Unvisited channels have zero weight. Bind a valid texture even when
+    // the first capture belongs to another channel.
+    const base = this.skies[0]?.texture ?? this.scene.environment ?? target.texture;
+    this.scene.environment = base;
+    this.skyMix.skyB.value = this.skies[1]?.texture ?? base;
+    this.skyMix.skyC.value = this.skies[2]?.texture ?? base;
     this.scene.environmentIntensity = 0.34;
     this.scenePass.shadowDirty = true;
     envSky.mesh.geometry.dispose();
