@@ -6,6 +6,8 @@
   padding: 0;
 }
 
+:root { --spring: cubic-bezier(.25, 1.1, .35, 1); }
+
 html,
 body {
   width: 100%;
@@ -157,9 +159,9 @@ body {
   cursor: pointer;
   white-space: nowrap;
   padding: 10px 13px;
-  background: #151a1ddd;
+  background: #171818dd;
   color: #fff;
-  border: 1px solid #ffffff66;
+  border: 1px solid #ffffff1f;
   border-radius: 5px;
   font: 700 12px ui-monospace, monospace;
 }
@@ -308,34 +310,6 @@ kbd {
   color: #f6f5f0;
 }
 
-/* Bottom Right Camera Pill */
-.hud-bottom-right {
-  position: absolute;
-  bottom: 24px;
-  right: 26px;
-  pointer-events: auto;
-}
-
-.cam-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(18, 20, 20, 0.62);
-  backdrop-filter: blur(8px);
-  color: #f2f1ec;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.cam-pill:hover {
-  background: rgba(34, 36, 36, 0.84);
-}
-
 .cam-icon {
   color: #e84b26;
 }
@@ -349,18 +323,23 @@ kbd {
   place-items: center;
   background: rgba(10, 11, 11, 0.68);
   backdrop-filter: blur(6px);
+  transition: opacity 260ms ease, visibility 260ms;
 }
 
 #help-modal.hidden {
-  display: none;
+  opacity: 0;
+  visibility: hidden;
 }
+#help-modal.hidden .help-card { transform: translateY(14px) scale(.98); }
 
 .help-card {
   width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  transition: transform 460ms var(--spring);
   border-radius: 10px;
   background: #1a1c1c;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  overflow: hidden;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 
@@ -494,26 +473,26 @@ body.expedition #viewport { pointer-events: none; }
   top:88px;
   right:26px;
   padding:13px 16px;
-  background:linear-gradient(112deg,#12191eee,#151b20bf);
-  border:1px solid #ffffff30;
+  background:#161717d9;
+  border:1px solid #ffffff1a;
   border-radius:6px;
   overflow:hidden;
   color:#f6f1e9;
   font:12px/1.5 ui-monospace,monospace;
 }
-#geo-title { text-transform:uppercase; letter-spacing:.11em; color:#9ffde9; }
+#geo-title { text-transform:uppercase; letter-spacing:.11em; color:#ffb089; }
 #geo-detail { color:#e4ddd4; margin:3px 0 9px; }
 .geo-actions { display:flex; gap:9px }
 #geo button {
   pointer-events:auto; cursor:pointer; font:inherit;
-  border-radius:4px; padding:4px 9px; border:1px solid #ffffff42;
+  border-radius:4px; padding:4px 9px; border:1px solid #ffffff1f;
   color:white; background:#ffffff0a;
 }
 #geo button:disabled { opacity:.5; cursor:default }
-#geo button[aria-pressed=true],#geo button:enabled:hover { border-color:#9ffde9; color:#9ffde9 }
+#geo button[aria-pressed=true],#geo button:enabled:hover { color:#ffb089 }
 #geo #geo-core:enabled { background:#ffae70; color:#20190f; font-weight:bold }
 #geo kbd { font-weight:bold; margin-right:4px }
-#geo-progress { position:absolute; bottom:0; left:0; height:3px; width:100%; transform-origin:left; background:#82f7db; transform:scaleX(0) }
+#geo-progress { position:absolute; bottom:0; left:0; height:3px; width:100%; transform-origin:left; background:#e84b26; transform:scaleX(0) }
 @media(max-width:900px){#geo{right:10px;top:65px;font-size:10px;padding:8px}}
 
 @media (max-width: 550px) { .hydraulics button { padding: 8px 4px; font-size: 10px } }
@@ -522,4 +501,126 @@ body.expedition #viewport { pointer-events: none; }
   .hydraulics { display:grid; grid-template-columns:repeat(2, 1fr); }
   .hydraulics button { font-size:10px; padding:7px 4px; }
   #track-mode { bottom:calc(100% + 77px); font-size:10px; letter-spacing:0; }
+}
+
+/* The rig panel: every control and readout past the first minute. Rig, its keys or a rollover brings it up. */
+.rig-only { transition: opacity 320ms ease, transform 460ms var(--spring), visibility 320ms; }
+#hud:not(.rig) .rig-only { opacity: 0; visibility: hidden; transform: translateY(6px); }
+#hud.tipped .hydraulics { opacity: 1; visibility: visible; transform: none; }
+#btn-rig[aria-pressed=true] { color: #ff9a75; }
+.hydraulics { flex-wrap: wrap; width: max-content; max-width: calc(100vw - 52px); }
+.key-group.flag { max-width: 0; margin-left: -14px; opacity: 0; overflow: hidden; transition: max-width 460ms var(--spring), margin 460ms var(--spring), opacity 260ms ease; }
+.key-group.flag.active { max-width: 130px; margin-left: 0; opacity: 1; }
+
+#goal {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  color: #ffb089;
+  font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-shadow: 0 1px 4px #000c;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+#goal.on { opacity: 1; }
+#goal i { position: absolute; left: -6px; top: 4px; width: 12px; height: 12px; border-radius: 3px; background: #e84b26; rotate: 45deg; box-shadow: 0 2px 8px #0009; }
+#goal span { position: absolute; bottom: 3px; left: 0; transform: translateX(-50%); }
+#goal b { color: #fff; font-variant-numeric: tabular-nums; }
+
+#tip {
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 7px;
+  border-radius: 8px;
+  background: #161717e0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  transition: opacity 280ms ease, transform 460ms var(--spring), bottom 460ms var(--spring);
+}
+#tip.on { opacity: 1; transform: translate(-50%, 0); }
+#hud.rig #tip, #hud.tipped #tip { bottom: 130px; }
+#tip b { padding: 5px 9px; border-radius: 5px; background: #e84b26; color: #fff; font-size: 12px; letter-spacing: .04em; }
+
+/* Driving by thumb */
+#drive-zone, #drive-pedals { display: none; }
+#drive-stick {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+  border-radius: 50%;
+  background: #1617178c;
+  opacity: 0;
+  scale: .8;
+  transition: opacity 200ms ease, scale 360ms var(--spring);
+}
+#drive-stick.on { opacity: 1; scale: 1; }
+#drive-stick i { position: absolute; inset: 34px; border-radius: 50%; background: #f2f1ecd9; transition: transform 60ms linear; }
+body.touch { touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body.touch #viewport { touch-action: none; }
+body.touch #drive-zone { position: absolute; left: 0; bottom: 0; display: block; width: 44%; height: 62%; pointer-events: auto; touch-action: none; }
+body.touch #drive-pedals { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+#drive-pedals button {
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 12px;
+  background: #161717c7;
+  color: #f2f1ec;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  transition: transform 360ms var(--spring), background 160ms ease;
+}
+#drive-pedals #drive-boost { background: #e84b26d9; color: #fff; }
+#drive-pedals button.down, #drive-pedals button:active { transform: scale(.93); }
+body.touch kbd, body.touch .hud-bottom-center, body.touch #btn-fs, body.touch #cam-label, body.touch .help-keys { display: none; }
+body.touch .hud-top-right { top: 8px; right: max(8px, env(safe-area-inset-right)); }
+body.touch .hud-top-left { display: none; }
+body.touch #hud:not(.rig) .hud-top-right .rig-only { display: none; }
+body.touch #geo { top: 46px; right: max(8px, env(safe-area-inset-right)); max-width: calc(100vw - 112px); padding: 8px 10px; font-size: 11px; }
+body.touch #geo button { min-height: 30px; padding: 4px 11px; }
+body.touch .hud-bottom-left { top: 50px; bottom: auto; left: max(12px, env(safe-area-inset-left)); flex-direction: column; align-items: flex-start; gap: 6px; }
+body.touch .boost-block .travel-label, body.touch .travel-block { display: none; }
+body.touch .speed-num { font-size: 34px; }
+body.touch .hydraulics { position: fixed; top: auto; bottom: 126px; left: 12px; right: 12px; display: flex; width: auto; }
+body.touch #track-mode { bottom: auto; top: 48px; white-space: normal; max-width: 46vw; }
+body.touch #hud #tip { bottom: 84px; font-size: 13px; }
+body.touch .gi-status-strip { display: none; }
+@media (max-width: 560px) { body.touch #btn-gi, body.touch #btn-sun { display: none; } }
+@media (max-height: 420px) {
+  body.touch #drive-pedals button { width: 54px; height: 54px; }
+  body.touch #hud #tip { bottom: 74px; }
+  body.touch #drive-zone { height: 74%; }
+  body.touch .hydraulics { bottom: 118px; right: auto; max-width: 62vw; }
+}
+/* The phone play box: two rows of controls and one tip, nothing else. */
+@media (max-height: 280px) {
+  body.touch .hud-top-right .icon-btn { min-height: 28px; padding: 4px 9px; }
+  body.touch #geo { top: 40px; padding: 6px 8px; }
+  body.touch #geo-detail { display: none; }
+  body.touch #geo-title { margin-bottom: 5px; font-size: 10px; }
+  body.touch #geo button { min-height: 28px; padding: 3px 9px; }
+  body.touch .hud-bottom-left { top: 42px; }
+  body.touch .speed-num { font-size: 26px; }
+  body.touch .hydraulics { bottom: 58px; max-width: none; right: 12px; }
+  body.touch .hydraulics button { padding: 6px 8px; }
+  #hud.rig #tip { opacity: 0; }
+  body.touch #drive-pedals { bottom: 8px; gap: 6px; }
+  body.touch #drive-pedals button { width: 52px; height: 44px; border-radius: 10px; }
+  body.touch #hud #tip { bottom: 58px; padding: 4px 10px 4px 4px; font-size: 12px; }
+  body.touch #tip b { padding: 4px 7px; font-size: 11px; }
 }

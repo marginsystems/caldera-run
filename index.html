@@ -68,8 +68,10 @@
     </script>
     <!-- boot-landscape -->
     <div id="hud">
+      <!-- Left thumb. First, so every button on the screen lies above it. -->
+      <div id="drive-zone"></div>
       <section id="geo" aria-label="Geology station">
-        <strong id="geo-title">Stereo survey</strong>
+        <strong id="geo-title">Core hunt</strong>
         <div id="geo-detail"></div>
         <div class="geo-actions">
           <button id="geo-scan" type="button"><kbd>I</kbd> Scan</button>
@@ -95,12 +97,17 @@
 
       <!-- Top Right: Controls / Status -->
       <div class="hud-top-right">
-        <button class="icon-btn" id="btn-gi" title="Toggle Real 3-Bounce Diffuse GI (B)">
+        <button class="icon-btn rig-only" id="btn-gi" title="Toggle Real 3-Bounce Diffuse GI (B)">
           <span class="pill-dot on" id="gi-dot"></span>
           <span id="gi-label">GI 3B</span>
         </button>
-        <button class="icon-btn" id="btn-sun" title="Cycle Sun Lighting & Rebake GI (L)">
+        <button class="icon-btn rig-only" id="btn-sun" title="Cycle Sun Lighting & Rebake GI (L)">
           <span id="sun-label">LOW SUN</span>
+        </button>
+        <button class="icon-btn" id="btn-cam" title="Change camera (C)">
+          <span class="cam-icon">◎</span>
+          <span id="cam-label">Hero Chase</span>
+          <kbd>C</kbd>
         </button>
         <button class="icon-btn" id="btn-mute" title="Toggle Audio (M)">
           <span id="mute-label">MUTED</span>
@@ -108,22 +115,24 @@
         <button class="icon-btn" id="btn-pause" title="Pause Simulation (P)">
           <span id="pause-label">II</span>
         </button>
+        <button class="icon-btn" id="btn-rig" type="button" aria-pressed="false" title="Drive modes, wheel lift, recovery arms and readouts">Rig</button>
         <button class="icon-btn" id="btn-help" title="Controls & Pipeline Info (H)">?</button>
         <button class="icon-btn" id="btn-fs" title="Fullscreen">[ ]</button>
       </div>
 
       <!-- GI / Pipeline Telemetry Badge (subtle top-left sub-panel when toggled or in debug view) -->
-      <div class="gi-status-strip" id="gi-strip">
+      <div class="gi-status-strip rig-only" id="gi-strip">
         <span id="gi-stats">GI: 3-BOUNCE L1-SH · 36×10×56 PROBES</span>
       </div>
 
       <!-- Bottom Left: Speed, Gear, Live 8-Bar Suspension Travel -->
       <div class="hud-bottom-left">
-        <div class="hydraulics">
+        <div class="hydraulics rig-only">
           <button id="track-lift" type="button" aria-label="Switch AWD / ATD / ALL" >Q · AWD · 0% · Q + ↑↓</button>
           <button id="wheel-lift" type="button" aria-pressed="false" title="Tap Y for wheel lift or return. Hold Y + ↓ to extend, Y + ↑ to retract.">Y · Wheels 0% · ↑↓</button>
           <button id="jack-left" aria-pressed="false">Z · Left arm</button>
           <button id="jack-right" aria-pressed="false">X · Right arm</button>
+          <button id="recover" type="button">R · Recover</button>
         </div>
         <div id="track-mode" hidden>TRACK DRIVE · W/S PULL · A/D PIVOT</div>
         <div class="speed-block">
@@ -133,39 +142,38 @@
             <span class="speed-unit">KM/H</span>
           </div>
         </div>
-        <div class="travel-block">
-          <div class="travel-bars" id="travel-bars"></div>
-          <div class="travel-label">TRAVEL</div>
-        </div>
         <div class="boost-block">
           <div class="boost-track"><div class="boost-fill" id="boost-fill"></div></div>
           <div class="travel-label">BOOST</div>
         </div>
+        <div class="travel-block rig-only">
+          <div class="travel-bars" id="travel-bars"></div>
+          <div class="travel-label">TRAVEL</div>
+        </div>
       </div>
 
-      <!-- Bottom Center: Key Hints -->
+      <!-- Bottom Center: the keys to start with. H lists the rest. -->
       <div class="hud-bottom-center">
         <span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive</span>
         <span class="key-group"><kbd>Shift</kbd> Boost</span>
-        <span class="key-group"><kbd>Q</kbd> AWD / ATD / ALL</span>
-        <span class="key-group"><kbd>G</kbd> <span id="hint-guided">Guided</span></span>
+        <span class="key-group"><kbd>Space</kbd> Brake</span>
         <span class="key-group"><kbd>F</kbd> Fire</span>
-        <span class="key-group"><kbd>T</kbd> <span id="hint-slowmo">Slow-mo</span></span>
-        <span class="key-group"><kbd>B</kbd> Bounce</span>
-        <span class="key-group"><kbd>L</kbd> Sun</span>
-        <span class="key-group"><kbd>J</kbd> Showcase</span>
-        <span class="key-group"><kbd>V</kbd> Cinema</span>
+        <span class="key-group"><kbd>H</kbd> All controls</span>
+        <span class="key-group flag"><kbd>G</kbd> <span id="hint-guided">Guided on</span></span>
+        <span class="key-group flag"><kbd>T</kbd> <span id="hint-slowmo">Slow-mo on</span></span>
         <span class="key-group" style="display:none"><kbd>N</kbd> <span id="hint-giview">GI View</span></span>
-        <span class="key-group"><kbd>R</kbd> Reset</span>
       </div>
 
-      <!-- Bottom Right: Camera Mode -->
-      <div class="hud-bottom-right">
-        <button class="cam-pill" id="btn-cam" title="Cycle AAA Camera Mode (C)">
-          <span class="cam-icon">◎</span>
-          <span id="cam-label">Hero Chase</span>
-          <kbd>C</kbd>
-        </button>
+      <!-- The next rock to core, and one tip at a time for a first visit -->
+      <div id="goal" aria-hidden="true"><i></i><span>Rock <b id="goal-far"></b></span></div>
+      <div id="tip" role="status"><b></b><span></span></div>
+
+      <!-- Driving by thumb -->
+      <div id="drive-stick" aria-hidden="true"><i></i></div>
+      <div id="drive-pedals">
+        <button id="drive-fire" type="button">Fire</button>
+        <button id="drive-brake" type="button">Brake</button>
+        <button id="drive-boost" type="button">Boost</button>
       </div>
     </div>
 
@@ -177,6 +185,7 @@
           <button id="help-close">×</button>
         </div>
         <div class="help-body">
+          <p><strong>On a phone</strong> · Your left thumb drives: up to go, down to reverse, sideways to steer. Drag on the right to look around, and tap to fire. Rig opens the drive modes, wheel lift and recovery arms.</p>
           <p><strong>CR-07 · Mobile geology lab</strong> · 15.2 m hull · 23.04 t loaded · 300 kg sample capacity. On the roof, extend one jack, stow it after rolling onto a side, then deploy the lower jack.</p>
           <p><strong>Suspension</strong> · Press J to watch CR-07 lift and drive. Rapier updates the four steering wheels and four tracked bogies 120 times per second.</p>
           <p><strong>From CAD to Three.js</strong> · We modelled the moving parts in Open CASCADE and baked contact shading in Blender Cycles. Use the low camera to inspect the linkages.</p>

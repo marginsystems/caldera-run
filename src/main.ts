@@ -33,6 +33,9 @@ import {
 import { smoothstep } from './sim/math.ts';
 import { Patrols } from './world/patrols.ts';
 import { HudController } from './ui/hud.ts';
+import { DriveTouch } from './ui/driveTouch.ts';
+import { Guide } from './ui/guide.ts';
+import { parked } from './sim/parking.ts';
 import { CrawlerView, loadCrawlerAssets } from './vehicle/crawlerView.ts';
 import { DEFAULT_SKY, FADE_SECONDS, SkyBlend } from './gi/skyBlend.ts';
 import { terrainLighting } from './gi/terrainLighting.ts';
@@ -205,6 +208,14 @@ export async function main(resolveAsset: (url: string) => string,
     hud.setFlags(guided, slowmo, audio.muted, paused, cam.mode);
   };
 
+  const touch = new DriveTouch(() => {
+    if (!guided) return;
+    guided = false;
+    syncHudFlags();
+  }, () => fireRailgunPulse());
+  const guide = new Guide(lab.used);
+  const label = (key: string, text: string) => touch.on ? text : key + ' · ' + text;
+
   let take: Expedition | null = null;
   let restoreMachinery: (() => void) | undefined;
   let takeTracks: TireTrackSystem | undefined;
@@ -337,6 +348,16 @@ export async function main(resolveAsset: (url: string) => string,
   }
   lab.scan.addEventListener('click',scan);
   lab.collect.addEventListener('click',drill);
+  function recover(){
+    wheelRequest = 0;
+    leftJack=rightJack=false;
+    lab.close();
+    recoverCrawler(sim);
+    cam.snapTo(sim, stage.camera);
+  }
+  const recoverButton=document.getElementById('recover')!;
+  recoverButton.addEventListener('click',()=>{if(!take&&!paused)recover();recoverButton.blur();});
+  if(touch.on)recoverButton.textContent='Recover';
   window.addEventListener('keydown', (e) => {
     const code = e.code;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -389,6 +410,8 @@ export async function main(resolveAsset: (url: string) => string,
     }
 
     if (e.repeat) return;
+    // A key that works the rig opens its panel, so its state is on screen.
+    if (/^Key[QYZXBL]$/.test(code)) hud.toggleRig(true);
     if (code === 'KeyZ') toggleJack(0);
     if (code === 'KeyX') toggleJack(1);
     if (code === 'KeyF') {
@@ -409,11 +432,7 @@ export async function main(resolveAsset: (url: string) => string,
       cam.cycleMode();
       syncHudFlags();
     } else if (code === 'KeyR') {
-      wheelRequest = 0;
-      leftJack=rightJack=false;
-      lab.close();
-      recoverCrawler(sim);
-      cam.snapTo(sim, stage.camera);
+      recover();
     } else if (code === 'KeyP' || code === 'Escape') {
       paused = !paused;
       syncHudFlags();
@@ -490,11 +509,15 @@ export async function main(resolveAsset: (url: string) => string,
       camMode: cam.mode,
       researchPod: crawlerView.getResearchPodTelemetry(),
     }),
-    stepSim: (seconds: number, boost = false) => {
+    /** Step the physics without waiting for frames; `drive` stands in for the player's hands. */
+    stepSim: (seconds: number, boost = false, drive: Partial<ControlInput> = {}) => {
       const steps = Math.max(1, Math.round(seconds * 120));
       for (let i = 0; i < steps; i++) {
         patrols.step(1/120);
-        stepCrawler(sim, { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, sharedDrive, manualTravel, wheelLift:wheelRequest, leftJack,rightJack }, 1 / 120);
+        const held: ControlInput = { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, sharedDrive, manualTravel, wheelLift:wheelRequest, leftJack,rightJack, ...drive };
+        if (lab.busy || (sim.wheelLift < .001 && parked(held, Math.hypot(sim.vx, sim.vz)))) held.brake = held.sampleBrake = true;
+        stepCrawler(sim, held, 1 / 120);
+        lab.step(sim, 1 / 120);
         if (i % 4 === 0) {
           env.wake.update(sim, 4 / 120);
           dust.update(sim, 4 / 120);
@@ -634,12 +657,12 @@ export async function main(resolveAsset: (url: string) => string,
       }
       input.manualTravel = manualTravel;
       input.wheelLift = wheelRequest;
-      const fwd = Number(keys.has('KeyW') || (keys.has('ArrowUp') && !trimKeys.has('ArrowUp')))
+      const fwd = touch.throttle + Number(keys.has('KeyW') || (keys.has('ArrowUp') && !trimKeys.has('ArrowUp')))
         - Number(keys.has('KeyS') || (keys.has('ArrowDown') && !trimKeys.has('ArrowDown')));
-      const str = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-      input.throttle = fwd;
-      input.steer = str;
-      input.brake = keys.has('Space');
+      const str = touch.steer + (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+      input.throttle = Math.max(-1, Math.min(1, fwd));
+      input.steer = Math.max(-1, Math.min(1, str));
+      input.brake = keys.has('Space') || touch.pedals.brake;
       input.guided = guided;
       input.tracksDown = tracksDown;
       input.sharedDrive = sharedDrive;
@@ -648,25 +671,25 @@ export async function main(resolveAsset: (url: string) => string,
       input.fullLift=keys.has('KeyE');
       input.kneel=keys.has('KeyK') && !tracksDown ? .32 : 0;
       const limited = (manualTravel ?? 0) > .45 && Math.hypot(sim.vx, sim.vz) >= 3;
-      const label = 'Q · ' + (sharedDrive ? 'ALL 50/50' : tracksDown ? 'ATD' : 'AWD') + ' · ' + Math.round(sim.trackTravel * 100) + '%'
-        + (limited ? ' · SLOW TO LIFT' : ' · Q + ↑↓');
+      const mode = label('Q', (sharedDrive ? 'ALL 50/50' : tracksDown ? 'ATD' : 'AWD') + ' · ' + Math.round(sim.trackTravel * 100) + '%')
+        + (limited ? ' · SLOW TO LIFT' : touch.on ? '' : ' · Q + ↑↓');
       jackButtons.forEach((button, side) => {
         const on = side === 0 ? leftJack : rightJack;
         button.setAttribute('aria-pressed', String(on));
-        const text = (side === 0 ? 'Z · Left' : 'X · Right') + (on ? ' · Fold' : ' arm');
+        const text = (side === 0 ? label('Z', 'Left') : label('X', 'Right')) + (on ? ' · Fold' : ' arm');
         if (button.textContent !== text) button.textContent = text;
       });
-      if (lift.textContent !== label) lift.textContent = label;
-      lift.setAttribute('aria-label', 'Cycle drive · ' + label);
-      input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+      if (lift.textContent !== mode) lift.textContent = mode;
+      lift.setAttribute('aria-label', 'Cycle drive · ' + mode);
+      input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.pedals.boost;
       const restricted = wheelRequest > 0 && (input.kneel || input.boost || wheelLiftLimit(Math.hypot(sim.vx,sim.vz)) < 1);
-      const suffix = restricted ? ' · ' + (input.kneel || input.boost ? 'HOLD' : 'SLOW') : wheelRequest > 0 ? ' · CRAWL' : ' · ↑↓';
-      const height = 'Y · Wheels ' + Math.round(sim.wheelLift * 100) + '%' + suffix;
+      const suffix = restricted ? ' · ' + (input.kneel || input.boost ? 'HOLD' : 'SLOW') : wheelRequest > 0 ? ' · CRAWL' : touch.on ? '' : ' · ↑↓';
+      const height = label('Y', 'Wheels ' + Math.round(sim.wheelLift * 100) + '%') + suffix;
       if (wheelButton.textContent !== height) wheelButton.textContent = height;
       wheelButton.setAttribute('aria-pressed', String(wheelRequest > 0));
 
       const parkForScan=lab.on && !fwd && !str && !input.boost && Math.abs(sim.forwardSpeed)<1.4;
-      input.sampleBrake=lab.busy || parkForScan;
+      input.sampleBrake=lab.busy || parkForScan || (sim.wheelLift < .001 && parked(input, Math.hypot(sim.vx, sim.vz)));
       if(input.sampleBrake){
         input.throttle=input.steer=0;
         input.brake=true;
@@ -711,6 +734,7 @@ export async function main(resolveAsset: (url: string) => string,
     if (take) frameExpedition(stage.camera, active, clock);
     else cam.update(sim, stage.camera, rawDt, simTime);
     lab.sync(active,stage.camera,!take);
+    guide.update(sim, stage.camera, rawDt, lab, !take && !paused && cam.mode !== 'director', touch.on);
     sight.update(crawlerView, stage.camera, active, !take && !lab.on && !paused && cam.mode !== 'cab', viewDt);
     const heatLive = crawlerView.getHeatShimmerData();
     if (heatLive) stage.setEngineHeatVents(heatLive.vents, heatLive.heatStrength, heatLive.trailDir);

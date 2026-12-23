@@ -58,6 +58,8 @@ The [parametric recovery kit](./cad/build_recovery.py) exports to public/models/
 
 ## Explore the valley
 
+The orange marker points at the next rock worth coring. Drive up to it, stop when it says so, scan with **I** and drill with **O**. Below 1.2 m/s the brakes hold by themselves when you let go of the controls; faster than that, the crawler coasts. On a phone your left thumb drives and steers, with **Boost**, **Brake** and **Fire** on the right.
+
 Start in free roam. Drive with **WASD**, boost with **Shift**, recover with **R**, or switch on guided cruise with **G**. Keys **1–6** jump to canyon landmarks, **7** takes you into the highlands.
 
 Look for a patrol near Basalt Saddle and another in the highlands. They leave you alone unless hit. Aim with the mouse and wait for the range marker to show a rover. Click or press **F** to fire along the barrel. A red light warns that the scout is pursuing you. It closes to firing distance and tracks you for 22 seconds after the latest hit. Break line of sight behind a ridge, drive away, or land three hits to temporarily disable the rover. Incoming pulses knock the crawler around without ending your drive.
@@ -127,6 +129,9 @@ The seven [local samples](./public/audio) come from the ElevenLabs effects gener
 | Action | Keys |
 | --- | --- |
 | AWD / ATD / ALL | Q or drive selector |
+| Scan a rock, drill a core, open the lab | I, O, U |
+| Lift, arm, lighting and readout panel | Rig button, or any of its keys |
+| Phone | Left thumb drives and steers, buttons on the right, drag elsewhere to look, tap to fire |
 | Survey pulse | Aim with the pointer, click or press F. A hit alerts the rover. |
 | Drive, steer, brake, boost | WASD or arrows, Space, Shift |
 | Guided cruise, slow motion, seismic pulse | G, T, F |

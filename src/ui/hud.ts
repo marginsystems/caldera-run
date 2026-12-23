@@ -33,6 +33,7 @@ export class HudController {
   private readonly hintGuided = document.getElementById('hint-guided')!;
   private readonly hintSlowmo = document.getElementById('hint-slowmo')!;
   private readonly hintGiView = document.getElementById('hint-giview')!;
+  private readonly rigButton = document.getElementById('btn-rig')!;
   private readonly helpModal = document.getElementById('help-modal')!;
   private readonly bootOverlay = document.getElementById('boot-overlay')!;
   private readonly boostFillEl = document.getElementById('boost-fill')!;
@@ -63,6 +64,7 @@ export class HudController {
     document.getElementById('btn-mute')!.addEventListener('click', cb.onToggleMute);
     document.getElementById('btn-pause')!.addEventListener('click', cb.onTogglePause);
     document.getElementById('btn-cam')!.addEventListener('click', cb.onCycleCamera);
+    this.rigButton.addEventListener('click', () => { this.toggleRig(); this.rigButton.blur(); });
     document.getElementById('btn-help')!.addEventListener('click', () => this.toggleHelp());
     document.getElementById('help-close')!.addEventListener('click', () => this.helpModal.classList.add('hidden'));
     document.getElementById('btn-fs')!.addEventListener('click', () => {
@@ -77,6 +79,12 @@ export class HudController {
 
   toggleHelp(): void {
     this.helpModal.classList.toggle('hidden');
+  }
+
+  /** The full instrument panel: drive modes, wheel lift, arms, lighting and readouts. */
+  toggleRig(on = !this.hudRoot.classList.contains('rig')): void {
+    this.hudRoot.classList.toggle('rig', on);
+    this.rigButton.setAttribute('aria-pressed', String(on));
   }
 
   setCinemaMode(on: boolean): void {
@@ -117,6 +125,8 @@ export class HudController {
     const [left,right]=state.rapierRig.jacks;
     const roll=Math.round(state.roll*180/Math.PI);
     const recovery=Math.abs(roll)>45 || left.deployed || right.deployed || left.load>0 || right.load>0;
+    // Tipped over: bring up the recovery arms without being asked.
+    this.hudRoot.classList.toggle('tipped', recovery);
     const hideTracks = state.trackAssist <= 0 && !recovery;
     const hint=Math.abs(roll)>45&&Math.abs(roll)<145&&!left.deployed&&!right.deployed
       ? (roll<0?' · TAP Z':' · TAP X'):'';

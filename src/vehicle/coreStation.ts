@@ -17,7 +17,7 @@ const aqua=0x71fff0;
 
 export class CoreStation {
   readonly archive=new Archive();
-  private readonly used=this.archive.used;
+  readonly used=this.archive.used;
   private readonly axis=new T.Vector3(0,1,0);
   private readonly inventory=document.getElementById('geo-lab') as HTMLButtonElement;
   private readonly bar=document.getElementById('geo-progress')!;
@@ -47,6 +47,8 @@ export class CoreStation {
   private mode:'off'|'scan'|'run'|'report'='off';
   get busy(){return this.mode==='run'}
   get on(){return this.mode==='scan'||this.busy}
+  /** The drill can start right now. */
+  get ready(){return !this.collect.disabled}
   private readonly bores:BoreField;
   private readonly dust:ContactDustSystem;
   private readonly gravel:Gravel;
@@ -186,13 +188,13 @@ export class CoreStation {
     const parked=s.rapierRig.shell.tip.distanceTo(park)<=.001;
     const ready=parked&&scan&&target?.reachable&&this.locked>=.8&&stationary(s);
     this.inventory.disabled=this.busy;
-    const caption='U · Lab  '+this.used.size+' / '+this.archive.points+' pts';
+    const caption=(document.body.classList.contains('touch')?'':'U · ')+'Lab  '+this.used.size+' / '+this.archive.points+' pts';
     if(this.inventory.textContent!==caption)this.inventory.textContent=caption;
     this.collect.disabled=!ready;
     this.collect.hidden=!scan;
     this.scan.setAttribute('aria-pressed',String(scan));
     this.scan.toggleAttribute('disabled',this.busy);
-    let label='Stereo survey',detail=this.note||'Point the nose at exposed rock';
+    let label='Core hunt',detail=this.note||'Scan a rock, then drill it for points';
     let progress=0;
     if(scan){
       label=target?'Stereo · '+target.range.toFixed(1)+' m':'Searching';

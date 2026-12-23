@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview --port 5195",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test build/startup.test.mjs src/audio/driveMix.test.ts src/sim/sim.test.ts src/gi/bounceGI.test.ts src/gi/calderaBounce.test.ts src/camera/director.test.ts src/sim/expedition.test.ts src/world/shaderSafety.test.ts"
+    "test": "node --test build/startup.test.mjs src/audio/driveMix.test.ts src/sim/sim.test.ts src/gi/bounceGI.test.ts src/gi/calderaBounce.test.ts src/camera/director.test.ts src/sim/expedition.test.ts src/world/shaderSafety.test.ts src/sim/firstMinute.test.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
