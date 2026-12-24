@@ -170,7 +170,7 @@ The first cat walks about 30 metres ahead of the start, on the right, and may be
 
 ## Keep it working
 
-- Only relative paths, and no requests to other servers. A remix runs in a closed frame: no camera, no multiplayer server. Saves work: the arcade keeps `localStorage` for each game, so saved cores are there at the next visit in the same browser. Leave the `try` blocks in `src/sim/archive.ts`: where storage is missing, the game still runs and says that the cores are not saved.
+- Only relative paths for assets, and no requests to other servers. The `#maker` link in `index.html` is the one outbound link. A remix runs in a closed frame: no camera, no multiplayer server. Saves work: the arcade keeps `localStorage` for each game, so saved cores are there at the next visit in the same browser. Leave the `try` blocks in `src/sim/archive.ts`: where storage is missing, the game still runs and says that the cores are not saved.
 - New pictures: import them with `new URL('./name.webp', import.meta.url)`. Files in `public/` reach the build only through `build/startup.mjs`.
 - Phones get smaller copies and thumb controls. Add `?phone=1` to the address to try the copies.
 - These look unused but are needed: `public/models/scout.glb` (loaded even when cats replace it) and the hidden buttons in `index.html`.
@@ -185,4 +185,4 @@ A headless browser without a graphics card draws less than one picture a second,
 
 ## Credit
 
-`LICENSE` and every copyright line stay as they are, and so do the credits in `README.md` and the maker's name on the loading screen ("Margin Systems" in `index.html`). You may add your own name next to them, or leave it out. Name the source of anything you bring in.
+`LICENSE` and every copyright line stay as they are, and so do the credits in `README.md` and the maker's name on the loading screen ("Margin Systems" in `index.html`). You may add your own name next to them, or leave it out. Please also keep the line "Built by Mergestorm" on the loading screen (`#maker` in `index.html`) and put your own name beside it. Name the source of anything you bring in.

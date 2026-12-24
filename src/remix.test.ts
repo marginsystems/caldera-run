@@ -23,3 +23,12 @@ test('REMIX.md and the config file name the same values', () => {
   assert.deepEqual([...inGuide].filter(n => !inConfig.includes(n)), [], 'named in the guide, missing in the config');
   assert.deepEqual(inConfig.filter(n => !inGuide.has(n)), [], 'in the config, missing in the guide');
 });
+
+test('the loading screen says who built the game and links there', () => {
+  const page = readFileSync(new URL('index.html', root), 'utf8');
+  const screen = page.slice(page.indexOf('<div id="boot-overlay">'), page.indexOf('<script>'));
+  const maker = screen.match(/<a id="maker"[^>]*>[\s\S]*?<\/a>/)?.[0];
+  assert.ok(maker, '#maker is gone from the loading screen in index.html');
+  assert.equal(maker.replace(/<[^>]*>/g, ''), 'Built by Mergestorm');
+  assert.match(maker, /href="https:\/\/mergestorm\.ai\//);
+});

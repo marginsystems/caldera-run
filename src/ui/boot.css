@@ -83,6 +83,17 @@ body { margin: 0; background: #121311 }
 #boot-overlay:is(.failed,.slow) #boot-retry { display: flex }
 #boot-overlay.failed #boot-status, #boot-overlay.failed .boot-slow { display: none }
 #boot-overlay:not(.failed) .boot-error { display: none }
+#maker {
+  display: block;
+  width: fit-content;
+  margin-top: 1.8vh;
+  color: #cbc7bd;
+  font-size: max(12px, 1em);
+  font-weight: 400;
+  text-decoration: none;
+  pointer-events: auto; /* still during the fade: see hideBoot() */
+}
+#maker:hover { color: #fff9ed }
 @media (max-width: 590px) {
   #boot-overlay { letter-spacing: .04em }
   .boot-brand { letter-spacing: .09em }
@@ -93,6 +104,10 @@ body { margin: 0; background: #121311 }
 @media (max-height: 460px) {
   #boot-overlay { padding: 16px 5vw 16px 65px }
   .boot-title { margin-bottom: 2vh }
+  #maker { margin-bottom: 6px } /* clear of the home bar of a phone on its side */
+}
+@media (max-height: 240px) {
+  #boot-overlay:is(.failed,.slow) #maker { display: none } /* the message needs the room */
 }
 @media (prefers-reduced-motion: reduce) {
   #boot-overlay::before, #boot-status::before { animation: none }

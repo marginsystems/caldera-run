@@ -75,6 +75,8 @@ export class HudController {
 
   hideBoot(): void {
     this.bootOverlay.classList.add('done');
+    // One frame late: a click made on the credit while the first frame compiled arrives only now, and must open the link instead of firing.
+    requestAnimationFrame(() => { this.bootOverlay.inert = true; });
   }
 
   toggleHelp(on = this.helpModal.classList.contains('hidden')): void {

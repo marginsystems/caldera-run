@@ -34,6 +34,8 @@
           <span class="boot-error" role="alert">Startup failed. Check your connection and WebGL support.</span>
           <span class="boot-slow">Still waiting for data</span>
         </div>
+        <!-- The arcade's frame cannot open a tab, so there the page around it does. -->
+        <a id="maker" href="https://mergestorm.ai/?utm_source=caldera-run&amp;utm_medium=game&amp;utm_campaign=built-by" target="_blank" rel="noopener" onclick="if (window.OWA?.open?.(this.href)) event.preventDefault()">Built by <b>Mergestorm</b></a>
       </div>
     </div>
 
