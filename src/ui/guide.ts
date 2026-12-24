@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
 import { terrainMeshHeightAt } from '../sim/worldLayout.ts';
@@ -12,10 +13,10 @@ const ABOVE = 34;         // px the label needs above the diamond
 type Tip = { key: string; touch: string; text: string };
 
 const TIPS: Record<Step, Tip> = {
-  drive: { key: 'W A S D', touch: 'Left thumb', text: 'Drive to the marked rock' },
-  scan: { key: 'I', touch: 'Scan', text: 'Stop here and scan the rock' },
+  drive: { key: 'W A S D', touch: 'Left thumb', text: REMIX.texts.driveTip },
+  scan: { key: 'I', touch: 'Scan', text: REMIX.texts.scanTip },
   closer: { key: 'W', touch: 'Left thumb', text: 'Aim at the rock and roll closer' },
-  drill: { key: 'O', touch: 'Drill core', text: 'Hold still, then drill a core' },
+  drill: { key: 'O', touch: 'Drill core', text: REMIX.texts.drillTip },
   back: { key: 'S', touch: 'Left thumb', text: 'Back up a little' },
   tipped: { key: 'R', touch: 'Recover', text: 'Tipped over. Get back on your wheels' },
   stuck: { key: 'R', touch: 'Recover', text: 'Stuck? Get back on the road' },

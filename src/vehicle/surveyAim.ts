@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import { Raycaster, Vector2, Vector3, type PerspectiveCamera } from 'three';
 import type { Trace } from '../fx/turretFx.ts';
 import type { CrawlerView } from './crawlerView.ts';
@@ -45,7 +46,7 @@ export class SurveyAim {
     camera.updateMatrixWorld();
     this.ray.setFromCamera(this.pointer,camera);
     const {origin:o,direction:d}=this.ray.ray;
-    this.point.copy(o).addScaledVector(d,this.trace(o,d)?.distance ?? 195);
+    this.point.copy(o).addScaledVector(d,this.trace(o,d)?.distance ?? REMIX.pulse.range);
     view.hullGroup.worldToLocal(this.point).sub(view.turretGroup.position);
     const yaw = Math.atan2(this.point.x, this.point.z);
     const pivot = view.barrelPivot.position;
@@ -59,13 +60,13 @@ export class SurveyAim {
     o.set(0,.02,2.48).applyMatrix4(barrel.matrixWorld);
     d.set(0,0,1).transformDirection(barrel.matrixWorld);
     const hit = this.trace(o,d);
-    this.ray.ray.at(hit?.distance ?? 195,this.point).project(camera);
+    this.ray.ray.at(hit?.distance ?? REMIX.pulse.range,this.point).project(camera);
     if(Math.abs(this.point.x)>1 || Math.abs(this.point.y)>1 || Math.abs(this.point.z)>1) return;
     this.mark.hidden=false;
     this.mark.style.left=(50+50*this.point.x)+'%';
     this.mark.style.top=(50-50*this.point.y)+'%';
     const rover = hit?.target !== undefined;
     this.mark.style.color = rover ? '#ffbd71' : '';
-    this.mark.textContent = hit ? (rover ? 'ROVER · ' : '') + Math.round(hit.distance)+' m' : '—';
+    this.mark.textContent = hit ? (rover ? REMIX.patrols.name + ' · ' : '') + Math.round(hit.distance)+' m' : '—';
   }
 }

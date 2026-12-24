@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import {BasaltContacts} from './basaltContacts.ts';
 import {Vector3} from 'three';
 import {Shell,shellGroups,attach,segment,mount,Struts} from './shell.ts';
@@ -115,7 +116,7 @@ export const payloadKg = {
   chassis:2800, powerAndCooling:3600, guardsAndJacks:1100,
 };
 export const RAPIER_RIG_SPEC = {
-  gravityY: -13.6,
+  gravityY: -REMIX.drive.gravity,
   substepDt: 1 / 120,
   hullMass: Object.values(payloadKg).reduce((a,b)=>a+b,0),
   hullComY: -0.12,
@@ -152,15 +153,15 @@ export const RAPIER_RIG_SPEC = {
   bogiePitchStiffness: 2600,
   bogiePitchDamping: 1900,
   // Drive & steering targets (snappy, exhilarating 60-75 km/h nominal, 95-110 km/h Shift overdrive boost!):
-  maxDriveSpeed: 21.8, // ~78 km/h nominal top speed
-  maxBoostSpeed: 31.5, // ~113 km/h overdrive boost!
-  maxReverseSpeed: 10.5,
-  wheelDriveMaxTorque: 175000, // N*m per corner wheel -> crisp 0->65 km/h acceleration & effortless hill climbs!
-  wheelBoostMaxTorque: 265000, // N*m per corner wheel on Shift boost -> launches cleanly off crests!
+  maxDriveSpeed: REMIX.drive.topSpeed,
+  maxBoostSpeed: REMIX.drive.boostSpeed,
+  maxReverseSpeed: REMIX.drive.reverseSpeed,
+  wheelDriveMaxTorque: REMIX.drive.torque, // N*m per corner wheel -> crisp 0->65 km/h acceleration & effortless hill climbs!
+  wheelBoostMaxTorque: REMIX.drive.boostTorque, // N*m per corner wheel on Shift boost -> launches cleanly off crests!
   wheelBrakeMaxTorque: 165000,
   bogieDriveThrust: 45000, // N tangential caterpillar thrust per grounded bogie
   bogieBoostThrust: 80000,
-  boostJetThrust: 108000, // N rear overdrive thruster push matching visual exhaust plumes!
+  boostJetThrust: REMIX.drive.boostThrust, // N rear overdrive thruster push matching visual exhaust plumes!
 } as const;
 
 export interface RapierWheelRig {

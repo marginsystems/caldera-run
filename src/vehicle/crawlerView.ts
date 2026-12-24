@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import {whips,turretMount} from '../sim/shell.ts';
 import { Pilot } from './pilot.ts';
 import { AftHardware } from './aftHardware.ts';
@@ -211,7 +212,7 @@ function composeLateralLinkMatrix(
 
 const WHEEL_MATERIAL_COLORS: Record<string, { color: number; roughness: number; metalness: number }> = {
   // Dusty charcoal-grey volcanic rubber + pale ochre dust packed into tread grooves (Basalt Run tire readability!)
-  TireRubber: { color: 0x353430, roughness: 0.90, metalness: 0.03 },
+  TireRubber: { color: REMIX.colors.tyres, roughness: 0.90, metalness: 0.03 },
   TireTreadDust: { color: 0x615546, roughness: 0.94, metalness: 0.02 },
   RimTitanium: { color: 0x767c84, roughness: 0.44, metalness: 0.80 },
   HubDarkSteel: { color: 0x2a2e33, roughness: 0.50, metalness: 0.74 },
@@ -471,11 +472,11 @@ function patchGltfMaterials(
         }
       }
       if (m.name === 'HullArmorLight') {
-        m.color.setHex(0xe8e6d9);
+        m.color.setHex(REMIX.colors.hull);
       } else if (m.name === 'HullArmorMid') {
-        m.color.setHex(0xbabdb7);
+        m.color.setHex(REMIX.colors.hullSecond);
       } else if (m.name === 'HullSignalRed') {
-        m.color.setHex(0xe4461b);
+        m.color.setHex(REMIX.colors.hullAccent);
       } else if (m.name === 'SpringSteel') {
         // Satin matte dark powder-coated spring steel (ZERO specular white sparkle beads on coils!)
         m.color.setHex(0x25292e);

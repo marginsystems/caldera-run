@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import * as THREE from 'three';
 export type Trace = (origin: THREE.Vector3, direction: THREE.Vector3) =>
   { distance: number; normal: THREE.Vector3; target?: number } | null;
@@ -21,7 +22,7 @@ const additive = { transparent:true, depthWrite:false, blending:THREE.AdditiveBl
 function makeShot(group: THREE.Group, map: THREE.Texture) {
   const tracer = new THREE.CylinderGeometry(1,1,1,10);
   const core = new THREE.MeshBasicMaterial({...additive, color:new THREE.Color(3,6,7)});
-  const sheath = new THREE.MeshBasicMaterial({...additive, color:0x39bfff});
+  const sheath = new THREE.MeshBasicMaterial({...additive, color:REMIX.pulse.beamColor});
   const beams = [-.22,.22].map(side => {
     const mesh = new THREE.Mesh(tracer,core);
     const halo = new THREE.Mesh(tracer,sheath);
@@ -49,7 +50,7 @@ function makeShot(group: THREE.Group, map: THREE.Texture) {
 // Cooldown is 380 ms. Two slots let dust from the previous strike settle.
 export class TurretPulseFx {
   readonly group = new THREE.Group();
-  private readonly light = new THREE.PointLight(0x82dbff,0,16,2);
+  private readonly light = new THREE.PointLight(REMIX.pulse.flashColor,0,16,2);
   private readonly map = softSpot();
   private readonly shots = [new THREE.Group(), new THREE.Group()].map(g => {
     g.visible = false;
@@ -68,7 +69,7 @@ export class TurretPulseFx {
     const shot = this.shots[this.next++ % this.shots.length];
     const h = trace(o,direction);
     shot.hit = !!h;
-    shot.end.copy(o).addScaledVector(direction,h?.distance ?? 195);
+    shot.end.copy(o).addScaledVector(direction,h?.distance ?? REMIX.pulse.range);
     shot.age = 0;
     shot.group.visible = true;
     for (const {mesh,side,start} of shot.beams) {
@@ -76,7 +77,7 @@ export class TurretPulseFx {
       mesh.quaternion.setFromUnitVectors(up,shot.end.clone().sub(start).normalize());
     }
     this.light.position.copy(o);
-    this.light.color.setHex(0x82dbff);
+    this.light.color.setHex(REMIX.pulse.flashColor);
     this.light.intensity = 75;
     if (h) {
       const n = h.normal;
@@ -118,7 +119,7 @@ export class TurretPulseFx {
     if (t<0) this.light.intensity = 75*(t/travel)**2;
     const impact = s.hit && t>=0;
     if (impact && t<.19) {
-      this.light.color.setHex(0xffbc76);
+      this.light.color.setHex(REMIX.pulse.hitColor);
       this.light.position.copy(s.surface);
       this.light.intensity = 235*(1-t/.19)**3;
     }

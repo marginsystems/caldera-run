@@ -1,7 +1,8 @@
+import { REMIX } from '../remix.config.ts';
 import { SUN_PRESETS, type SunPreset } from './bounceGI.ts';
 
 // Keep the baked terrain and probe channel order intact.
-export const DEFAULT_SKY = 1; // Cobalt Dusk
+export const DEFAULT_SKY: number = REMIX.sky.start;
 export const FADE_SECONDS = 3.2;
 export type Weights = [number, number, number];
 export function ease(t: number) {

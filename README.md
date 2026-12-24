@@ -120,6 +120,10 @@ Press **M** to enable sound, then **J** to hear the crawler lift before it moves
 
 The seven [local samples](./public/audio) come from the ElevenLabs effects generated for the expedition film. The five loops have crossfaded seams. The brake and latch play on braking and hard landings. The browser loads the samples on first unmute and mixes them with Web Audio synthesis. No API key or external audio service is needed.
 
+## Remix it
+
+Tell your agent "remix this game, but make the patrol rovers cats". [REMIX.md](./REMIX.md) shows how the game is built, how to swap things and what each value in [remix.config.ts](./src/remix.config.ts) does. Remixes get their own page on the arcade: [remix Caldera Run](https://openwebarcade.com/games/caldera-run/remix).
+
 ## Try a first change
 
 - **Direct a shot.** Change the eye or focus offsets in [expeditionCamera.ts](./src/camera/expeditionCamera.ts) and press J. The [expedition test](./src/sim/expedition.test.ts) checks terrain clearance and tire framing at two playback rates.

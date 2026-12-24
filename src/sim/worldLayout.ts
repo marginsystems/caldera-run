@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import { clamp, fbm2, hash2, lerp, ridgedFbm2, smoothstep } from './math.ts';
 
 export const TERRAIN_MESH_SPEC = {
@@ -659,7 +660,7 @@ function buildWorldBoulders(): { boulders: WorldBoulder[]; grid: Map<number, Wor
   const boulders: WorldBoulder[] = [];
   const grid = new Map<number, WorldBoulder[]>();
   const nTmp: [number, number, number] = [0, 1, 0];
-  const targetCount = 2800;
+  const targetCount = REMIX.world.rocks;
 
   for (let i = 0; i < targetCount * 3 && boulders.length < targetCount; i++) {
     const rz = lerp(-200, 185, hash2(i, 101));

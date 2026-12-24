@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import {shellGroups} from '../sim/shell.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as T from 'three';
@@ -67,13 +68,13 @@ class Patrol {
   strike() {
     if(this.offline>0) return;
     this.decisionTime=0;
-    if (++this.hits >= 3) {
-      this.offline=15;
+    if (++this.hits >= REMIX.patrols.hitsToDisable) {
+      this.offline=REMIX.patrols.offlineSeconds;
       this.alert=this.hits=0;
       return;
     }
-    if(!this.alert) this.cooldown=1.25;
-    this.alert=22;
+    if(!this.alert) this.cooldown=REMIX.patrols.firstShotDelay;
+    this.alert=REMIX.patrols.alertSeconds;
     this.reverse=this.stuck=0;
   }
 
@@ -100,7 +101,7 @@ class Patrol {
       this.speed=this.turn=0;
       return;
     }
-    if(!this.alert && distance<16) {
+    if(!this.alert && distance<REMIX.patrols.shyDistance) {
       this.goalX=2*p.x-this.player.x;
       this.goalZ=2*p.z-this.player.z;
       this.rethink=0;
@@ -138,7 +139,7 @@ class Patrol {
     }
     const v=this.body.linvel();
     this.turn=clamp(error*2.4,-1.65,1.65);
-    this.speed=(this.alert ? 12 : 5.5)*Math.max(0,Math.cos(error))*
+    this.speed=(this.alert ? REMIX.patrols.huntSpeed : REMIX.patrols.roamSpeed)*Math.max(0,Math.cos(error))*
       (this.alert ? clamp((distance-11)/9,0,1) : 1);
     if(this.speed>2 && Math.hypot(v.x,v.z)<.8) this.stuck+=dt;
     else this.stuck=0;
@@ -158,8 +159,8 @@ class Patrol {
     this.readBody();
     const {articulate,lamp}=this.model;
     if(this.offline) lamp.color.setRGB(.04,.04,.04);
-    else if(this.alert) lamp.color.setRGB(5,.035,.01);
-    else lamp.color.setRGB(.55,1.7,1.4);
+    else if(this.alert) lamp.color.setRGB(...REMIX.patrols.huntLight);
+    else lamp.color.setRGB(...REMIX.patrols.calmLight);
     articulate(this.suspension);
   }
 
@@ -170,7 +171,7 @@ class Patrol {
     const p=this.player;
     const distance=Math.hypot(p.x-chassis.position.x,p.z-chassis.position.z);
     this.offline=Math.max(0,this.offline-dt);
-    this.alert=distance>195 ? 0 : Math.max(0,this.alert-dt);
+    this.alert=distance>REMIX.patrols.giveUpDistance ? 0 : Math.max(0,this.alert-dt);
     if(!this.alert) this.hits=0;
     // Navigation at 15 Hz, suspension and traction every physics substep.
     this.decisionTime-=dt;
@@ -195,13 +196,13 @@ class Patrol {
       undefined,undefined,undefined,this.body);
     // A ridge, rock or structure between the gun and the crawler blocks fire.
     if(!hit || !(hit.collider.collisionGroups() & 0x0006_0000)) return;
-    this.cooldown=2.4;
+    this.cooldown=REMIX.patrols.reload;
     this.fx.fireFromTurret(gun,()=>({
       distance:Math.max(.05,hit.timeOfImpact-2.48),normal:new T.Vector3().copy(hit.normal),
     }));
     this.sound();
     const hull=p.rapierRig.hullBody;
-    hull.applyImpulse(this.axis.multiplyScalar(.62*hull.mass()),true);
+    hull.applyImpulse(this.axis.multiplyScalar(REMIX.patrols.push*hull.mass()),true);
     p.cameraImpulse=Math.max(p.cameraImpulse,.8);
   }
 }
@@ -212,7 +213,7 @@ export class Patrols {
   private readonly player: CrawlerState;
   constructor(player:CrawlerState, sound:()=>void, asset:T.Group, seed=0) {
     this.player=player;
-    this.units=[new Patrol(player,103,34,0xd37932,sound,asset,seed),new Patrol(player,455,95,0x7498a3,sound,asset,seed)];
+    this.units=REMIX.patrols.units.map(u=>new Patrol(player,u.z,u.radius,u.color,sound,asset,seed));
     player.rapierRig.beforeWorldStep=dt=>{ for(const unit of this.units) unit.physics(dt); };
     for(const unit of this.units) this.group.add(unit.model.chassis,unit.fx.group);
   }
@@ -220,7 +221,7 @@ export class Patrols {
   // Same first solid surface for pointer, barrel sight and shot. Ignore CR-07 itself.
   readonly trace:Trace = (origin,direction) => {
     const hit=this.player.rapierRig.world.castRayAndGetNormal(
-      new RAPIER.Ray(origin,direction),195,true,undefined,shellGroups);
+      new RAPIER.Ray(origin,direction),REMIX.pulse.range,true,undefined,shellGroups);
     if(!hit) return null;
     const index=this.units.findIndex(u=>u.body.handle===hit.collider.parent()?.handle);
     return {distance:hit.timeOfImpact,normal:new T.Vector3().copy(hit.normal),

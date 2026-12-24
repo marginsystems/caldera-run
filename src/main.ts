@@ -1,3 +1,4 @@
+import { REMIX } from './remix.config.ts';
 import {loadStone} from './world/stone.ts';
 import {loadSteel} from "./vehicle/steel.ts";
 import {CoreStation} from './vehicle/coreStation.ts';
@@ -132,11 +133,12 @@ export async function main(resolveAsset: (url: string) => string,
   const motes = new AmbientMotesSystem(320);
   stage.scene.add(motes.points);
 
-  const sim = createCrawlerState(152, true);
+  const sim = createCrawlerState(REMIX.world.startZ, true);
   const cam = new CinematicCamera(canvas);
   const audio = new CrawlerAudio();
 
   const alert = document.getElementById('patrol-alert')!;
+  alert.textContent = REMIX.patrols.alertText;
   const patrols = new Patrols(sim, () => audio.playRailgun(), scoutAsset.scene, Math.floor(Math.random()*0x100000000));
   stage.scene.add(patrols.group);
   const keys = new Set<string>();
@@ -183,7 +185,7 @@ export async function main(resolveAsset: (url: string) => string,
   const sight = new SurveyAim(canvas, () => fireRailgunPulse(), patrols.trace);
   let lastPulseAt = -10;
   const fireRailgunPulse = () => {
-    if (paused || take || lab.on || cam.mode === 'cab' || simTime - lastPulseAt < 0.38) return;
+    if (paused || take || lab.on || cam.mode === 'cab' || simTime - lastPulseAt < REMIX.pulse.reload) return;
     lastPulseAt = simTime;
     const shot = turretFx.fireFromTurret(crawlerView.barrelPivot, patrols.trace);
     patrols.strike(shot.target);
@@ -479,10 +481,10 @@ export async function main(resolveAsset: (url: string) => string,
       hud.toggleCinemaMode();
     } else if (/^Digit[1-7]$/.test(code) && !paused) {
       guided = false;
-      const zones = [130,62,-12,-78,-132,-176,540];
+      const zones = REMIX.world.landmarks;
       lab.close();
       wheelRequest = 0;
-      teleportCrawlerToZ(sim, zones[Number(code.slice(5))-1]);
+      teleportCrawlerToZ(sim, zones[Number(code.slice(5))-1]!);
       tracks.reset();
       cam.snapTo(sim, stage.camera);
       syncHudFlags();
@@ -681,7 +683,7 @@ export async function main(resolveAsset: (url: string) => string,
       motes.update(take.state.x, take.state.y, take.state.z, t);
       canvas.style.opacity = String(smoothstep(0, .55, t) * (1 - smoothstep(29, TAKE_SECONDS, t)));
     } else if (!paused) {
-      const timeScale = slowmo ? 0.28 : 1.0;
+      const timeScale = slowmo ? REMIX.drive.slowMotion : 1.0;
       const dt = rawDt * timeScale;
       viewDt = dt;
       simTime += dt;

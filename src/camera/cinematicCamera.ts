@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import { directorPose, SWEEP_SECONDS } from './director.ts';
 import * as THREE from 'three';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
@@ -161,9 +162,9 @@ export class CinematicCamera {
     const inGallery = smoothstep(34, 24, Math.abs(state.z + 23));
 
     if (this.mode === 'chase') {
-      dist = lerp(24.0, 17.6, inGallery) * this.zoomSmooth;
+      dist = lerp(REMIX.camera.distance, 17.6, inGallery) * this.zoomSmooth;
       const boostFov = state.boosting ? 5.8 : 0;
-      targetFov = lerp(37, 45, inGallery) + clamp(Math.abs(state.forwardSpeed) * 0.16, 0, 4.4) + boostFov;
+      targetFov = lerp(REMIX.camera.fov, 45, inGallery) + clamp(Math.abs(state.forwardSpeed) * 0.16, 0, 4.4) + boostFov;
       if (inGallery > 0.25 && this.idleSinceDrag > 1.6) {
         this.targetYawOffset = lerp(this.targetYawOffset, 0.34, Math.min(1, safeDt * 1.6));
         this.targetPitchOffset = lerp(this.targetPitchOffset, 0.14, Math.min(1, safeDt * 1.6));

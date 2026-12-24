@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../sim/math.ts';
 import {
@@ -29,41 +30,26 @@ export interface SunPreset {
 export const SUN_PRESETS: readonly SunPreset[] = [
   {
     id: 'mars-dusk',
-    label: 'MARS DUSK',
+    ...REMIX.sky.presets[0],
     // Dark, moody Martian-volcanic dusk: crisp burnt rust-amber sunlight cutting across deep
     // cool indigo-slate basalt shadows with dramatic atmospheric contrast (ZERO bright washout!)
     dir: normalize3(0.46, 0.45, -0.76),
-    sunColor: [1.0, 0.72, 0.52],
-    sunIntensity: 3.65,
-    skyZenith: [0.08, 0.14, 0.25],
-    skyHorizon: [0.46, 0.28, 0.22],
-    fogColor: [0.35, 0.23, 0.20],
     airStrength: 0.78,
     airSunset: 0.64,
   },
   {
     id: 'cobalt-twilight',
-    label: 'COBALT DUSK',
+    ...REMIX.sky.presets[1],
     // Deep cold blue-slate off-world twilight: crisp steel-blue highlights & moody indigo canyon haze
     dir: normalize3(0.58, 0.36, -0.73),
-    sunColor: [0.76, 0.86, 1.0],
-    sunIntensity: 2.95,
-    skyZenith: [0.05, 0.09, 0.18],
-    skyHorizon: [0.22, 0.30, 0.40],
-    fogColor: [0.18, 0.25, 0.34],
     airStrength: 0.78,
     airSunset: 0.12,
   },
   {
     id: 'overcast-steppe',
-    label: 'BASALT STEPPE',
+    ...REMIX.sky.presets[2],
     // Moody dark overcast Basalt Run steppe: cool charcoal shadows & muted desert dust
     dir: normalize3(-0.48, 0.56, -0.67),
-    sunColor: [0.96, 0.88, 0.78],
-    sunIntensity: 2.90,
-    skyZenith: [0.16, 0.21, 0.27],
-    skyHorizon: [0.46, 0.45, 0.42],
-    fogColor: [0.38, 0.37, 0.35],
     airStrength: 0.52,
     airSunset: 0.16,
   },

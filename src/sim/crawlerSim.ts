@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import {whips,whipReach} from './shell.ts';
 import cadManifest from '../vehicle/cadManifest.json' with { type: 'json' };
 import { clamp, lerp, stepSpring, wrapAngle, type SpringAxis } from './math.ts';
@@ -490,7 +491,7 @@ export function slewTurret(s: CrawlerState, yaw: number, pitch: number, dt: numb
 
 export function triggerTurretRecoil(state: CrawlerState, axis: {x:number; y:number; z:number}): void {
   const hull = state.rapierRig.hullBody;
-  const kick = -hull.mass() * .48;
+  const kick = -hull.mass() * REMIX.pulse.recoil;
   const com = hull.worldCom();
   hull.applyImpulseAtPoint({x: axis.x * kick, y: axis.y * kick, z: axis.z * kick},
     {x: com.x, y: com.y + 1.45, z: com.z}, true);
@@ -666,7 +667,7 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
     steerInput = clamp(-err * 2.1 + state.yawRate * 0.35, -1, 1);
 
     const inGallery = Math.abs(state.z + 23) < 34;
-    const targetSpeed = inGallery ? 14.8 : 16.0 - Math.abs(err) * 4.0;
+    const targetSpeed = inGallery ? 14.8 : REMIX.drive.cruiseSpeed - Math.abs(err) * 4.0;
     throttle = clamp((targetSpeed - state.forwardSpeed) * 0.42 + 0.46, -0.3, 1.0);
   } else if (input.guided) {
     throttle = 0;
@@ -677,10 +678,10 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
   const wantsBoost = Boolean(input.boost) && !brake && !input.guided && throttle >= 0;
   if (wantsBoost && state.boostFuel > 0.04) {
     state.boosting = true;
-    state.boostFuel = Math.max(0, state.boostFuel - dt * 0.36);
+    state.boostFuel = Math.max(0, state.boostFuel - dt * REMIX.drive.boostDrain);
   } else {
     state.boosting = false;
-    state.boostFuel = Math.min(1, state.boostFuel + dt * 0.22);
+    state.boostFuel = Math.min(1, state.boostFuel + dt * REMIX.drive.boostRefill);
   }
 
   // Full leverage to 2 m/s, fading to ordinary drive by 5 m/s. Needs track contact.

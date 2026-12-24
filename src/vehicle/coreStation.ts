@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import {inRack,RACK} from '../sim/rack.ts';
 import {makeCore} from '../world/stone.ts';
 import {Archive} from '../sim/archive.ts';
@@ -204,7 +205,7 @@ export class CoreStation {
     if(scan){
       label=target?'Stereo · '+target.range.toFixed(1)+' m':'Searching';
       detail=!parked?'Waiting for drill to stow':!target?'Look for rocks ahead in the valley':!target.reachable?'Move closer and center the rock':
-        !stationary(s)?'Brake on steady ground':ready?'Both cameras locked · 35% bonus chance':'Matching left and right views';
+        !stationary(s)?'Brake on steady ground':ready?'Both cameras locked · '+Math.round(100*REMIX.cores.finds[2].upTo)+'% bonus chance':'Matching left and right views';
       progress=phase(this.locked,0,.8);
     }else if(this.busy){
       label=phases.filter(([start])=>this.time>=start).at(-1)![1];

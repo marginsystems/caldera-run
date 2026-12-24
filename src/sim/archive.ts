@@ -1,10 +1,11 @@
+import { REMIX } from '../remix.config.ts';
 import {hash2} from './math.ts';
 import {Vector3} from 'three';
 import {assay,discovery,type Target} from './coreLab.ts';
 import {getWorldBoulders} from './worldLayout.ts';
 
 const prefix='cr07.lab.v1.';
-const finds=[0,.05,.15,.35].map(discovery);
+const finds:ReturnType<typeof discovery>[]=REMIX.cores.finds.map(({name,points})=>({name,points}));
 export const types=finds.map(f=>f.name);
 export function sector(z:number){
   return z>290?'Highlands':z>96?'Basalt Saddle':z>25?'Archway':z> -45?'Spillway Gallery':

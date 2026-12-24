@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { lateMaps, payloadMaps, shrink } from './phone.mjs';
@@ -100,7 +101,7 @@ export function startup() {
       if (!production) {
         const paths = [...models.map(n => 'models/' + n), ...maps.map(n => 'textures/' + n)];
         for (const path of paths) {
-          this.addWatchFile('public/' + path);
+          this.addWatchFile(resolve('public/' + path)); // Vite takes a relative path for an import
           files.push({ path, url: './' + path, bytes: readFileSync('public/' + path).length, late: path === late });
         }
         phone.push(...files); // Development serves the originals to everyone.

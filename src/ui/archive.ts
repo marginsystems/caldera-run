@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import * as T from 'three';
 import {Archive,sector,types,type Specimen} from '../sim/archive.ts';
 import {getWorldBoulders,terrainHeightAt,WORLD_BOUNDS} from '../sim/worldLayout.ts';
@@ -62,8 +63,9 @@ function viewer(canvas:HTMLCanvasElement){
     core.mapLength(length,r.id);
     core.mesh.material.color.set(0xb2a59a).multiplyScalar(.85+r.chemistry.silica*.006);
     core.mesh.material.color.b*=1-r.chemistry.iron*.014;
-    const platinum=r.bonus.name==='Rare · platinum', black=r.bonus.name==='Chromite';
-    grains.count=r.bonus.name==='Clean core'?0:platinum?14:black?36:58;
+    const [rare,dark,,clean]=REMIX.cores.finds;
+    const platinum=r.bonus.name===rare.name, black=r.bonus.name===dark.name;
+    grains.count=r.bonus.name===clean.name?0:platinum?14:black?36:58;
     grains.material.color.set(platinum?0xf8eee2:black?0x24232a:0x9baf4c);
     grains.material.metalness=platinum ? .68 : black ? .32 : .02;
     grains.material.roughness=black ? .46 : .26;
@@ -165,7 +167,7 @@ export function showArchive(dialog:HTMLDialogElement,archive:Archive,rover:Posit
       <div class="assay">
       <small>DISCOVERY &nbsp; / &nbsp; +${r.bonus.points} PTS</small><h3>${r.bonus.name}</h3>
       <b>${a.kind}</b> · ${Math.round(r.depth*1000)} mm long
-      <p>SiO₂ ${a.silica}% &nbsp; FeO ${a.iron}%<br>Tray · ${r.bonus.name==='Clean core'?'No trace find':r.bonus.name.replace('Rare · ' ,'')+' detected'}<br>Simulated assay</p>
+      <p>SiO₂ ${a.silica}% &nbsp; FeO ${a.iron}%<br>Tray · ${r.bonus.name===REMIX.cores.finds[3].name?'No trace find':r.bonus.name.replace('Rare · ' ,'')+' detected'}<br>Simulated assay</p>
       <small>DRILL SITE &nbsp; / &nbsp; ${distance.toFixed(1)} m away</small>
       <h4>${sector(p.z)}</h4>
       <canvas width="480" height="240" aria-label="Terrain around drill site"></canvas>

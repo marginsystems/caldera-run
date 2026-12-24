@@ -1,3 +1,4 @@
+import { REMIX } from '../remix.config.ts';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
 import { clamp } from '../sim/math.ts';
 import { driveMix } from './driveMix.ts';
@@ -34,7 +35,7 @@ export class CrawlerAudio {
   private syncVolume(): void {
     this.machinery?.reset();
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted || this.paused ? 0 : .28, this.ctx.currentTime, .025);
+      this.master.gain.setTargetAtTime(this.muted || this.paused ? 0 : REMIX.sound.volume, this.ctx.currentTime, .025);
     }
   }
 
@@ -147,7 +148,7 @@ export class CrawlerAudio {
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.setValueAtTime(REMIX.sound.pulsePitch, now);
     osc.frequency.exponentialRampToValueAtTime(34, now + 0.28);
     g.gain.setValueAtTime(0.45, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
