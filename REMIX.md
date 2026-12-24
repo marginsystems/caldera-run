@@ -170,7 +170,7 @@ The first cat walks about 30 metres ahead of the start, on the right, and may be
 
 ## Keep it working
 
-- Only relative paths, and no requests to other servers. A remix runs in a closed frame: no storage, no camera, no multiplayer server. Saved cores then last for the visit, and the game says so. Leave the `try` blocks in `src/sim/archive.ts`.
+- Only relative paths, and no requests to other servers. A remix runs in a closed frame: no camera, no multiplayer server. Saves work: the arcade keeps `localStorage` for each game, so saved cores are there at the next visit in the same browser. Leave the `try` blocks in `src/sim/archive.ts`: where storage is missing, the game still runs and says that the cores are not saved.
 - New pictures: import them with `new URL('./name.webp', import.meta.url)`. Files in `public/` reach the build only through `build/startup.mjs`.
 - Phones get smaller copies and thumb controls. Add `?phone=1` to the address to try the copies.
 - These look unused but are needed: `public/models/scout.glb` (loaded even when cats replace it) and the hidden buttons in `index.html`.
