@@ -456,6 +456,9 @@ function createSkyDome(photo:THREE.Texture): { mesh: THREE.Mesh; uniforms: Recor
 const SHADOW_FRUSTUM_HALF = 32;
 const SHADOW_HEIGHT_RATIO = 7 / 8;
 const SHADOW_MAP_SIZE = 4096;
+// A phone browser closes the page when graphics memory runs out, and every pixel here costs about 40 bytes across the
+// passes. Phones get at most this many pixels, a smaller sun map, and SMAA without the multisampled copies.
+const PHONE = { pixels: 1.1e6, shadow: 1536 } as const;
 
 export class RenderStage {
   mirror?:import('./reefMirror.ts').ReefMirror;
@@ -494,7 +497,7 @@ export class RenderStage {
   private readonly tmpOrigin = new THREE.Vector3();
   private readonly tmpLightOrigin = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, private readonly photo:THREE.Texture) {
+  constructor(canvas: HTMLCanvasElement, private readonly photo:THREE.Texture, private readonly onPhone = false) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 0.79;
@@ -517,7 +520,7 @@ export class RenderStage {
     const glRenderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) ?? '');
     this.isSoftwareGl = /swiftshader|llvmpipe|software|mesa|subzero/i.test(glRenderer);
     this.shadowMapSize = Math.min(this.renderer.capabilities.maxTextureSize,
-      this.isSoftwareGl ? 1024 : SHADOW_MAP_SIZE);
+      this.isSoftwareGl ? 1024 : onPhone ? PHONE.shadow : SHADOW_MAP_SIZE);
 
     // Texel-snapped directional shadow map with zero edge crawl
     this.sunLight = new THREE.DirectionalLight(0xffe0b8, 5.4);
@@ -537,7 +540,7 @@ export class RenderStage {
     this.hemiLight = new THREE.HemisphereLight(0x9fb2c4, 0x3b352c, 0.72);
     this.scene.add(this.hemiLight);
 
-    const maxSamples = this.isSoftwareGl
+    const maxSamples = this.isSoftwareGl || onPhone
       ? 0
       : typeof gl.MAX_SAMPLES === 'number'
         ? Math.min(4, Number(gl.getParameter(gl.MAX_SAMPLES)) || 0)
@@ -564,6 +567,11 @@ export class RenderStage {
     // Final Subpixel Morphological Anti-Aliasing (SMAA) eliminates jagged specular/metallic/silhouette edges post-AgX!
     this.smaaPass = new SMAAPass();
     this.smaaPass.enabled = !this.isSoftwareGl;
+    if (onPhone) {
+      // Edges and blend weights run from 0 to 1, so 8 bits hold them.
+      const { _edgesRT, _weightsRT } = this.smaaPass as unknown as Record<string, THREE.WebGLRenderTarget>;
+      for (const target of [_edgesRT, _weightsRT]) if (target) target.texture.type = THREE.UnsignedByteType;
+    }
     this.composer.addPass(this.smaaPass);
 
     this.resize();
@@ -682,7 +690,7 @@ export class RenderStage {
     const h = Math.max(1, window.innerHeight);
     // Budget supersampling on large displays without undersampling CSS pixels.
     const native = new URLSearchParams(location.search).get('quality') === 'native';
-    const budget = native ? 2 : Math.max(1, Math.sqrt((2560 * 1600) / (w * h)));
+    const budget = native ? 2 : Math.max(1, Math.sqrt((this.onPhone ? PHONE.pixels : 2560 * 1600) / (w * h)));
     const pr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, budget, 2);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);

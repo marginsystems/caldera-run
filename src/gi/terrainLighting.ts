@@ -7,8 +7,12 @@ const maps = new Map([
   ['overcast-steppe', new URL('./overcast-steppe.webp', import.meta.url)],
 ]);
 
+/** Chooses the file for a map by name: the full one, or the copy this device brought along. */
+export type PickMap = (name: string, full: URL) => URL | string;
+
 // Only retain decoded maps while contributing to the visible blend.
-export function terrainLighting(apply: (cobalt: Texture | null, steppe: Texture | null, weights: readonly number[]) => void) {
+export function terrainLighting(apply: (cobalt: Texture | null, steppe: Texture | null, weights: readonly number[]) => void,
+  pick: PickMap = (_, full) => full) {
   const cache = new Map<string, Promise<Blob>>();
   let generation = 0;
   const blend = new SkyBlend();
@@ -18,7 +22,7 @@ export function terrainLighting(apply: (cobalt: Texture | null, steppe: Texture 
   function download(id: string, url: URL, priority: RequestPriority) {
     const pending = cache.get(id);
     if (pending) return pending;
-    const request = fetch(url, { priority, signal: AbortSignal.timeout(30000) })
+    const request = fetch(pick(id + '.webp', url), { priority, signal: AbortSignal.timeout(30000) })
       .then(response => {
         if (!response.ok) throw new Error(id + ' returned ' + response.status);
         return response.blob();

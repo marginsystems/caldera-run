@@ -38,8 +38,9 @@ import { Guide } from './ui/guide.ts';
 import { parked } from './sim/parking.ts';
 import { CrawlerView, loadCrawlerAssets } from './vehicle/crawlerView.ts';
 import { DEFAULT_SKY, FADE_SECONDS, SkyBlend } from './gi/skyBlend.ts';
-import { terrainLighting } from './gi/terrainLighting.ts';
+import { terrainLighting, type PickMap } from './gi/terrainLighting.ts';
 import { buildEnvironment } from './world/environmentView.ts';
+import { useHalfSizeMaps } from './vehicle/pbrTextures.ts';
 
 interface OwaRuntime {
   ready?: () => void;
@@ -50,11 +51,16 @@ function getOwa(): OwaRuntime | undefined {
 }
 
 export async function main(resolveAsset: (url: string) => string,
-  loadArchive:()=>Promise<typeof import('./ui/archive.ts')>): Promise<void> {
+  loadArchive:()=>Promise<typeof import('./ui/archive.ts')>,
+  late: ReadonlyMap<string, string>, onPhone: boolean): Promise<void> {
   const bootStatus = document.getElementById('boot-status');
   const canvas = document.getElementById('viewport') as HTMLCanvasElement;
-  const photo = new TextureLoader().loadAsync(new URL('./render/kloofendal.webp',import.meta.url).href);
-  const galleryUrl = resolveAsset('./textures/spillway_lightmap.png');
+  // A phone brings its own copies of the maps that load later. A computer uses the file beside the code.
+  const pick: PickMap = (name, full) => late.get(name) ?? full;
+  const photo = new TextureLoader().loadAsync(String(pick('kloofendal.webp', new URL('./render/kloofendal.webp',import.meta.url))));
+  const galleryUrl = late.get('textures/spillway_lightmap.png')!;
+
+  if (onPhone) useHalfSizeMaps();
 
   // Real @marginsystems/bounce-light Web Worker sidecar (zero main-thread freeze!)
   const bounce = new CalderaBounceSidecar();
@@ -76,7 +82,7 @@ export async function main(resolveAsset: (url: string) => string,
   const sky = new SkyBlend(presetIndex);
   // Start decoding the existing Cobalt bake alongside the models. Only
   // update() calls the binding, after the environment has been assembled.
-  const lighting = terrainLighting((...args) => env.setTerrainLight(...args));
+  const lighting = terrainLighting((...args) => env.setTerrainLight(...args), pick);
   void lighting.select(initialPreset.id);
   const manager = new LoadingManager().setURLModifier(resolveAsset);
 
@@ -93,7 +99,7 @@ export async function main(resolveAsset: (url: string) => string,
   ]);
   panorama.wrapS = RepeatWrapping;
   panorama.anisotropy = 16;
-  const stage = new RenderStage(canvas,panorama);
+  const stage = new RenderStage(canvas,panorama,onPhone);
   stage.prepareSky(presetIndex, initialPreset);
   stage.applySunPreset(initialPreset, sky.weights);
 
@@ -213,8 +219,26 @@ export async function main(resolveAsset: (url: string) => string,
     guided = false;
     syncHudFlags();
   }, () => fireRailgunPulse());
-  const guide = new Guide(lab.used);
+  const guide = new Guide(lab.used, () => lab.archive.points);
   const label = (key: string, text: string) => touch.on ? text : key + ' · ' + text;
+
+  const curtain = document.getElementById('curtain')!;
+  let dipping = false;
+  /** Changes the scene behind black, so the view never jumps from one frame to the next. */
+  async function dip(change: () => void): Promise<void> {
+    if (dipping) return;
+    dipping = true;
+    await curtain.animate({ opacity: [0, 1] }, { duration: 220, easing: 'ease-in', fill: 'forwards' }).finished;
+    try {
+      change();
+      // The first frame of a new scene can take long. Lift the curtain on the one after.
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    } finally {
+      for (const old of curtain.getAnimations()) old.cancel();
+      curtain.animate({ opacity: [1, 0] }, { duration: 460, easing: 'ease-out' });
+      dipping = false;
+    }
+  }
 
   let take: Expedition | null = null;
   let restoreMachinery: (() => void) | undefined;
@@ -222,6 +246,8 @@ export async function main(resolveAsset: (url: string) => string,
   let savedFill = stage.hemiLight.intensity;
   const savedCamera = stage.camera.clone();
   function toggleTake(): void {
+    if (!take && (lab.busy || archiveDialog.open)) return;
+    touch.release();
     if (take) {
       take.dispose();
       take = null;
@@ -263,6 +289,14 @@ export async function main(resolveAsset: (url: string) => string,
     dust.reset();
   }
 
+  document.getElementById('help-take')!.addEventListener('click', () => {
+    if (lab.busy) return;
+    hud.toggleHelp(false);
+    void dip(toggleTake);
+  });
+  // A finger has no J or Esc: any tap ends the expedition. The tap that started it is over before it begins.
+  window.addEventListener('pointerup', (e) => { if (take && e.pointerType === 'touch') void dip(toggleTake); });
+
   const lift = document.querySelector<HTMLButtonElement>('#track-lift')!;
   const wheelButton = document.querySelector<HTMLButtonElement>('#wheel-lift')!;
   function toggleWheels() {
@@ -298,7 +332,7 @@ export async function main(resolveAsset: (url: string) => string,
   jackButtons.forEach((button, side) => button.addEventListener('click', () => toggleJack(side)));
   let rockMaps:Promise<void>|undefined;
   function stoneMaps(){
-    return rockMaps ??= loadStone(lab.sample.material,env.bores.stone).catch(error=>{
+    return rockMaps ??= loadStone(pick,lab.sample.material,env.bores.stone).catch(error=>{
       rockMaps=undefined;
       console.warn('Using base rock',error);
     });
@@ -330,7 +364,10 @@ export async function main(resolveAsset: (url: string) => string,
     }catch(error){
       if(request!==opening||!archiveDialog.open)return;
       console.warn('Inventory unavailable',error);
-      archiveDialog.textContent='Could not open inventory. Press Esc to return.';
+      const close=document.createElement('button');
+      close.textContent='Close';
+      close.onclick=()=>archiveDialog.close();
+      archiveDialog.replaceChildren('Could not open the inventory. ',close);
     }
   }
   document.getElementById('geo-lab')!.onclick=inventory;
@@ -353,11 +390,11 @@ export async function main(resolveAsset: (url: string) => string,
     leftJack=rightJack=false;
     lab.close();
     recoverCrawler(sim);
+    guide.recovered();
     cam.snapTo(sim, stage.camera);
   }
   const recoverButton=document.getElementById('recover')!;
-  recoverButton.addEventListener('click',()=>{if(!take&&!paused)recover();recoverButton.blur();});
-  if(touch.on)recoverButton.textContent='Recover';
+  recoverButton.addEventListener('click',()=>{if(!take&&!paused)void dip(recover);recoverButton.blur();});
   window.addEventListener('keydown', (e) => {
     const code = e.code;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -378,7 +415,7 @@ export async function main(resolveAsset: (url: string) => string,
     if(lab.busy && ['KeyG','KeyJ','KeyZ','KeyX'].includes(code))return;
     if (code === 'KeyJ' || take) {
       e.preventDefault();
-      if (!e.repeat && (code === 'KeyJ' || code === 'Escape')) toggleTake();
+      if (!e.repeat && (code === 'KeyJ' || code === 'Escape')) void dip(toggleTake);
       return;
     }
     if (code === 'Space' || code.startsWith('Arrow')) {
@@ -432,7 +469,7 @@ export async function main(resolveAsset: (url: string) => string,
       cam.cycleMode();
       syncHudFlags();
     } else if (code === 'KeyR') {
-      recover();
+      void dip(recover);
     } else if (code === 'KeyP' || code === 'Escape') {
       paused = !paused;
       syncHudFlags();
@@ -599,7 +636,7 @@ export async function main(resolveAsset: (url: string) => string,
   requestAnimationFrame(() => setTimeout(() => {
     void env.loadGallery(galleryUrl).catch(error => console.warn("Using live gallery lights",error));
     void probes.load().catch(error => console.warn("Using live lighting", error));
-    void loadSteel().catch(error => console.warn("Using base steel", error));
+    void loadSteel(pick).catch(error => console.warn("Using base steel", error));
   }, 250));
   // Replay one cut per frame after startup. Survey exclusion is immediate.
   document.addEventListener("visibilitychange",()=>lab.archive.flush());
@@ -734,15 +771,15 @@ export async function main(resolveAsset: (url: string) => string,
     if (take) frameExpedition(stage.camera, active, clock);
     else cam.update(sim, stage.camera, rawDt, simTime);
     lab.sync(active,stage.camera,!take);
-    guide.update(sim, stage.camera, rawDt, lab, !take && !paused && cam.mode !== 'director', touch.on);
+    guide.update(sim, stage.camera, rawDt, lab, !take && !paused && cam.mode !== 'director', touch.on, Math.abs(input.throttle) > .5 && !input.brake);
     sight.update(crawlerView, stage.camera, active, !take && !lab.on && !paused && cam.mode !== 'cab', viewDt);
     const heatLive = crawlerView.getHeatShimmerData();
     if (heatLive) stage.setEngineHeatVents(heatLive.vents, heatLive.heatStrength, heatLive.trailDir);
     if (take || !paused) stage.markShadowDirty();
     stage.updateSunTracking(active.x, active.y, active.z);
     stage.render(clock);
-    if (!take) hud.update(sim);
-    else if (take.time >= TAKE_SECONDS) toggleTake();
+    if (!take) hud.update(sim, guide.stranded);
+    else if (take.time >= TAKE_SECONDS) void dip(toggleTake);
 
     if (fpsPrintAccum > 0.45) {
       fpsPrintAccum = 0;

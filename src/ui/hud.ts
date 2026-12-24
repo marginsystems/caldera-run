@@ -66,7 +66,7 @@ export class HudController {
     document.getElementById('btn-cam')!.addEventListener('click', cb.onCycleCamera);
     this.rigButton.addEventListener('click', () => { this.toggleRig(); this.rigButton.blur(); });
     document.getElementById('btn-help')!.addEventListener('click', () => this.toggleHelp());
-    document.getElementById('help-close')!.addEventListener('click', () => this.helpModal.classList.add('hidden'));
+    document.getElementById('help-close')!.addEventListener('click', () => this.toggleHelp(false));
     document.getElementById('btn-fs')!.addEventListener('click', () => {
       if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.();
       else void document.exitFullscreen?.();
@@ -77,8 +77,8 @@ export class HudController {
     this.bootOverlay.classList.add('done');
   }
 
-  toggleHelp(): void {
-    this.helpModal.classList.toggle('hidden');
+  toggleHelp(on = this.helpModal.classList.contains('hidden')): void {
+    this.helpModal.classList.toggle('hidden', !on);
   }
 
   /** The full instrument panel: drive modes, wheel lift, arms, lighting and readouts. */
@@ -121,17 +121,17 @@ export class HudController {
     this.camLabel.textContent = CAMERA_MODE_LABELS[camMode];
   }
 
-  update(state: CrawlerState): void {
+  update(state: CrawlerState, stranded = false): void {
     const [left,right]=state.rapierRig.jacks;
     const roll=Math.round(state.roll*180/Math.PI);
     const recovery=Math.abs(roll)>45 || left.deployed || right.deployed || left.load>0 || right.load>0;
-    // Tipped over: bring up the recovery arms without being asked.
-    this.hudRoot.classList.toggle('tipped', recovery);
+    // Tipped over or stuck: bring up Recover and the arms without being asked.
+    this.hudRoot.classList.toggle('tipped', recovery || stranded);
     const hideTracks = state.trackAssist <= 0 && !recovery;
-    const hint=Math.abs(roll)>45&&Math.abs(roll)<145&&!left.deployed&&!right.deployed
-      ? (roll<0?' · TAP Z':' · TAP X'):'';
-    const status=recovery ? 'ROLL '+roll+'° · Z LEFT '+left.status+' · X RIGHT '+right.status+hint
-      : 'TRACK DRIVE · HOLD E FOR LIFT';
+    // The buttons beside it name the arms on a phone, and there is no E to hold.
+    const touch=document.body.classList.contains('touch');
+    const status=recovery ? 'ROLL '+roll+'°'+(touch?'':' · Z LEFT '+left.status+' · X RIGHT '+right.status)
+      : touch ? 'TRACK DRIVE' : 'TRACK DRIVE · HOLD E FOR LIFT';
     if(this.trackMode.textContent!==status)this.trackMode.textContent=status;
     if (this.trackMode.hidden !== hideTracks) this.trackMode.hidden = hideTracks;
     if (this.cinemaMode) return;

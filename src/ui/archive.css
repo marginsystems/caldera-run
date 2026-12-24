@@ -12,6 +12,7 @@
 #archive h4{font-size:18px;margin:4px 0 10px}
 #archive small{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:#94e6d8}
 #archive :is(input,button){font:inherit;color:inherit;border:1px solid #ffffff30;background:#1c292e;border-radius:5px;padding:8px 11px;cursor:pointer}
+#archive :focus-visible{outline:1px solid #8ff3d955;outline-offset:2px}
 #archive button:hover,#archive button[aria-current]{background:#213d3d;border-color:#8ff3d9}
 #archive [role=status]:not(:empty){background:#73371e;padding:6px 22px}
 #archive section{display:grid;grid-template-columns:23% minmax(0,1fr)}

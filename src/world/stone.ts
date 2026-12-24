@@ -1,13 +1,15 @@
 import * as T from 'three';
+import type {PickMap} from '../gi/terrainLighting.ts';
 
 // Central 1024 px of a 2048 px, 2.7 m scan. See stone/scan.json.
 export const tileMetres = 1.35;
-export async function loadStone(...materials:T.MeshStandardMaterial[]) {
+export async function loadStone(pick:PickMap,...materials:T.MeshStandardMaterial[]) {
   const loader = new T.TextureLoader();
+  const load = (name:string,full:URL) => loader.loadAsync(String(pick(name,full)));
   const [map,normalMap,roughnessMap] = await Promise.all([
-    loader.loadAsync(new URL('./stone/Diffuse.png',import.meta.url).href),
-    loader.loadAsync(new URL('./stone/nor_gl.png',import.meta.url).href),
-    loader.loadAsync(new URL('./stone/arm.png',import.meta.url).href),
+    load('stone-Diffuse.webp',new URL('./stone/Diffuse.png',import.meta.url)),
+    load('stone-nor_gl.webp',new URL('./stone/nor_gl.png',import.meta.url)),
+    load('stone-arm.webp',new URL('./stone/arm.png',import.meta.url)),
   ]);
   map.colorSpace = T.SRGBColorSpace;
   for (const t of [map,normalMap,roughnessMap]) t.anisotropy = 16;

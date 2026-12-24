@@ -1,8 +1,11 @@
 import { acquireGraphics } from './graphicsStartup.ts';
-import manifest from 'virtual:payload';
+import { usesPhoneFiles } from './device.ts';
+import payload from 'virtual:payload';
 
-// The gallery is away from spawn. Keep the same lossless image for streaming.
-const files = manifest.filter(file => !('path' in file && file.path === 'textures/spillway_lightmap.png'));
+// Decided before the first download, so nobody fetches both sets.
+const onPhone = usesPhoneFiles(location.search, matchMedia('(pointer: coarse)').matches);
+const manifest = onPhone ? payload.phone : payload.computer;
+const files = manifest.filter(file => !file.late);
 
 const status = document.getElementById('boot-status')!;
 const count = document.getElementById('boot-count')!;
@@ -75,10 +78,9 @@ async function start() {
   paint();
   status.textContent = 'Assembling CR-07';
   if (graphics.isContextLost()) return graphicsFailed();
-  for (const file of manifest) {
-    if ('path' in file && !files.includes(file)) urls.set('./'+file.path,file.url);
-  }
-  await main(url => urls.get(url) ?? url, () => import('./ui/archive.ts'));
+  const late = new Map<string, string>();
+  for (const file of manifest) if ('path' in file && file.late) late.set(file.path, file.url);
+  await main(url => urls.get(url) ?? url, () => import('./ui/archive.ts'), late, onPhone);
 }
 
 void start().catch(error => {

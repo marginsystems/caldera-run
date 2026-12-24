@@ -1,3 +1,4 @@
+import {inRack,RACK} from '../sim/rack.ts';
 import {makeCore} from '../world/stone.ts';
 import {Archive} from '../sim/archive.ts';
 import {boreRadius, type BoreField} from '../world/coreCut.ts';
@@ -49,6 +50,8 @@ export class CoreStation {
   get on(){return this.mode==='scan'||this.busy}
   /** The drill can start right now. */
   get ready(){return !this.collect.disabled}
+  /** The cameras see a rock that the drill cannot reach from here. */
+  get far(){return this.mode==='scan'&&!!this.target&&!this.target.reachable}
   private readonly bores:BoreField;
   private readonly dust:ContactDustSystem;
   private readonly gravel:Gravel;
@@ -188,13 +191,15 @@ export class CoreStation {
     const parked=s.rapierRig.shell.tip.distanceTo(park)<=.001;
     const ready=parked&&scan&&target?.reachable&&this.locked>=.8&&stationary(s);
     this.inventory.disabled=this.busy;
-    const caption=(document.body.classList.contains('touch')?'':'U · ')+'Lab  '+this.used.size+' / '+this.archive.points+' pts';
+    const caption=(document.body.classList.contains('touch')?'':'U · ')+'Lab · '+this.archive.points+' pts';
     if(this.inventory.textContent!==caption)this.inventory.textContent=caption;
     this.collect.disabled=!ready;
     this.collect.hidden=!scan;
     this.scan.setAttribute('aria-pressed',String(scan));
     this.scan.toggleAttribute('disabled',this.busy);
-    let label='Core hunt',detail=this.note||'Scan a rock, then drill it for points';
+    const cores=this.used.size;
+    let label=cores?'Core hunt · '+inRack(cores)+' of '+RACK:'Core hunt';
+    let detail=this.note||(cores?'Follow the marker to the next rock':'Scan a rock, then drill it for points');
     let progress=0;
     if(scan){
       label=target?'Stereo · '+target.range.toFixed(1)+' m':'Searching';
@@ -207,8 +212,8 @@ export class CoreStation {
       progress=this.time/13;
     }else if(this.mode==='report'&&target){
       const a=assay(target.id);
-      label=this.discovery+' · '+this.archive.points+' pts';
-      detail='№ '+this.used.size+' '+a.kind+' · '+Math.round(target.depth*1000)+' mm  ·  SiO₂ '+a.silica+'%  ·  FeO '+a.iron+'%  (sim.)';
+      label=this.discovery+' · '+inRack(cores)+' of '+RACK;
+      detail='№ '+cores+' '+a.kind+' · '+Math.round(target.depth*1000)+' mm  ·  SiO₂ '+a.silica+'%  ·  FeO '+a.iron+'%  (sim.)';
       progress=1;
     }
     this.title.textContent=label;

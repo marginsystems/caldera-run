@@ -58,7 +58,7 @@ The [parametric recovery kit](./cad/build_recovery.py) exports to public/models/
 
 ## Explore the valley
 
-The orange marker points at the next rock worth coring. Drive up to it, stop when it says so, scan with **I** and drill with **O**. Below 1.2 m/s the brakes hold by themselves when you let go of the controls; faster than that, the crawler coasts. On a phone your left thumb drives and steers, with **Boost**, **Brake** and **Fire** on the right.
+The orange marker points at the next rock worth coring. Drive up to it, stop when it says so, scan with **I** and drill with **O**. Five cores fill a rack. When the next rock lies beyond the Spillway Gallery, the marker leads down the gallery road first. If the crawler tips over or cannot move, the game points at **Recover**. Below 1.2 m/s the brakes hold by themselves when you let go of the controls; faster than that, the crawler coasts. On a phone your left thumb drives and steers, with **Boost**, **Brake** and **Fire** on the right. To watch the 30-second expedition, open help with **?** and tap **Watch the 30-second expedition**. Another tap ends it.
 
 Start in free roam. Drive with **WASD**, boost with **Shift**, recover with **R**, or switch on guided cruise with **G**. Keys **1–6** jump to canyon landmarks, **7** takes you into the highlands.
 
@@ -109,6 +109,8 @@ The public build includes an original flight suit. The hosted game uses a separa
 ## Startup and asset delivery
 
 The [Vite plugin](./build/startup.mjs) packs the self-contained GLBs into one gzip archive. It converts embedded shading maps and the gallery lightmap to lossless WebP only when the file shrinks and the decoded pixels match. Development uses the original files under `public/`. Add new runtime resources to the plugin when expanding the game.
+
+Phones and tablets get their own copies, because a phone browser closes a page that holds too much graphics memory. The plugin writes them next to the originals with the recipe in [phone.mjs](./build/phone.mjs), which averages colour in linear light so they stay as bright as the originals. The loader [picks one set](./src/device.ts) by `(pointer: coarse)` before the first download. Add `?phone=1` or `?phone=0` to the address to force either. On a phone the [stage](./src/render/stage.ts) also draws at most 1.1 million pixels, uses a smaller sun shadow map and smooths edges with SMAA alone.
 
 The production HTML includes the small [loader](./src/startup.ts) so it can start without another network request. It downloads that archive and three terrain maps alongside the runtime. The meter counts those four files. The runtime loads the photographic sky during scene assembly. The gallery atlas, steel normals and volume load after the first playable frame. Scene assembly and first-frame rendering have separate status messages. Retry reloads the page after a failure or 25 seconds without an update.
 

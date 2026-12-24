@@ -14,8 +14,20 @@ export interface PbrTextureSet {
   bumpMap: THREE.CanvasTexture;
 }
 
+let halfSize = false;
+/** Phones hold the painted maps at half size. Call this before the first map is painted. */
+export function useHalfSizeMaps(): void { halfSize = true; }
+
+function half(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const small = document.createElement('canvas');
+  small.width = canvas.width / 2;
+  small.height = canvas.height / 2;
+  small.getContext('2d')!.drawImage(canvas, 0, 0, small.width, small.height);
+  return small;
+}
+
 function finalizeTex(canvas: HTMLCanvasElement, isColor: boolean, repeatX = 1, repeatY = 1): THREE.CanvasTexture {
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(halfSize ? half(canvas) : canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);

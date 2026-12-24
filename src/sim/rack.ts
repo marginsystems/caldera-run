@@ -1,0 +1,11 @@
+/** Cores in a rack: the goal after the first one. */
+export const RACK = 5;
+
+/** Place of the newest core in its rack, from 1 to RACK. */
+export const inRack = (cores: number): number => (cores - 1) % RACK + 1;
+
+/** What a fresh core means for the rack, so there is always a next thing to do. */
+export function rackText(cores: number, points: number): string {
+  return inRack(cores) === RACK ? `Rack full at ${points} points. Start another`
+    : cores === 1 ? 'First core. Follow the marker to the next' : 'Each one scores. Platinum is worth 100';
+}

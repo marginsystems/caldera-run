@@ -1,9 +1,11 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
+import { terrainMeshHeightAt } from '../sim/worldLayout.ts';
 import { survey } from '../sim/coreLab.ts';
-import { nextRock, STOP_SHORT, type RockGoal } from '../sim/nextRock.ts';
+import { nextRock, STOP_SHORT, wayTo, type RockGoal } from '../sim/nextRock.ts';
+import { inRack, RACK, rackText } from '../sim/rack.ts';
 
-type Step = 'drive' | 'scan' | 'closer' | 'drill' | 'done';
+type Step = 'drive' | 'scan' | 'closer' | 'back' | 'drill' | 'tipped' | 'stuck';
 const SIDE = 54;          // px the marker keeps from the sides, room for its label
 const ABOVE = 34;         // px the label needs above the diamond
 
@@ -12,11 +14,15 @@ type Tip = { key: string; touch: string; text: string };
 const TIPS: Record<Step, Tip> = {
   drive: { key: 'W A S D', touch: 'Left thumb', text: 'Drive to the marked rock' },
   scan: { key: 'I', touch: 'Scan', text: 'Stop here and scan the rock' },
-  closer: { key: 'W', touch: 'Left thumb', text: 'Roll a little closer' },
+  closer: { key: 'W', touch: 'Left thumb', text: 'Aim at the rock and roll closer' },
   drill: { key: 'O', touch: 'Drill core', text: 'Hold still, then drill a core' },
-  done: { key: 'First core', touch: 'First core', text: 'Each one scores. Platinum is worth 100' },
+  back: { key: 'S', touch: 'Left thumb', text: 'Back up a little' },
+  tipped: { key: 'R', touch: 'Recover', text: 'Tipped over. Get back on your wheels' },
+  stuck: { key: 'R', touch: 'Recover', text: 'Stuck? Get back on the road' },
 };
 const DONE_SECONDS = 8;
+const TIPPED_SECONDS = 1.2; // lying down this long is a rollover, not a bounce
+const STUCK_SECONDS = 3;  // driving this long without moving
 const LOOK_AGAIN = 2;     // seconds between searches when no rock is near
 const CLOSE = STOP_SHORT + 5; // from here on, ask the scanner whether it can work and warn a fast driver
 
@@ -38,29 +44,46 @@ export class Guide {
   private look = 0;
   private cores: number;
   private learning: boolean;
+  private scored = false;
   private done = 0;
+  private down = 0;         // seconds spent lying on a side or the roof
+  private still = 0;        // seconds of driving without moving
   private shown = '';
 
-  constructor(private readonly used: Set<number>) { this.cores = used.size; this.learning = used.size === 0; }
+  constructor(private readonly used: Set<number>, private readonly points: () => number) { this.cores = used.size; this.learning = used.size === 0; }
 
-  update(s: CrawlerState, camera: PerspectiveCamera, dt: number, lab: { on: boolean; busy: boolean; ready: boolean }, show: boolean, touch: boolean): void {
+  update(s: CrawlerState, camera: PerspectiveCamera, dt: number, lab: { on: boolean; busy: boolean; ready: boolean; far: boolean }, show: boolean, touch: boolean, push: boolean): void {
     this.choose(s, dt);
     const d = this.goal ? Math.hypot(this.goal.point.x - s.x, this.goal.point.z - s.z) : Infinity;
     if ((this.look -= dt) <= 0) {
       this.look = .2;
       this.reach = d < CLOSE && !!survey(new Vector3(s.x, s.y, s.z), new Quaternion(s.qx, s.qy, s.qz, s.qw), this.used)?.reachable;
     }
-    this.point(camera, d, s.forwardSpeed, dt, show && !lab.on);
-    if (this.learning && this.used.size > 0) { this.learning = false; this.done = DONE_SECONDS; }
+    const speed = Math.hypot(s.vx, s.vz);
+    if (show) {
+      this.down = 1 - 2 * (s.qx * s.qx + s.qz * s.qz) < .6 ? this.down + dt : 0;
+      // Letting go clears a short push, but not the advice once it is up.
+      this.still = speed > 1 || !push && this.still < STUCK_SECONDS ? 0 : push && speed < .6 ? this.still + dt : this.still;
+    }
+    const tipped = this.down > TIPPED_SECONDS;
+    this.point(s, camera, d, dt, show && !lab.on && !this.stranded);
+    if (this.scored) { this.scored = false; this.learning = false; this.done = DONE_SECONDS; }
     if (show && this.done > 0) this.done -= dt;
-    const step: Step | null = !show || lab.busy ? null
-      : this.learning ? (lab.on ? (lab.ready ? 'drill' : !this.reach && d > STOP_SHORT && d < 40 ? 'closer' : null) : this.reach ? 'scan' : this.goal ? 'drive' : null)
-      : this.done > 0 ? 'done' : null;
-    this.say(step, touch);
+    const step: Step | null = this.stranded ? (tipped ? 'tipped' : 'stuck')
+      : lab.on ? (lab.ready ? (this.learning ? 'drill' : null) : lab.far ? 'closer' : this.reach || d > 40 ? null : d > STOP_SHORT ? 'closer' : 'back')
+      : !this.learning ? null : this.reach ? 'scan' : d < STOP_SHORT - 1 ? 'back' : this.goal ? 'drive' : null;
+    const rack = `${inRack(this.cores)} of ${RACK}`;
+    this.say(!show || lab.busy ? null : step ? TIPS[step] : this.done > 0 ? { key: rack, touch: rack, text: rackText(this.cores, this.points()) } : null, touch);
   }
 
+  /** Tipped over or going nowhere: Recover is the way out. */
+  get stranded(): boolean { return this.down > TIPPED_SECONDS || this.still > STUCK_SECONDS; }
+
+  /** The crawler was just set back on its wheels. */
+  recovered(): void { this.down = this.still = 0; }
+
   private choose(s: CrawlerState, dt: number): void {
-    if (this.cores !== this.used.size) { this.cores = this.used.size; this.goal = null; this.wait = 0; }
+    if (this.cores !== this.used.size) { this.cores = this.used.size; this.scored = true; this.goal = null; this.wait = 0; }
     if (this.goal) {
       const dx = this.goal.point.x - s.x, dz = this.goal.point.z - s.z, d = Math.hypot(dx, dz);
       const passed = d > 34 && (dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / d < -.2;
@@ -74,12 +97,12 @@ export class Guide {
   }
 
   /** Pin the marker to the rock, or to the edge of the screen on the side to turn to. */
-  private point(camera: PerspectiveCamera, d: number, speed: number, dt: number, show: boolean): void {
+  private point(s: CrawlerState, camera: PerspectiveCamera, d: number, dt: number, show: boolean): void {
     const on = show && !!this.goal;
     this.mark.classList.toggle('on', on);
     if (!on) { this.pin.live = false; return; }
-    this.at.copy(this.goal!.point);
-    this.at.y += .7;
+    const way = wayTo(s, this.goal!.point);
+    this.at.set(way.x, way === this.goal!.point ? this.goal!.point.y + .7 : terrainMeshHeightAt(way.x, way.z) + 2.4, way.z);
     this.at.project(camera);
     if ((this.measure -= dt) <= 0) {
       this.top = this.panel.getBoundingClientRect().bottom + ABOVE;
@@ -94,17 +117,18 @@ export class Guide {
     this.pin.y += (y - this.pin.y) * k;
     this.pin.live = true;
     this.mark.style.transform = `translate(${this.pin.x.toFixed(1)}px, ${this.pin.y.toFixed(1)}px)`;
-    const text = this.reach ? 'Stop here' : d < STOP_SHORT - 1 ? 'Back up a little' : d < CLOSE && speed > 4 ? 'Slow down' : `${Math.max(1, Math.round(d - STOP_SHORT))} m`;
+    const text = this.reach ? 'Stop here' : d < STOP_SHORT - 1 ? 'Back up a little' : d < CLOSE && s.forwardSpeed > 4 ? 'Slow down' : `${Math.max(1, Math.round(d - STOP_SHORT))} m`;
     if (this.far.textContent !== text) this.far.textContent = text;
   }
 
-  private say(step: Step | null, touch: boolean): void {
-    this.tip.classList.toggle('on', !!step);
-    const next = step ? step + touch : this.shown;
-    if (!step || next === this.shown) return;
+  private say(tip: Tip | null, touch: boolean): void {
+    this.tip.classList.toggle('on', !!tip);
+    if (!tip) return;
+    const key = touch ? tip.touch : tip.key, next = key + tip.text;
+    if (next === this.shown) return;
     this.shown = next;
-    this.tipKey.textContent = touch ? TIPS[step].touch : TIPS[step].key;
-    this.tipText.textContent = TIPS[step].text;
+    this.tipKey.textContent = key;
+    this.tipText.textContent = tip.text;
     // Restart the entrance so one tip never turns into the next in a single frame.
     this.tip.animate([{ opacity: 0, transform: 'translate(-50%, 10px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 420, easing: 'cubic-bezier(.25,1.1,.35,1)' });
   }

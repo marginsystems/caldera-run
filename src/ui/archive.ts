@@ -132,11 +132,11 @@ function viewer(canvas:HTMLCanvasElement){
 
 export function showArchive(dialog:HTMLDialogElement,archive:Archive,rover:Position,
   stone:T.MeshStandardMaterial,load:()=>Promise<void>){
-  const records=archive.records;
+  const records=archive.records, touch=document.body.classList.contains('touch');
   dialog.innerHTML=`
     <header><div><small>CR–07 &nbsp; / &nbsp; GEOLOGY LAB</small><h2>Core inventory</h2></div>
     <strong>${records.length} ${records.length===1?'core':'cores'} &nbsp; · &nbsp; ${archive.points} pts</strong>
-    <button id="exit-lab" aria-label="Close inventory">Esc &nbsp; ×</button></header>
+    <button id="exit-lab" aria-label="Close inventory">${touch?'Close':'Esc'} &nbsp; ×</button></header>
     <div role="status">${archive.warning}</div>
     <section><aside><input type="search" placeholder="Find a core or site" aria-label="Search cores">
     <div class="minerals" role="group" aria-label="Filter by discovery">
@@ -204,7 +204,7 @@ export function showArchive(dialog:HTMLDialogElement,archive:Archive,rover:Posit
     else{
       current=undefined;
       panel.innerHTML=records.length?'<p>No matching cores. Try another site or mineral.</p>':
-        '<div><small>FIELD GUIDE &nbsp; / &nbsp; 01</small><h3>Collect your first core</h3>Stop facing exposed rock. Press I to scan, then O when both cameras lock. The lab logs the core once analysis finishes.</div>';
+        '<div><small>FIELD GUIDE &nbsp; / &nbsp; 01</small><h3>Collect your first core</h3>Stop facing exposed rock. '+(touch?'Tap Scan, then Drill core':'Press I to scan, then O')+' when both cameras lock. The lab logs the core once analysis finishes.</div>';
     }
   }
   search.oninput=()=>{clearTimeout(timer);timer=window.setTimeout(populate,150);};

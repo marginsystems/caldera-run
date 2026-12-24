@@ -1,12 +1,13 @@
 import {DataTexture, MeshStandardMaterial, RepeatWrapping, Texture, TextureLoader} from 'three';
+import type {PickMap} from '../gi/terrainLighting.ts';
 
 const flat = new DataTexture(new Uint8Array([128,128,255,255]),1,1);
 flat.needsUpdate = true;
 const steel = {value:flat as Texture};
 const relief = {value:0};
 
-export async function loadSteel() {
-  const texture = await new TextureLoader().loadAsync(new URL('./steel-normal.webp',import.meta.url).href);
+export async function loadSteel(pick:PickMap) {
+  const texture = await new TextureLoader().loadAsync(String(pick('steel-normal.webp',new URL('./steel-normal.webp',import.meta.url))));
   texture.flipY = false; // row zero is tangent v=0 in the generator
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.anisotropy = 16;

@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { survey } from './coreLab.ts';
 import type { CrawlerState } from './crawlerSim.ts';
+import { clamp } from './math.ts';
 import { WORLD_ARCH, getWorldBoulders, spineX, terrainMeshHeightAt } from './worldLayout.ts';
 
 /** Where the hull centre stops, in metres short of the rock, for the drill to reach it. */
@@ -11,6 +12,9 @@ const HALF = 4.2;         // half the crawler's width, tyres included
 const STEP = 0.95;        // the tallest bank a tyre takes head-on, over 1.5 m
 const NEAR = 24, FAR = 160, BEST = 42;
 const TURN_BACK = 200;    // turning 15 m of crawler round in the valley comes last
+const CLEAR = 20;         // metres to straighten up in between the gallery's mouth and the stop
+const WALLS_END = -48;    // past here (z) the crawler can turn out of the gallery
+const AHEAD = 24;         // how far ahead the marker runs along the gallery road
 
 /** The Spillway Gallery and its approaches (z): a road to follow, with no room to stop for a rock. */
 export const GALLERY = { north: 26, south: -60 } as const;
@@ -54,6 +58,19 @@ function runFrom(s: { x: number; z: number }, rockZ: number): { x: number; z: nu
 }
 
 /**
+ * Where to steer for a rock: straight at it, or down the middle of the gallery road while the gallery lies between.
+ * A straight line there ends at a wall or a pillar.
+ */
+export function wayTo(s: { x: number; z: number }, rock: { x: number; z: number }): { x: number; z: number } {
+  const mouth = runFrom(s, rock.z);
+  if (!mouth || mouth === s) return rock;
+  const z = s.z + Math.sign(mouth.z - s.z) * AHEAD, x = spineX(z);
+  // The spine bends early at both ends, so hold the middle, clear of the pillars, until the nose is out.
+  const walls = Math.min(s.z, z) < GALLERY.north && Math.max(s.z, z) > WALLS_END;
+  return { x: walls ? clamp(x, -10, 2) : x, z };
+}
+
+/**
  * The next rock worth driving to: ahead, on drivable ground, and one the survey cameras and the drill can both use
  * from where the crawler would stop. Any other rock can still be scanned; this one is the signpost.
  */
@@ -70,6 +87,7 @@ export function nextRock(s: Pick<CrawlerState, 'x' | 'z' | 'yaw'>, used: Set<num
   for (const { id } of list.slice(0, 80)) {
     const from = runFrom(s, rocks[id]!.z);
     if (!from || !clearRun(from.x, from.z, rocks[id]!)) continue;
+    if (from !== s && Math.hypot(rocks[id]!.x - from.x, rocks[id]!.z - from.z) < CLEAR + STOP_SHORT) continue;
     const at = parkedAt(from.x, from.z, rocks[id]!), hit = survey(at.pos, at.q, used);
     if (hit?.id === id && hit.reachable) return { id, point: hit.point };
   }

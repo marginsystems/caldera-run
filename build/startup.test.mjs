@@ -3,7 +3,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import sharp from 'sharp';
+import { lateMaps, payloadMaps } from './phone.mjs';
 import { startup } from './startup.mjs';
+import { usesPhoneFiles } from '../src/device.ts';
 
 function model(data) {
   assert.equal(data.readUInt32LE(8), data.length);
@@ -22,16 +24,41 @@ async function pixelsEqual(a, b) {
   assert.ok(left.data.equals(right.data), 'decoded pixels must match');
 }
 
-test('startup manifest accounts for every byte and preserves geometry and image pixels', async () => {
+/** Mean light per channel: colour decoded from sRGB, everything else as stored. */
+async function meanLight(data, srgb) {
+  const { data: raw, info } = await sharp(data).raw().toBuffer({ resolveWithObject: true });
+  const sum = Array(info.channels).fill(0);
+  for (let i = 0; i < raw.length; i++) {
+    const c = i % info.channels, v = raw[i] / 255;
+    sum[c] += srgb && c < 3 ? (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4) : v;
+  }
+  return sum.map(v => v * info.channels / raw.length);
+}
+
+/** A phone copy holds the same picture at a fraction of the size, as bright as the original in every channel. */
+async function checkCopy(name, original, copy, factor, srgb = false) {
+  const [a, b] = await Promise.all([original, copy].map(d => sharp(d).metadata()));
+  assert.deepEqual([b.width, b.height, b.channels], [a.width / factor, a.height / factor, a.channels], name);
+  const [full, small] = await Promise.all([original, copy].map(d => meanLight(d, srgb)));
+  full.forEach((v, c) => assert.ok(Math.abs(small[c] - v) < .004, `${name} channel ${c}: ${v} became ${small[c]}`));
+}
+
+test('startup manifests account for every byte, keep the computer files exact and match them in the phone copies', async () => {
   const plugin = startup();
   plugin.configResolved({ command: 'build' });
   const files = new Map();
   plugin.emitFile = ({ fileName, source }) => files.set('./' + fileName, source);
-  const manifest = JSON.parse((await plugin.load('\0virtual:payload')).slice('export default '.length));
-  const models = [];
-  for (const file of manifest) {
+  const manifests = JSON.parse((await plugin.load('\0virtual:payload')).slice('export default '.length));
+  const models = { computer: [], phone: [] };
+  for (const [device, file] of Object.entries(manifests).flatMap(([device, list]) => list.map(file => [device, file]))) {
+    const phone = device === 'phone';
     const data = files.get(file.url);
     assert.equal(data.length, file.bytes);
+    if (!file.models && phone) {
+      const [path, factor, how] = lateMaps[file.path] ?? ['public/' + file.path, ...payloadMaps[file.path.split('/').pop()]];
+      await checkCopy(file.path, readFileSync(path), data, factor, how?.srgb);
+      continue;
+    }
     if (!file.models) {
       const original = readFileSync('public/' + file.path);
       if (!data.equals(original)) await pixelsEqual(original, data);
@@ -40,7 +67,7 @@ test('startup manifest accounts for every byte and preserves geometry and image 
     const pack = gunzipSync(data);
     let offset = 0;
     for (const part of file.models) {
-      models.push(part.path);
+      models[device].push(part.path);
       const before = model(readFileSync('public/' + part.path));
       const after = model(pack.subarray(offset, offset + part.bytes));
       offset += part.bytes;
@@ -48,13 +75,25 @@ test('startup manifest accounts for every byte and preserves geometry and image 
       assert.deepEqual(after.json.meshes, before.json.meshes);
       assert.equal(after.views.length, before.views.length);
       for (const [i, view] of before.views.entries()) {
-        if (before.json.images?.some(image => image.bufferView === i)) await pixelsEqual(view, after.views[i]);
+        const image = before.json.images?.some(image => image.bufferView === i);
+        if (image && phone && (await sharp(view).metadata()).width > 512) await checkCopy(part.path, view, after.views[i], 2);
+        else if (image) await pixelsEqual(view, after.views[i]);
         else assert.ok(view.equals(after.views[i]), part.path + ' changed geometry');
       }
     }
     assert.equal(offset, pack.length);
   }
-  assert.deepEqual(models, readdirSync('public/models').filter(n => n.endsWith('.glb')).sort().map(n => 'models/' + n));
+  const all = readdirSync('public/models').filter(n => n.endsWith('.glb')).sort().map(n => 'models/' + n);
+  assert.deepEqual(models, { computer: all, phone: all });
+  assert.deepEqual(manifests.phone.filter(f => f.late).map(f => f.path), ['textures/spillway_lightmap.png', ...Object.keys(lateMaps)]);
+  const size = list => list.reduce((sum, f) => sum + f.bytes, 0);
+  assert.ok(size(manifests.phone) < 13e6, `phones download ${size(manifests.phone)} bytes`);
+});
+
+test('a touch screen picks the phone files, and the address can force either', () => {
+  for (const [search, coarse, phone] of [['', true, true], ['', false, false], ['?phone=1', false, true], ['?phone=0', true, false], ['?quality=native', true, true]]) {
+    assert.equal(usesPhoneFiles(search, coarse), phone, `${search} ${coarse}`);
+  }
 });
 
 test('bootstrap stays inline and resolves runtime and CSS from a nested arcade path', async () => {

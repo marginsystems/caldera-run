@@ -32,8 +32,7 @@ export class CinematicCamera {
   private orbitPitchSmooth = 0.42;
   private zoomSmooth = 1.0;
 
-  private isDragging = false;
-  private dragId = -1; // one finger orbits; a second one must not yank the view
+  private dragId: number | null = null; // one finger orbits; a second one must not yank the view
   private lastPointerX = 0;
   private lastPointerY = 0;
   private idleSinceDrag = 10;
@@ -60,8 +59,7 @@ export class CinematicCamera {
 
   constructor(canvas: HTMLCanvasElement) {
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || this.isDragging) return;
-      this.isDragging = true;
+      if (e.button !== 0 || this.dragId !== null) return;
       this.dragId = e.pointerId;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
@@ -69,7 +67,7 @@ export class CinematicCamera {
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!this.isDragging || e.pointerId !== this.dragId) return;
+      if (e.pointerId !== this.dragId) return;
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
@@ -79,11 +77,13 @@ export class CinematicCamera {
       this.idleSinceDrag = 0;
     });
     const endDrag = (e: PointerEvent) => {
-      if (e.pointerId === this.dragId) this.isDragging = false;
+      if (e.pointerId === this.dragId) this.dragId = null;
     };
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('lostpointercapture', endDrag);
+    window.addEventListener('blur', () => { this.dragId = null; });
+    document.addEventListener('visibilitychange', () => { this.dragId = null; });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.targetZoom = clamp(this.targetZoom * (1 + Math.sign(e.deltaY) * 0.08), 0.58, 1.75);

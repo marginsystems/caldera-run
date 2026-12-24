@@ -13,9 +13,11 @@ export class DriveTouch {
   throttle = 0;
   steer = 0;
   readonly pedals: Record<Pedal, boolean> = { boost: false, brake: false };
-  private id = -1;
+  private id: number | null = null; // iPhones hand out negative pointer ids
   private x = 0;
   private y = 0;
+  /** Lets go of the stick and the pedals. */
+  readonly release: () => void;
 
   constructor(onDrive: () => void, fire: () => void) {
     const zone = document.getElementById('drive-zone')!, stick = document.getElementById('drive-stick')!;
@@ -25,7 +27,7 @@ export class DriveTouch {
     window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !this.on) enable(); }, true);
 
     zone.addEventListener('pointerdown', (e) => {
-      if (this.id >= 0) return;
+      if (this.id !== null) return;
       this.id = e.pointerId;
       this.x = e.clientX;
       this.y = e.clientY;
@@ -43,24 +45,27 @@ export class DriveTouch {
       this.steer = len ? axis(dx / len * k) : 0;
       knob.style.transform = `translate(${dx / (len || 1) * k * REACH * .6}px, ${dy / (len || 1) * k * REACH * .6}px)`;
     });
-    const lift = (e: PointerEvent) => {
-      if (e.pointerId !== this.id) return;
-      this.id = -1;
+    const drop = () => {
+      this.id = null;
       this.throttle = this.steer = 0;
       stick.classList.remove('on');
       knob.style.transform = '';
     };
-    zone.addEventListener('pointerup', lift);
-    zone.addEventListener('pointercancel', lift);
+    const lift = (e: PointerEvent) => { if (e.pointerId === this.id) drop(); };
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) zone.addEventListener(end, lift);
+    const pedals: ((down: boolean) => void)[] = [];
 
     for (const pedal of ['boost', 'brake'] as const) {
       const el = document.getElementById(`drive-${pedal}`)!;
       const set = (down: boolean) => { this.pedals[pedal] = down; el.classList.toggle('down', down); };
       el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); set(true); onDrive(); });
-      el.addEventListener('pointerup', () => set(false));
-      el.addEventListener('pointercancel', () => set(false));
+      for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(end, () => set(false));
+      pedals.push(set);
       el.addEventListener('contextmenu', (e) => e.preventDefault());
     }
     document.getElementById('drive-fire')!.addEventListener('pointerdown', fire);
+    this.release = () => { drop(); for (const set of pedals) set(false); };
+    window.addEventListener('blur', this.release);
+    document.addEventListener('visibilitychange', this.release);
   }
 }

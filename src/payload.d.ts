@@ -1,7 +1,9 @@
 declare module 'virtual:payload' {
   type Part = { path: string; bytes: number };
-  const files: Array<{ url: string; bytes: number } & ({ path: string } | { models: Part[] })>;
-  export default files;
+  /** `late` files stream in after play starts, straight from their URL. */
+  type Payload = Array<{ url: string; bytes: number; late?: boolean } & ({ path: string } | { models: Part[] })>;
+  const payload: { computer: Payload; phone: Payload };
+  export default payload;
 }
 declare module '*.bin?url&inline' {
   const uri: string;

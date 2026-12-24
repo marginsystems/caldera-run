@@ -385,6 +385,24 @@ kbd {
   font-size: 12px;
 }
 
+#help-take {
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: #e84b26;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+#help-take:hover { background: #f25a34; }
+#help-take:focus-visible { outline: 0; background: #ff7350; }
+
+/* Words for the device in hand: keys, or a thumb and the buttons on the screen. */
+body.touch .for-keys, body:not(.touch) .for-touch { display: none; }
+
 @media (max-width: 900px) {
   .hud-bottom-center {
     display: none;
@@ -426,6 +444,22 @@ body.expedition { background: black; cursor: none; }
 body.expedition #hud,
 body.expedition #help-modal { display: none; }
 body.expedition #viewport { pointer-events: none; }
+#curtain { position: fixed; inset: 0; z-index: 40; background: #000; opacity: 0; pointer-events: none; }
+#take-note {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  z-index: 10;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 1px 6px #000c;
+  opacity: 0;
+  pointer-events: none;
+}
+body.expedition #hud:not(.cinema-hidden) ~ #take-note { animation: take-note 5s 1s ease both; }
+@keyframes take-note { 12%, 80% { opacity: .85; } }
 
 #patrol-alert {
   position: absolute;
@@ -508,6 +542,8 @@ body.expedition #viewport { pointer-events: none; }
 #hud:not(.rig) .rig-only { opacity: 0; visibility: hidden; transform: translateY(6px); }
 #hud.tipped .hydraulics { opacity: 1; visibility: visible; transform: none; }
 #btn-rig[aria-pressed=true] { color: #ff9a75; }
+#recover { transition: background 320ms ease; }
+#hud.tipped #recover { background: #e84b26; color: #fff; }
 .hydraulics { flex-wrap: wrap; width: max-content; max-width: calc(100vw - 52px); }
 .key-group.flag { max-width: 0; margin-left: -14px; opacity: 0; overflow: hidden; transition: max-width 460ms var(--spring), margin 460ms var(--spring), opacity 260ms ease; }
 .key-group.flag.active { max-width: 130px; margin-left: 0; opacity: 1; }
@@ -597,7 +633,9 @@ body.touch .hud-bottom-left { top: 50px; bottom: auto; left: max(12px, env(safe-
 body.touch .boost-block .travel-label, body.touch .travel-block { display: none; }
 body.touch .speed-num { font-size: 34px; }
 body.touch .hydraulics { position: fixed; top: auto; bottom: 126px; left: 12px; right: 12px; display: flex; width: auto; }
-body.touch #track-mode { bottom: auto; top: 48px; white-space: normal; max-width: 46vw; }
+body.touch #track-mode { bottom: auto; top: 48px; }
+body.touch #recover { order: -1; }
+body.touch .hydraulics button { min-height: 34px; }
 body.touch #hud #tip { bottom: 84px; font-size: 13px; }
 body.touch .gi-status-strip { display: none; }
 @media (max-width: 560px) { body.touch #btn-gi, body.touch #btn-sun { display: none; } }
@@ -610,15 +648,18 @@ body.touch .gi-status-strip { display: none; }
 /* The phone play box: two rows of controls and one tip, nothing else. */
 @media (max-height: 280px) {
   body.touch .hud-top-right .icon-btn { min-height: 28px; padding: 4px 9px; }
-  body.touch #geo { top: 40px; padding: 6px 8px; }
+  body.touch #geo { top: 40px; padding: 6px 8px; max-width: calc(100vw - 96px); }
+  .geo-actions { gap: 6px; }
   body.touch #geo-detail { display: none; }
   body.touch #geo-title { margin-bottom: 5px; font-size: 10px; }
-  body.touch #geo button { min-height: 28px; padding: 3px 9px; }
+  body.touch #geo button { min-height: 28px; padding: 3px 8px; font-size: 10px; white-space: nowrap; }
   body.touch .hud-bottom-left { top: 42px; }
   body.touch .speed-num { font-size: 26px; }
   body.touch .hydraulics { bottom: 58px; max-width: none; right: 12px; }
-  body.touch .hydraulics button { padding: 6px 8px; }
-  #hud.rig #tip { opacity: 0; }
+  body.touch .hydraulics button { padding: 6px 4px; }
+  #hud.rig:not(.tipped) #tip { opacity: 0; }
+  body.touch #track-mode { display: none; }
+  body.touch #hud.tipped #tip { bottom: 98px; }
   body.touch #drive-pedals { bottom: 8px; gap: 6px; }
   body.touch #drive-pedals button { width: 52px; height: 44px; border-radius: 10px; }
   body.touch #hud #tip { bottom: 58px; padding: 4px 10px 4px 4px; font-size: 12px; }

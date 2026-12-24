@@ -2,8 +2,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
+import { lateMaps, payloadMaps, shrink } from './phone.mjs';
 
 const maps = ['spillway_lightmap.png', 'terrain_rock_4k.webp', 'terrain_sand_4k.webp', 'terrain_cycles_gi.webp'];
+// The gallery is away from spawn. It streams in after play starts.
+const late = 'textures/spillway_lightmap.png';
 
 export async function lossless(png) {
   const webp = await sharp(png).webp({ lossless: true, effort: 4 }).toBuffer();
@@ -12,9 +15,14 @@ export async function lossless(png) {
   return (await pixels(png)).equals(await pixels(webp)) ? webp : png;
 }
 
+// A phone gets half the resolution of any baked contact shading above 512 px.
+async function halfAo(png) {
+  return (await sharp(png).metadata()).width > 512 ? shrink(png, 2, { lossless: true }) : lossless(png);
+}
+
 // Only rewrite the self-contained GLB layout exported by our CAD pipeline.
 // Leave the BIN offsets intact. The outer gzip stream collapses zero padding.
-export async function optimizeModel(glb) {
+export async function optimizeModel(glb, convert = lossless) {
   const end = 20 + glb.readUInt32LE(12);
   const json = JSON.parse(glb.toString('utf8', 20, end));
   if (json.images?.length !== 1 || json.images[0].mimeType !== 'image/png') return glb;
@@ -24,7 +32,7 @@ export async function optimizeModel(glb) {
   const bin = Buffer.from(glb.subarray(end + 8));
   const start = view.byteOffset ?? 0;
   const png = bin.subarray(start, start + view.byteLength);
-  const webp = await lossless(png);
+  const webp = await convert(png);
   if (webp === png) return glb;
 
   png.fill(0);
@@ -87,13 +95,15 @@ export function startup() {
     async load(id) {
       if (id !== '\0virtual:payload') return;
       const files = [];
+      const phone = [];
       const models = readdirSync('public/models').filter(n => n.endsWith('.glb')).sort();
       if (!production) {
         const paths = [...models.map(n => 'models/' + n), ...maps.map(n => 'textures/' + n)];
         for (const path of paths) {
           this.addWatchFile('public/' + path);
-          files.push({ path, url: './' + path, bytes: readFileSync('public/' + path).length });
+          files.push({ path, url: './' + path, bytes: readFileSync('public/' + path).length, late: path === late });
         }
+        phone.push(...files); // Development serves the originals to everyone.
       } else {
         const emit = (name, source) => {
           const hash = createHash('sha256').update(source).digest('hex').slice(0, 12);
@@ -101,28 +111,34 @@ export function startup() {
           this.emitFile({ type: 'asset', fileName, source });
           return { url: './' + fileName, bytes: source.length };
         };
-        const parts = await Promise.all(models.map(n => optimizeModel(readFileSync('public/models/' + n))));
+        const glbs = models.map(n => readFileSync('public/models/' + n));
         // Optional seated torso is included only in the playable payload.
-        if (process.env.CALDERA_CABIN_GLB) {
-          parts.push(readFileSync(process.env.CALDERA_CABIN_GLB));
-          models.push('cabin.glb');
+        const cabin = process.env.CALDERA_CABIN_GLB && readFileSync(process.env.CALDERA_CABIN_GLB);
+        if (cabin) models.push('cabin.glb');
+        for (const [list, name, convert] of [[files, 'crawler.bin', lossless], [phone, 'phone-crawler.bin', halfAo]]) {
+          const parts = await Promise.all(glbs.map(glb => optimizeModel(glb, convert)));
+          if (cabin) parts.push(cabin);
+          list.push({ ...emit(name, gzipSync(Buffer.concat(parts), { level: 9 })), models: models.map((n, i) => ({
+            path: 'models/' + n, bytes: parts[i].length,
+          })) });
         }
-        const pack = gzipSync(Buffer.concat(parts), { level: 9 });
-        files.push({ ...emit('crawler.bin', pack), models: models.map((n, i) => ({
-          path: 'models/' + n, bytes: parts[i].length,
-        })) });
         for (const name of maps) {
           const path = 'textures/' + name;
           const raw = readFileSync('public/' + path);
           const data = name.endsWith('.png') ? await lossless(raw) : raw;
-          files.push({ path, ...emit(data === raw ? name : name.replace('.png', '.webp'), data) });
+          const webp = name.replace('.png', '.webp');
+          files.push({ path, ...emit(data === raw ? name : webp, data), late: path === late });
+          phone.push({ path, ...emit('phone-' + webp, await shrink(raw, ...payloadMaps[name])), late: path === late });
+        }
+        for (const [name, [path, ...how]] of Object.entries(lateMaps)) {
+          phone.push({ path: name, ...emit('phone-' + name, await shrink(readFileSync(path), ...how)), late: true });
         }
         for (const name of readdirSync('public/audio').filter(n => n.endsWith('.wav'))) {
           const fileName = 'audio/' + name;
           this.emitFile({ type: 'asset', fileName, source: readFileSync('public/' + fileName) });
         }
       }
-      return 'export default ' + JSON.stringify(files);
+      return 'export default ' + JSON.stringify({ computer: files, phone });
     },
   };
 }
