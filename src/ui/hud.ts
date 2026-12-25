@@ -89,6 +89,8 @@ export class HudController {
     this.rigButton.setAttribute('aria-pressed', String(on));
   }
 
+  get inCinema(): boolean { return this.cinemaMode; }
+
   setCinemaMode(on: boolean): void {
     this.cinemaMode = on;
     this.hudRoot.classList.toggle('cinema-hidden', on);

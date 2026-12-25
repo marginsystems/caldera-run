@@ -13,7 +13,7 @@ const DT = 1 / 120;
 before(() => initRapierPhysics());
 
 function drive(s: CrawlerState, input: ControlInput): void {
-  if (parked(input, Math.hypot(s.vx, s.vz))) input.brake = input.sampleBrake = true;
+  input.parkBrake = parked(input, Math.hypot(s.vx, s.vz));
   stepCrawler(s, input, DT);
 }
 
@@ -28,11 +28,16 @@ test('an untouched crawler stays where the player finds it', () => {
   }
 });
 
-test('the parking brake lets go for every control', () => {
+test('the parking brake holds through wheel trim and releases for driving and recovery', () => {
   const idle: ControlInput = { throttle: 0, steer: 0, brake: false, guided: false };
   assert.equal(parked(idle, 0), true);
   assert.equal(parked(idle, 4), false);
-  for (const on of [{ throttle: 1 }, { throttle: -.2 }, { steer: .5 }, { boost: true }, { guided: true }, { tracksDown: true }, { kneel: .3 }, { wheelLift: 1 }, { leftJack: true }]) {
+  for (const mode of [{}, { tracksDown: true }, { tracksDown: true, sharedDrive: true }]) {
+    assert.ok(parked({ ...idle, ...mode }, 0));
+    assert.ok(parked({ ...idle, ...mode, wheelLift: 1 }, 0));
+    assert.ok(!parked({ ...idle, ...mode, steer: 1 }, 0));
+  }
+  for (const on of [{ throttle: 1 }, { throttle: -.2 }, { steer: .5 }, { boost: true }, { guided: true }, { kneel: .3 }, { leftJack: true }]) {
     assert.equal(parked({ ...idle, ...on }, 0), false, JSON.stringify(on));
   }
 });
@@ -93,4 +98,31 @@ test('every core moves the rack on, and a full rack starts the next', () => {
 test('every core sends all points so far to the arcade, and a full rack sends them at once', () => {
   assert.deepEqual(coreScore(1, 10), [10, { unit: 'pts', board: 'cores', checkpoint: true }]);
   assert.deepEqual([4, 5, 6, 10].map(n => coreScore(n, n * 10)[1].checkpoint), [true, false, true, false]);
+});
+
+test('lifting the lab on the starting grade holds the brakes without freezing suspension', () => {
+  const s = createCrawlerState(152, true);
+  try {
+    const idle = { throttle: 0, steer: 0, brake: false, guided: false };
+    for (let i = 0; i < 4 / DT; i++) drive(s, { ...idle });
+    const { x, z } = s;
+    for (let i = 0; i < 10 / DT; i++) drive(s, { ...idle, wheelLift: 1 });
+    assert.equal(s.wheelLift, 1);
+    const drift = Math.hypot(s.x - x, s.z - z);
+    assert.ok(drift < .75, 'drift during lift ' + drift);
+    assert.ok(s.braking);
+    // The centre tracks can be in the air when their clutch engages.
+    for (const sharedDrive of [false, true]) {
+      for (let i = 0; i < 2 / DT; i++) drive(s, { ...idle, tracksDown: true, sharedDrive, manualTravel: 0, wheelLift: 1 });
+      assert.ok(s.braking);
+      assert.ok(Math.hypot(s.x - x, s.z - z) < 1);
+    }
+    for (let i = 0; i < 60; i++) drive(s, { ...idle, sampleBrake: true, wheelLift: 0, manualTravel: 1 });
+    assert.equal(s.wheelLift, 1);
+    assert.equal(s.trackTravel, 0);
+    for (let i = 0; i < 2 / DT; i++) drive(s, { ...idle, wheelLift: 0 });
+    assert.equal(s.wheelLift, 0);
+    drive(s, { ...idle, throttle: 1 });
+    assert.ok(!s.braking);
+  } finally { s.rapierRig.world.free(); }
 });

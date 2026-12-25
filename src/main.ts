@@ -23,7 +23,6 @@ import { ReefMirror } from './render/reefMirror.ts';
 import { RenderStage } from './render/stage.ts';
 import {
   createCrawlerState,
-  wheelLiftLimit,
   initRapierPhysics,
   recoverCrawler,
   stepCrawler,
@@ -37,6 +36,7 @@ import { HudController } from './ui/hud.ts';
 import { DriveTouch } from './ui/driveTouch.ts';
 import { Guide } from './ui/guide.ts';
 import { coreScore } from './sim/rack.ts';
+import { suspensionPanel } from './ui/suspension.ts';
 import { parked } from './sim/parking.ts';
 import { CrawlerView, loadCrawlerAssets } from './vehicle/crawlerView.ts';
 import { DEFAULT_SKY, FADE_SECONDS, SkyBlend } from './gi/skyBlend.ts';
@@ -304,6 +304,17 @@ export async function main(resolveAsset: (url: string) => string,
 
   const lift = document.querySelector<HTMLButtonElement>('#track-lift')!;
   const wheelButton = document.querySelector<HTMLButtonElement>('#wheel-lift')!;
+  const autoButton = document.querySelector<HTMLButtonElement>('#track-auto')!;
+  const hydraulics = document.querySelector<HTMLElement>('.hydraulics')!;
+  const updateSuspension = suspensionPanel(
+    (amount) => { if (!paused && !take && !lab.busy) wheelRequest = amount; },
+    (amount) => { if (!paused && !take && !lab.busy) manualTravel = amount; },
+  );
+  autoButton.addEventListener('click', () => {
+    if (paused || take || lab.busy) return;
+    manualTravel = manualTravel === undefined ? sim.trackTravel : undefined;
+    autoButton.blur();
+  });
   function toggleWheels() {
     if (take || paused || lab.busy || archiveDialog.open) return;
     wheelRequest = wheelRequest > 0 ? 0 : 1;
@@ -423,6 +434,9 @@ export async function main(resolveAsset: (url: string) => string,
       if (!e.repeat && (code === 'KeyJ' || code === 'Escape')) void dip(toggleTake);
       return;
     }
+    // Keep native slider keys local. A pointer adjustment releases focus on pointerup.
+    if (e.target instanceof HTMLInputElement && e.target.type === 'range' && code.startsWith('Arrow')
+        && !keys.has('KeyY') && !keys.has('KeyQ')) return;
     if (code === 'Space' || code.startsWith('Arrow')) {
       e.preventDefault();
     }
@@ -557,7 +571,8 @@ export async function main(resolveAsset: (url: string) => string,
       for (let i = 0; i < steps; i++) {
         patrols.step(1/120);
         const held: ControlInput = { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, sharedDrive, manualTravel, wheelLift:wheelRequest, leftJack,rightJack, ...drive };
-        if (lab.busy || (sim.wheelLift < .001 && parked(held, Math.hypot(sim.vx, sim.vz)))) held.brake = held.sampleBrake = true;
+        if (lab.busy) held.brake = held.sampleBrake = true;
+        held.parkBrake = parked(held, Math.hypot(sim.vx, sim.vz));
         stepCrawler(sim, held, 1 / 120);
         lab.step(sim, 1 / 120);
         if (i % 4 === 0) {
@@ -712,26 +727,16 @@ export async function main(resolveAsset: (url: string) => string,
       input.rightJack=rightJack;
       input.fullLift=keys.has('KeyE');
       input.kneel=keys.has('KeyK') && !tracksDown ? .32 : 0;
-      const limited = (manualTravel ?? 0) > .45 && Math.hypot(sim.vx, sim.vz) >= 3;
-      const mode = label('Q', (sharedDrive ? 'ALL 50/50' : tracksDown ? 'ATD' : 'AWD') + ' · ' + Math.round(sim.trackTravel * 100) + '%')
-        + (limited ? ' · SLOW TO LIFT' : touch.on ? '' : ' · Q + ↑↓');
       jackButtons.forEach((button, side) => {
         const on = side === 0 ? leftJack : rightJack;
         button.setAttribute('aria-pressed', String(on));
         const text = (side === 0 ? label('Z', 'Left') : label('X', 'Right')) + (on ? ' · Fold' : ' arm');
         if (button.textContent !== text) button.textContent = text;
       });
-      if (lift.textContent !== mode) lift.textContent = mode;
-      lift.setAttribute('aria-label', 'Cycle drive · ' + mode);
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.pedals.boost;
-      const restricted = wheelRequest > 0 && (input.kneel || input.boost || wheelLiftLimit(Math.hypot(sim.vx,sim.vz)) < 1);
-      const suffix = restricted ? ' · ' + (input.kneel || input.boost ? 'HOLD' : 'SLOW') : wheelRequest > 0 ? ' · CRAWL' : touch.on ? '' : ' · ↑↓';
-      const height = label('Y', 'Wheels ' + Math.round(sim.wheelLift * 100) + '%') + suffix;
-      if (wheelButton.textContent !== height) wheelButton.textContent = height;
-      wheelButton.setAttribute('aria-pressed', String(wheelRequest > 0));
-
       const parkForScan=lab.on && !fwd && !str && !input.boost && Math.abs(sim.forwardSpeed)<1.4;
-      input.sampleBrake=lab.busy || parkForScan || (sim.wheelLift < .001 && parked(input, Math.hypot(sim.vx, sim.vz)));
+      input.parkBrake = parked(input, Math.hypot(sim.vx, sim.vz));
+      input.sampleBrake = lab.busy || parkForScan;
       if(input.sampleBrake){
         input.throttle=input.steer=0;
         input.brake=true;
@@ -783,7 +788,11 @@ export async function main(resolveAsset: (url: string) => string,
     if (take || !paused) stage.markShadowDirty();
     stage.updateSunTracking(active.x, active.y, active.z);
     stage.render(clock);
-    if (!take) hud.update(sim, guide.stranded);
+    if (!take) {
+      hud.update(sim, guide.stranded);
+      if (hydraulics.inert !== (paused || hud.inCinema)) hydraulics.inert = paused || hud.inCinema;
+      if (!paused) updateSuspension(sim, input, lab.busy);
+    }
     else if (take.time >= TAKE_SECONDS) void dip(toggleTake);
 
     if (fpsPrintAccum > 0.45) {

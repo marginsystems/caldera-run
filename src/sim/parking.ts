@@ -5,10 +5,10 @@ const PARK_SPEED = 1.2;
 
 /**
  * Nobody is driving and the crawler has all but stopped: hold it on the slope. Without this it rolled 24 m backwards
- * from the spawn before a new player had touched a key. Rams, jacks and track drive keep their own free wheels.
+ * from the spawn before a new player had touched a key. Hold the wheels during lift, but let them roll during jack recovery and track pivots.
  */
 export function parked(input: ControlInput, speed: number): boolean {
   return speed < PARK_SPEED && !input.throttle && !input.steer && !input.boost && !input.guided
-    && !input.tracksDown && !input.sharedDrive && !input.kneel && !input.fullLift
-    && !input.wheelLift && !input.leftJack && !input.rightJack;
+    && !input.kneel && !input.fullLift
+    && !input.leftJack && !input.rightJack;
 }

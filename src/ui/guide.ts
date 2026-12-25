@@ -6,7 +6,7 @@ import { survey } from '../sim/coreLab.ts';
 import { nextRock, STOP_SHORT, wayTo, type RockGoal } from '../sim/nextRock.ts';
 import { inRack, RACK, rackText } from '../sim/rack.ts';
 
-type Step = 'drive' | 'scan' | 'closer' | 'back' | 'drill' | 'tipped' | 'stuck';
+type Step = 'drive' | 'scan' | 'closer' | 'back' | 'drill' | 'tipped' | 'stuck' | 'lift' | 'crawl';
 const SIDE = 54;          // px the marker keeps from the sides, room for its label
 const ABOVE = 34;         // px the label needs above the diamond
 
@@ -19,6 +19,8 @@ const TIPS: Record<Step, Tip> = {
   drill: { key: 'O', touch: 'Drill core', text: REMIX.texts.drillTip },
   back: { key: 'S', touch: 'Left thumb', text: 'Back up a little' },
   tipped: { key: 'R', touch: 'Recover', text: 'Tipped over. Get back on your wheels' },
+  lift: { key: 'Y', touch: 'Lift', text: 'Raise the lab over the rock' },
+  crawl: { key: 'W / S', touch: 'Left thumb', text: 'Crawl forward or back' },
   stuck: { key: 'R', touch: 'Recover', text: 'Stuck? Get back on the road' },
 };
 const DONE_SECONDS = 8;
@@ -70,7 +72,11 @@ export class Guide {
     this.point(s, camera, d, dt, show && !lab.on && !this.stranded);
     if (this.scored) { this.scored = false; this.learning = false; this.done = DONE_SECONDS; }
     if (show && this.done > 0) this.done -= dt;
-    const step: Step | null = this.stranded ? (tipped ? 'tipped' : 'stuck')
+    // Give an upright wheel-driven crawler a chance to get free without teleporting.
+    const canLift = !lab.on && !s.trackDrive && this.still < 9 && Math.abs(s.roll) < .35
+      && s.units.some(u => u.spec.kind === 'wheel' && u.grounded);
+    const recovery: Step = tipped ? 'tipped' : !canLift ? 'stuck' : s.wheelLift > 0 ? 'crawl' : 'lift';
+    const step: Step | null = this.stranded ? recovery
       : lab.on ? (lab.ready ? (this.learning ? 'drill' : null) : lab.far ? 'closer' : this.reach || d > 40 ? null : d > STOP_SHORT ? 'closer' : 'back')
       : !this.learning ? null : this.reach ? 'scan' : d < STOP_SHORT - 1 ? 'back' : this.goal ? 'drive' : null;
     const rack = `${inRack(this.cores)} of ${RACK}`;

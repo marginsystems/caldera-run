@@ -129,14 +129,28 @@
 
       <!-- Bottom Left: Speed, Gear, Live 8-Bar Suspension Travel -->
       <div class="hud-bottom-left">
-        <div class="hydraulics rig-only">
-          <button id="track-lift" type="button" aria-label="Switch AWD / ATD / ALL" >Q · AWD · 0% · Q + ↑↓</button>
-          <button id="wheel-lift" type="button" aria-pressed="false" title="Tap Y for wheel lift or return. Hold Y + ↓ to extend, Y + ↑ to retract.">Y · Wheels 0% · ↑↓</button>
-          <button id="jack-left" aria-pressed="false">Z · Left arm</button>
-          <button id="jack-right" aria-pressed="false">X · Right arm</button>
-          <button id="recover" type="button"><span class="for-keys">R · </span>Recover</button>
-        </div>
-        <div id="track-mode" hidden>TRACK DRIVE · W/S PULL · A/D PIVOT</div>
+        <section class="hydraulics rig-only" aria-label="Suspension and recovery">
+          <div id="track-mode" hidden></div>
+          <div class="rig-row rig-head">
+            <span>Grounded</span><span id="rig-state">Suspension</span>
+            <button id="track-lift" type="button" aria-label="Cycle drive · AWD" title="Cycle drive between wheels, tracks and both"><span class="for-keys">Q · </span><b id="drive-name">AWD</b></button>
+          </div>
+          <div class="rig-row">
+            <label for="wheel-trim"><b id="wheel-contact">–/4</b> Wheels</label>
+            <div class="trim"><input type="range" id="wheel-trim" aria-label="Wheel extension" min="0" max="100" value="0"><span id="wheel-pct">0%</span></div>
+            <button type="button" id="wheel-lift" aria-pressed="false" title="Tap Y for full wheel lift or return. Hold Y + ↓ to extend, Y + ↑ to retract."><span class="for-keys">Y · </span><span id="lift-action">Lift</span></button>
+          </div>
+          <div class="rig-row">
+            <label for="track-trim"><b id="track-contact">–/4</b> Tracks</label>
+            <div class="trim"><input type="range" id="track-trim" aria-label="Track extension" min="0" max="100" value="0"><span id="track-pct">0%</span></div>
+            <button type="button" id="track-auto" title="Toggle automatic track height. Hold Q + ↓ to extend or Q + ↑ to retract." aria-pressed="true">Auto</button>
+          </div>
+          <div class="rig-arms">
+            <button id="jack-left" aria-pressed="false">Z · Left arm</button>
+            <button id="jack-right" aria-pressed="false">X · Right arm</button>
+            <button id="recover" type="button"><span class="for-keys">R · </span>Recover</button>
+          </div>
+        </section>
         <div class="speed-block">
           <span class="speed-num" id="speed-num">00</span>
           <div class="speed-meta">
@@ -188,9 +202,9 @@
         </div>
         <div class="help-body">
           <button id="help-take" type="button">Watch the 30-second expedition</button>
-          <p><strong>On a phone</strong> · Your left thumb drives: up to go, down to reverse, sideways to steer. Drag on the right to look around, and tap to fire. Rig opens the drive modes, wheel lift and recovery arms.</p>
+          <p><strong>On a phone</strong> · Your left thumb drives: up to go, down to reverse, sideways to steer. Drag on the right to look around, and tap to fire. Open Rig to adjust suspension or deploy the arms.</p>
           <p><strong>CR-07 · Mobile geology lab</strong> · 15.2 m hull · 23.04 t loaded · 300 kg sample capacity. If it tips over, Recover sets it back on its wheels. Or use the arms: on the roof, extend one, fold it after rolling onto a side, then extend the lower one.</p>
-          <p><strong>Suspension</strong> · The expedition shows CR-07 lift and drive. Rapier updates the four steering wheels and four tracked bogies 120 times per second.</p>
+          <p><strong>Suspension</strong> · In Rig, drag right to extend wheels or tracks. The white handle sets the target. The colored bar shows current trim. Grounded counts the units touching terrain. Auto follows the drive mode for track height. End a stationary scan to apply queued adjustments. Use Lift to crawl over rocks, then lower the lab before a side slope.</p>
           <p><strong>From CAD to Three.js</strong> · We modelled the moving parts in Open CASCADE and baked contact shading in Blender Cycles. Use the low camera to inspect the linkages.</p>
           <p><strong>Lighting</strong> · <span class="for-keys">Jump to the Spillway Gallery with 3. Press B to compare the baked light on the concrete and the worker-computed bounce on the crawler. L moves the sun.</span><span class="for-touch">Turn the phone sideways and open Rig. Bounce compares the baked light on the concrete and the worker-computed bounce on the crawler. The button beside it moves the sun.</span></p>
           <div class="help-keys">
@@ -201,7 +215,7 @@
             <div><kbd>Y</kbd> Wheel lift / return · Hold <kbd>Y</kbd> + <kbd>↓</kbd> to extend all wheels or <kbd>↑</kbd> to retract. W/S targets 6 km/h in lift mode. Boost lowers the pod.</div>
             <div><kbd>E</kbd> Hold for full track lift below 11 km/h in ATD or ALL · <kbd>K</kbd> Kneel in AWD</div>
             <div><kbd>Q</kbd> Cycle wheels → tracks → both (50/50). Manual trim stays set.</div>
-            <div><kbd>Q</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> Raise / lower and hold height in either drive mode. Slow below 3 m/s for full travel.</div>
+            <div><kbd>Q</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> Retract / extend tracks in any drive mode. Slow below 3 m/s for full travel.</div>
             <div>In ATD at low speed: W/S pulls with the middle tracks, A/D pivots</div>
             <div><kbd>Shift</kbd>: Overdrive Turbo Boost (twin exhaust afterburners, 112 km/h)</div>
             <div><kbd>F</kbd>: Fire seismic survey pulse · Aim with mouse or tap to fire</div>

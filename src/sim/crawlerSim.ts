@@ -235,6 +235,7 @@ export interface ControlInput {
   manualTravel?: number;
   wheelLift?: number;
   sampleBrake?: boolean;
+  parkBrake?: boolean;
   fullLift?: boolean;
   leftJack?: boolean;
   rightJack?: boolean;
@@ -653,7 +654,7 @@ export function auditCrawlerGroundClearance(state: CrawlerState): GroundClearanc
 export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number): void {
   let throttle = input.throttle;
   let steerInput = input.steer;
-  const brake = input.brake || (input.guided && state.z <= -174);
+  const brake = input.brake || !!input.parkBrake || (input.guided && state.z <= -174);
 
   // Guided pure-pursuit autopilot along the canyon spine (lines up smoothly for Spillway Gallery portal!)
   if (input.guided && state.z > -174) {
@@ -697,7 +698,7 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
   // Override the ram command independently of which drivetrain receives power.
   const target = input.fullLift && input.tracksDown && slow ? 1
     : input.manualTravel === undefined ? preset : clamp(input.manualTravel, 0, slow ? 1 : .45);
-  state.trackTravel += clamp(target - state.trackTravel, -dt, dt);
+  if (!input.sampleBrake) state.trackTravel += clamp(target - state.trackTravel, -dt, dt);
   state.trackAssist = input.tracksDown && trackContact && !input.guided && !brake && !input.boost
     ? clamp((5 - Math.hypot(state.vx, state.vy, state.vz)) / 3, 0, 1) : 0;
   state.driveThrottle = brake ? 0 : throttle;
@@ -706,7 +707,7 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
 
   // Execute real Rapier3D WASM multi-body physics step!
   const stepRes = state.rapierRig.step(
-    { throttle, steer: steerInput, brake, sampleBrake:input.sampleBrake, boost: state.boosting, trackAssist: state.trackAssist, trackDrive: input.tracksDown, sharedDrive: input.sharedDrive,
+    { throttle, steer: steerInput, brake, sampleBrake:input.sampleBrake || input.parkBrake, boost: state.boosting, trackAssist: state.trackAssist, trackDrive: input.tracksDown, sharedDrive: input.sharedDrive,
       crawl: state.wheelLift > 0 && !input.boost,
       wheelLift: state.wheelLift, leftJack:input.leftJack, rightJack:input.rightJack,
       travel: state.playerHydraulics || input.tracksDown !== undefined ? state.trackTravel : undefined, kneel: input.kneel },
