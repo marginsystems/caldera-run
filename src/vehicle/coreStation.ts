@@ -20,6 +20,8 @@ const aqua=0x71fff0;
 export class CoreStation {
   readonly archive=new Archive();
   readonly used=this.archive.used;
+  /** A new core is in: how many there are now, and what they are worth together. */
+  onCore?:(cores:number,points:number)=>void;
   private readonly axis=new T.Vector3(0,1,0);
   private readonly inventory=document.getElementById('geo-lab') as HTMLButtonElement;
   private readonly bar=document.getElementById('geo-progress')!;
@@ -144,9 +146,10 @@ export class CoreStation {
           if(Math.random()<.57)this.gravel.drillChip(rim,direction);
         }
       }else if(this.time>=13){
-        const {bonus}=this.archive.deliver(this.target,this.axis);
-        this.discovery=bonus.name+' +'+bonus.points;
+        const {entry,fresh}=this.archive.deliver(this.target,this.axis);
+        this.discovery=entry.bonus.name+' +'+entry.bonus.points;
         this.mode='report';
+        if(fresh)this.onCore?.(this.archive.records.length,this.archive.points);
       }
     }
   }

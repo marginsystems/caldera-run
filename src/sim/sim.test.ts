@@ -903,14 +903,14 @@ test('lab reload preserves unique cores, scores and drill sites even alongside a
     return {id,point:new Vector3(x,y+.01,z),range:7,depth:.13,reachable:true};
   };
   const a=new Archive(store),b=new Archive(store),axis=new Vector3(0,1,.05);
-  const first=a.deliver(target(1),axis);
-  assert.deepEqual(b.deliver(target(1),axis),first);
-  const second=b.deliver(target(2),axis);
+  const first=a.deliver(target(1),axis).entry;
+  assert.deepEqual(b.deliver(target(1),axis).entry,first);
+  const second=b.deliver(target(2),axis).entry;
   data.set('cr07.lab.v1.3','{');
   const c=new Archive(store);
   assert.equal(c.used.size,2);
   assert.ok(c.warning);
-  assert.deepEqual(c.deliver(target(1),axis),first);
+  assert.deepEqual(c.deliver(target(1),axis).entry,first);
   assert.equal(c.points,first.bonus.points+second.bonus.points);
   const blocked=new Archive(()=>{throw Error('private')});
   blocked.deliver(target(1),axis);

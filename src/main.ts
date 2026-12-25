@@ -36,6 +36,7 @@ import { Patrols } from './world/patrols.ts';
 import { HudController } from './ui/hud.ts';
 import { DriveTouch } from './ui/driveTouch.ts';
 import { Guide } from './ui/guide.ts';
+import { coreScore } from './sim/rack.ts';
 import { parked } from './sim/parking.ts';
 import { CrawlerView, loadCrawlerAssets } from './vehicle/crawlerView.ts';
 import { DEFAULT_SKY, FADE_SECONDS, SkyBlend } from './gi/skyBlend.ts';
@@ -45,6 +46,7 @@ import { useHalfSizeMaps } from './vehicle/pbrTextures.ts';
 
 interface OwaRuntime {
   ready?: () => void;
+  score?: (value: number, opts: { unit: string; board: string; checkpoint?: boolean }) => unknown;
 }
 
 function getOwa(): OwaRuntime | undefined {
@@ -123,6 +125,7 @@ export async function main(resolveAsset: (url: string) => string,
   const gravel = new Gravel();
   stage.scene.add(gravel.mesh);
   const lab=new CoreStation(crawlerView.hullGroup,corer.scene,env.bores,dust,gravel);
+  lab.onCore=(cores,points)=>void getOwa()?.score?.(...coreScore(cores,points));
 
   const tracks = new TireTrackSystem();
   stage.scene.add(tracks.mesh);

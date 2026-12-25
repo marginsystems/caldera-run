@@ -7,7 +7,7 @@ import { clamp, wrapAngle } from './math.ts';
 import { GALLERY, nextRock, STOP_SHORT, wayTo } from './nextRock.ts';
 import { spineX } from './worldLayout.ts';
 import { parked } from './parking.ts';
-import { inRack, rackText } from './rack.ts';
+import { coreScore, inRack, rackText } from './rack.ts';
 
 const DT = 1 / 120;
 before(() => initRapierPhysics());
@@ -88,4 +88,9 @@ test('every core moves the rack on, and a full rack starts the next', () => {
   assert.match(rackText(5, 130), /full at 130 points/);
   // One line on the narrowest phone.
   for (let n = 1; n <= 10; n++) assert.ok(rackText(n, 1200).length <= 42, rackText(n, 1200));
+});
+
+test('every core sends all points so far to the arcade, and a full rack sends them at once', () => {
+  assert.deepEqual(coreScore(1, 10), [10, { unit: 'pts', board: 'cores', checkpoint: true }]);
+  assert.deepEqual([4, 5, 6, 10].map(n => coreScore(n, n * 10)[1].checkpoint), [true, false, true, false]);
 });

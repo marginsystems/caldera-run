@@ -90,7 +90,7 @@ export class Archive {
     const {id,depth}=target;
     const key=keyAt(target.point);
     const known=this.records.find(r=>keyAt(r.point)===key);
-    if(known)return known;
+    if(known)return {entry:known,fresh:false};
     let saved;
     try{saved=decode(key,this.open().getItem(key)??'null');}catch{/* retry via flush */}
     // The same site always yields the same reward, even if two isolated
@@ -105,6 +105,6 @@ export class Archive {
         types.indexOf(entry.bonus.name),entry.chemistry.iron,entry.chemistry.silica]));
       this.flush();
     }
-    return entry;
+    return {entry,fresh:!saved};
   }
 }

@@ -10,3 +10,8 @@ export function rackText(cores: number, points: number): string {
   return inRack(cores) === RACK ? `Rack full at ${points} points. Start another`
     : cores === 1 ? 'First core. Follow the marker to the next' : REMIX.texts.rackTip;
 }
+
+/** What the arcade hears after every new core: all points so far. A full rack is a result, the cores before it are steps on the way. */
+export function coreScore(cores: number, points: number): [number, { unit: 'pts'; board: 'cores'; checkpoint: boolean }] {
+  return [points, { unit: 'pts', board: 'cores', checkpoint: inRack(cores) !== RACK }];
+}
