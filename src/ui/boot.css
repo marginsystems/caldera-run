@@ -8,7 +8,8 @@ body { margin: 0; background: #121311 }
   z-index: 40;
   overflow: hidden;
   padding: 6vh 6vw;
-  padding-top: max(58px, 6vh);
+  padding-top: max(58px, 6vh, env(safe-area-inset-top) + 12px);
+  padding-bottom: max(6vh, env(safe-area-inset-bottom) + 12px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -93,6 +94,7 @@ body { margin: 0; background: #121311 }
   text-decoration: none;
   pointer-events: auto; /* still during the fade: see hideBoot() */
 }
+#maker b { text-transform: none; letter-spacing: .04em; }
 #maker:hover { color: #fff9ed }
 @media (max-width: 590px) {
   #boot-overlay { letter-spacing: .04em }
@@ -102,7 +104,10 @@ body { margin: 0; background: #121311 }
   .boot-meta { letter-spacing: 0 }
 }
 @media (max-height: 460px) {
-  #boot-overlay { padding: 16px 5vw 16px 65px }
+  #boot-overlay {
+    padding: 16px max(5vw, env(safe-area-inset-right) + 10px)
+      max(16px, env(safe-area-inset-bottom) + 6px) max(65px, env(safe-area-inset-left) + 10px);
+  }
   .boot-title { margin-bottom: 2vh }
   #maker { margin-bottom: 6px } /* clear of the home bar of a phone on its side */
 }

@@ -1,4 +1,5 @@
-import { steelRelief } from './steel.ts';
+import { tireDepth } from './tireContact.ts';
+import { fieldFinish } from './fieldFinish.ts';
 import { coolingDemand } from './cooling.ts';
 import { REMIX } from '../remix.config.ts';
 import {whips,turretMount} from '../sim/shell.ts';
@@ -20,7 +21,6 @@ import {
   type SuspensionUnitState,
 } from '../sim/crawlerSim.ts';
 import cadManifest from './cadManifest.json' with { type: 'json' };
-import { createWeatheredArmorDetailMaps } from './pbrTextures.ts';
 
 const RESEARCH_POD_SPEC = cadManifest.research_pod;
 const WHEEL_CAD_SPEC = cadManifest.wheel;
@@ -115,6 +115,9 @@ class InstancedGltfPool {
           /Chrome|Bolt|BrakeRotor|AccentRed|RimIndex|StrutRed|Glow|ArmBronze|SolarBus/.test(mt.name),
       );
       im.castShadow = castShadow && !tinyDetailOnly;
+      if (vec4AttrName === 'aWheelContact' && mList.every(m => m.name.includes('Tire'))) {
+        im.customDepthMaterial = tireDepth;
+      }
       im.receiveShadow = true;
       im.frustumCulled = false;
       parent.add(im);
@@ -214,13 +217,13 @@ function composeLateralLinkMatrix(
 
 const WHEEL_MATERIAL_COLORS: Record<string, { color: number; roughness: number; metalness: number }> = {
   // Dusty charcoal-grey volcanic rubber + pale ochre dust packed into tread grooves (Basalt Run tire readability!)
-  TireRubber: { color: REMIX.colors.tyres, roughness: 0.90, metalness: 0.03 },
-  TireTreadDust: { color: 0x615546, roughness: 0.94, metalness: 0.02 },
-  RimTitanium: { color: 0x767c84, roughness: 0.44, metalness: 0.80 },
-  HubDarkSteel: { color: 0x2a2e33, roughness: 0.50, metalness: 0.74 },
+  TireRubber: { color: REMIX.colors.tyres, roughness: .87, metalness: 0 },
+  TireTreadDust: { color: 0x4c4a45, roughness: 0.86, metalness: 0 },
+  RimTitanium: { color: 0xb7c1c8, roughness: .39, metalness: .64 },
+  HubDarkSteel: { color: 0x46525c, roughness: .42, metalness: .60 },
   BoltsChrome: { color: 0xc2c8ce, roughness: 0.24, metalness: 0.90 },
   BrakeRotor: { color: 0x70767d, roughness: 0.36, metalness: 0.82 },
-  AccentRed: { color: 0xa62a1c, roughness: 0.44, metalness: 0.22 },
+  AccentRed: { color: REMIX.colors.hullAccent, roughness: .43, metalness: .08 },
   RimIndexYellow: { color: 0xb88622, roughness: 0.50, metalness: 0.12 },
 };
 
@@ -251,191 +254,16 @@ export interface CrawlerAssetPack {
   readonly pilot?: THREE.Group;
   readonly trackRam: THREE.Group;
   readonly coiloverSpring: THREE.Group;
+  readonly brakeLight: THREE.IUniform<number>;
   readonly cleatGeometry: THREE.BufferGeometry;
   readonly cleatMaterial: THREE.MeshStandardMaterial;
-}
-
-type ArmorWeatherKind = 'hull' | 'tire' | 'metal' | 'cleat';
-
-let _sharedArmorMaps: { map: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } | null = null;
-const _patchedArmorMats = new WeakSet<THREE.MeshStandardMaterial>();
-function getSharedArmorMaps() {
-  if (!_sharedArmorMaps) _sharedArmorMaps = createWeatheredArmorDetailMaps();
-  return _sharedArmorMaps;
-}
-
-/**
- * Injects object-space triplanar weathered industrial steel PBR (vertical oil/rain streaks,
- * rivets, chipped paint micro-wear, roughness breakup & lower-hull ochre volcanic dust)
- * cleanly BEFORE Neon's @marginsystems/bounce-light patch chains on top!
- */
-export function applyWeatheredArmorShader(
-  material: THREE.MeshStandardMaterial,
-  kind: ArmorWeatherKind,
-): void {
-  if (_patchedArmorMats.has(material)) return;
-  _patchedArmorMats.add(material);
-  const maps = getSharedArmorMaps();
-  const prevCompile = material.onBeforeCompile.bind(material);
-  const baseKey = material.customProgramCacheKey();
-  const signal = material.name === 'HullSignalRed';
-  const nextKey = (signal ? 'clevis|' : '') + (baseKey ? `${baseKey}|armor-${kind}` : `armor-${kind}`);
-
-  material.onBeforeCompile = (shader, renderer) => {
-    prevCompile(shader, renderer);
-    if (shader.fragmentShader.includes('sampleTriplanarArmor(')) return;
-    shader.uniforms['uArmorTex'] = { value: maps.map };
-    shader.uniforms['uArmorRgh'] = { value: maps.roughnessMap };
-    shader.uniforms['uArmorKind'] = { value: kind === 'tire' ? 1.0 : kind === 'cleat' ? 3.0 : kind === 'metal' ? 2.0 : 0.0 };
-
-    const tireVertDecl = kind === 'tire' ? '\nattribute vec4 aWheelContact;' : '';
-    const tireDeformCode =
-      kind === 'tire'
-        ? `
-#ifdef USE_INSTANCING
-{
-  // Real-time 1:1 Rapier3D contact-aligned aired-down pneumatic tire flattening + lower sidewall belly bulge!
-  // Physical Rapier collider has radius 1.43m (13cm inset = 10.5cm squash + 2.5cm soft-sand bite),
-  // and defM is strictly capped <= 0.122m so visual lugs NEVER shrink inside the physical collider!
-  vec3 contactN = normalize(aWheelContact.xyz);
-  float defM = clamp(aWheelContact.w, 0.0, 0.122);
-  float squashFrac = clamp(defM / 0.105, 0.0, 1.25);
-
-  vec3 relHull = (instanceMatrix * vec4(transformed, 1.0)).xyz - instanceMatrix[3].xyz;
-  float relN = dot(relHull, contactN);
-  float radYZ = length(transformed.yz);
-
-  // Rigid titanium rim bead (<= 0.92m) stays 100% circular; outer sidewall + lugs (>= 1.22m) conform 100%!
-  float tCarcass = smoothstep(0.92, 1.22, radYZ);
-
-  // Subtle +1.4cm carcass bias keeps rubber flush with flattened lugs without shrinking inside 1.43m collider!
-  float carcassBias = (1.0 - smoothstep(1.44, 1.47, radYZ)) * 0.014;
-  float contactDist = -1.56 + defM + carcassBias;
-  float pen = max(0.0, contactDist - relN);
-
-  // Soft rounded transition shoulder just above the flat ground contact line (zero hover inside flat patch!)
-  float aboveMask = (1.0 - smoothstep(0.0, 0.04, pen));
-  float nearContact = 1.0 - smoothstep(0.0, 0.22, max(0.0, relN - contactDist));
-  float shoulder = 0.012 * squashFrac * (1.0 - smoothstep(-1.36, -0.98, relN)) * nearContact * aboveMask;
-  float liftN = (pen + shoulder) * tCarcass;
-
-  // Incompressible aired-down rubber bulges smoothly outward from center spine (x=0 -> 0 bulge, ZERO tread split!)
-  float bottomMask = (1.0 - smoothstep(-1.34, -0.34, relN));
-  float xProfile = clamp(transformed.x / 0.48, -1.0, 1.0);
-  float sidewallBell = sin(clamp((radYZ - 0.92) / 0.60, 0.0, 1.0) * 3.14159265);
-  float treadSpread = smoothstep(1.24, 1.56, radYZ) * 0.20;
-  float bulgeX = xProfile * bottomMask * (sidewallBell * 0.140 + treadSpread * 0.042) * squashFrac;
-
-  mat3 invRot = transpose(mat3(instanceMatrix));
-  transformed += (invRot * contactN) * liftN;
-  transformed.x += bulgeX;
-}
-#endif`
-        : '';
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vArmorLocalPos;
-varying vec3 vArmorLocalNorm;${tireVertDecl}`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-vArmorLocalPos = position;
-vArmorLocalNorm = normalize(normal);${tireDeformCode}`,
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vArmorLocalPos;
-varying vec3 vArmorLocalNorm;
-uniform sampler2D uArmorTex;
-uniform sampler2D uArmorRgh;
-uniform float uArmorKind;
-
-vec4 sampleTriplanarArmor(sampler2D tex, vec3 p, vec3 n, float scale) {
-  vec3 w = pow(abs(n), vec3(4.0));
-  w /= max(w.x + w.y + w.z, 1e-4);
-  // Flip Y downward so painted oil/rain streaks run naturally downward (-Y) along vertical plates!
-  vec4 tx = texture2D(tex, vec2(p.z, -p.y) * scale);
-  vec4 ty = texture2D(tex, vec2(p.x, p.z) * scale);
-  vec4 tz = texture2D(tex, vec2(p.x, -p.y) * scale);
-  return tx * w.x + ty * w.y + tz * w.z;
-}`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-${signal ? `
-  // The CAD export shares paint between the tow eyes, stack bands and decals.
-  vec3 pHull = abs(vArmorLocalPos);
-  bool eye = pHull.z > 7.83 && abs(pHull.x - .86) < .09 && abs(pHull.y - .46) < .16;
-  bool band = length(vec2(pHull.x - .68, vArmorLocalPos.z + 7.22)) < .20 && abs(pHull.y - 2.) < .04;
-  if (eye || band) diffuseColor.rgb = eye ? vec3(.092,.109,.122) : vec3(.083,.074,.13);
-` : ''}
-vec3 armorDetCol = vec3(1.0);
-float contactPolish = 0.0;
-float armorRoughness;
-{
-  vec3 an = normalize(vArmorLocalNorm);
-  float scale = uArmorKind > 1.5 ? 0.55 : (uArmorKind > 0.5 ? 0.65 : 0.34);
-  armorDetCol = sampleTriplanarArmor(uArmorTex, vArmorLocalPos, an, scale).rgb;
-
-  armorRoughness = sampleTriplanarArmor(uArmorRgh, vArmorLocalPos, an, scale).g;
-  if (uArmorKind > 2.5) {
-    // Local +Y is the shoe face even on the return run. Only the raised
-    // grouser lands scour bright, while dust sits between the ribs.
-    contactPolish = smoothstep(.45,.93,an.y) * smoothstep(.005,.042,vArmorLocalPos.y);
-    vec3 worn = mix(vec3(.16,.12,.085),vec3(.38,.39,.40),contactPolish);
-    diffuseColor.rgb = mix(diffuseColor.rgb, worn, .7) * (.55 + .55 * armorDetCol);
-  } else if (uArmorKind > 0.5 && uArmorKind < 1.5) {
-    // Deep matte vulcanized rubber with subtle volcanic ochre dust strictly in tread crevices
-    float radius = length(vArmorLocalPos.yz);
-    float crown = dot(an.yz, vArmorLocalPos.yz) / max(radius, .001);
-    contactPolish = smoothstep(1.47,1.54,radius) * smoothstep(.52,.93,crown);
-    float groove = smoothstep(1.23,1.39,radius) * (1.0-contactPolish);
-    float treadDust = (.04 + .14 * groove) * smoothstep(.35,.90,armorDetCol.r);
-    vec3 sandDust = vec3(0.46, 0.40, 0.31);
-    diffuseColor.rgb = mix(diffuseColor.rgb * (0.88 + armorDetCol.r * 0.22), sandDust, treadDust);
-  } else {
-    // Weathered painted military armor & cast gunmetal steel
-    float streakMix = uArmorKind > 1.5 ? 0.48 : 0.72;
-    diffuseColor.rgb *= mix(vec3(1.0), armorDetCol, streakMix);
-
-    // Subtle bare-steel bevel edge chipping along chamfered panel corners
-    float bevelMask = smoothstep(0.18, 0.52, abs(an.x) * abs(an.y) + abs(an.z) * abs(an.y));
-    float chipNoise = smoothstep(0.58, 0.76, armorDetCol.b);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.46), bevelMask * chipNoise * 0.26);
-
-    // Lower-hull ochre basalt dust kickup near skirts, bogie hubs, and wheel-well lips
-    float lowDust = (1.0 - smoothstep(0.12, 1.35, vArmorLocalPos.y)) * (0.28 + 0.32 * (1.0 - armorDetCol.g));
-    vec3 ochreDust = vec3(0.54, 0.46, 0.34);
-    diffuseColor.rgb = mix(diffuseColor.rgb, ochreDust, clamp(lowDust * (uArmorKind > 1.5 ? 0.32 : 0.48), 0.0, 0.52));
-  }
-}`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-{
-  // The linear roughness atlas carries chips independently of paint brightness.
-  roughnessFactor = clamp(roughnessFactor * (.50 + .67 * armorRoughness)
-    - .14 * contactPolish, .19, .96);
-}`,
-      );
-  };
-  material.customProgramCacheKey = () => nextKey;
 }
 
 function patchGltfMaterials(
   root: THREE.Object3D,
   bounce: CalderaBounceSidecar,
   isWheel = false,
-  applyWeathering = true,
+  brakeLight?: THREE.IUniform<number>,
 ): void {
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
@@ -473,6 +301,7 @@ function patchGltfMaterials(
           depthWrite: true,
           side: THREE.FrontSide,
         });
+        fieldFinish(glassMat, 'glass');
         bounce.patch(glassMat);
         return glassMat;
       }
@@ -488,21 +317,41 @@ function patchGltfMaterials(
       }
       if (m.name === 'HullArmorLight') {
         m.color.setHex(REMIX.colors.hull);
+        m.roughness = .49;
+        m.metalness = .045;
       } else if (m.name === 'HullArmorMid') {
         m.color.setHex(REMIX.colors.hullSecond);
+        m.roughness = .53;
+        m.metalness = .05;
       } else if (m.name === 'HullSignalRed') {
         m.color.setHex(REMIX.colors.hullAccent);
+        m.metalness = .06;
+      } else if (m.name === 'HullArmorSlate') {
+        m.color.setHex(0x475c65);
+        m.roughness = .51;
+        m.metalness = .16;
+      } else if (m.name === 'HullTeal') {
+        m.color.setHex(0x147d8b);
+        m.metalness = .08;
+      } else if (m.name === 'HullGunmetal' || m.name === 'BogieGun') {
+        m.color.setHex(0x87949b);
+        m.roughness = .39;
+        m.metalness = .57;
+      } else if (m.name === 'BogieRed' || m.name === 'ArmRed') {
+        m.color.setHex(REMIX.colors.hullAccent);
+        m.roughness = .4;
+        m.metalness = .07;
       } else if (m.name === 'SpringSteel') {
-        // Satin matte dark powder-coated spring steel (ZERO specular white sparkle beads on coils!)
-        m.color.setHex(0x25292e);
-        m.roughness = 0.74;
-        m.metalness = 0.24;
+        // A light powder coat separates the coils from the damper at dusk.
+        m.color.setHex(0xbcc7c8);
+        m.roughness = .47;
+        m.metalness = .22;
       } else if (m.name === 'StrutDark') {
         m.color.setHex(0x32373d);
         m.roughness = 0.44;
         m.metalness = 0.72;
       } else if (m.name === 'StrutRed') {
-        m.color.setHex(0xa62a1c);
+        m.color.setHex(REMIX.colors.hullAccent);
         m.roughness = 0.46;
         m.metalness = 0.26;
       } else if (m.name === 'StrutChrome') {
@@ -534,19 +383,14 @@ function patchGltfMaterials(
         m.roughness = 0.42;
         m.metalness = 0.74;
       }
+      // Keep the deepest AO texels positive, including after filtering.
       if (m.aoMap) {
-        m.aoMapIntensity = 1.32;
+        m.aoMapIntensity = .94;
+        m.aoMap.anisotropy = 16;
       }
-      if (applyWeathering && !isEmissive && !isGlass) {
-        const kind: ArmorWeatherKind =
-          isWheel && m.name.includes('Tire')
-            ? 'tire'
-            : m.metalness > 0.6
-              ? 'metal'
-              : 'hull';
-        applyWeatheredArmorShader(m, kind);
-        if (kind === 'metal' || m.name.startsWith('HullArmor')) steelRelief(m);
-      }
+      const kind = isWheel && m.name.includes('Tire') ? 'tire'
+        : isEmissive || isGlass ? 'glass' : m.metalness > .45 ? 'metal' : 'paint';
+      fieldFinish(m, kind, m.name === 'HullGunmetal' ? brakeLight : undefined);
       // Patch every Blender-baked vehicle material with Neon's @marginsystems/bounce-light sidecar!
       bounce.patch(m);
       return m;
@@ -618,17 +462,16 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
     loader.loadAsync('./models/hero_cleat.glb'),
   ]);
 
-  patchGltfMaterials(hullGltf.scene, bounce, false, true);
+  const brakeLight = { value: 0 };
+  patchGltfMaterials(hullGltf.scene, bounce, false, brakeLight);
   fitServiceKit(hullGltf.scene, serviceGltf.scene, bounce);
-  patchGltfMaterials(turretGltf.scene, bounce, false, true);
-  patchGltfMaterials(solarYokeGltf.scene, bounce, false, false);
-  patchGltfMaterials(solarPanelGltf.scene, bounce, false, false);
-  patchGltfMaterials(dishYokeGltf.scene, bounce, false, false);
-  patchGltfMaterials(dishParabolaGltf.scene, bounce, false, true);
-  patchGltfMaterials(lidarMastGltf.scene, bounce, false, false);
-  patchGltfMaterials(lidarSpinnerGltf.scene, bounce, false, false);
-  patchGltfMaterials(anemometerGltf.scene, bounce, false, false);
-  patchGltfMaterials(hullFanGltf.scene, bounce, false, false);
+  patchGltfMaterials(wheelGltf.scene, bounce, true);
+  for (const part of [
+    turretGltf, solarYokeGltf, solarPanelGltf, dishYokeGltf, dishParabolaGltf,
+    lidarMastGltf, lidarSpinnerGltf, anemometerGltf, hullFanGltf, radiatorLouverGltf,
+    portalGltf, swingAxleGltf, bogieGltf, bogieSprocketGltf, bogieRollerGltf,
+    bogieCarrierGltf, armLinkGltf, wheelArmLinkGltf, coilUpperGltf, coilLowerGltf, coilSpringGltf,
+  ]) patchGltfMaterials(part.scene, bounce);
   // Satin bead-blasted matte graphite-titanium fan impeller blades: subtle realistic glint, ZERO harsh strobe flashes!
   hullFanGltf.scene.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
@@ -642,20 +485,6 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
       }
     }
   });
-  patchGltfMaterials(radiatorLouverGltf.scene, bounce, false, true);
-  patchGltfMaterials(wheelGltf.scene, bounce, true, true);
-  patchGltfMaterials(portalGltf.scene, bounce, false, true);
-  patchGltfMaterials(swingAxleGltf.scene, bounce, false, true);
-  patchGltfMaterials(bogieGltf.scene, bounce, false, true);
-  patchGltfMaterials(bogieSprocketGltf.scene, bounce, false, false);
-  patchGltfMaterials(bogieRollerGltf.scene, bounce, false, false);
-  patchGltfMaterials(bogieCarrierGltf.scene, bounce, false, false);
-  patchGltfMaterials(armLinkGltf.scene, bounce, false, false);
-  patchGltfMaterials(wheelArmLinkGltf.scene, bounce, false, false);
-  patchGltfMaterials(coilUpperGltf.scene, bounce, false, false);
-  patchGltfMaterials(coilLowerGltf.scene, bounce, false, false);
-  patchGltfMaterials(coilSpringGltf.scene, bounce, false, false);
-
   const turretBase = turretGltf.scene.getObjectByName('TurretBase') ?? turretGltf.scene.children[0]!;
   const turretBarrels = turretGltf.scene.getObjectByName('TurretBarrels') ?? new THREE.Group();
 
@@ -675,12 +504,12 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
       }
     }
   });
-  applyWeatheredArmorShader(cleatMaterial, 'cleat');
-  steelRelief(cleatMaterial);
+  fieldFinish(cleatMaterial, 'cleat');
   bounce.patch(cleatMaterial);
 
   return {
     hull: hullGltf.scene,
+    brakeLight,
     turretBase,
     turretBarrels,
     solarYoke: solarYokeGltf.scene,
@@ -751,6 +580,7 @@ export class CrawlerView {
   private readonly barrelRestPos = new THREE.Vector3();
   private readonly pilot: Pilot;
   private readonly aft: AftHardware;
+  private readonly brakeLight: THREE.IUniform<number>;
   private readonly exhaust: BlueExhaust;
   private readonly trackRams: TrackRams;
   private readonly heatShimmer = new EngineHeatShimmer();
@@ -776,8 +606,9 @@ export class CrawlerView {
 
     // 1) OpenCASCADE B-Rep Pressurized Exo-Research Pod Hull GLB + Futuristic RTG Heat Shimmer FX!
     this.hullGroup.add(assets.hull);
-    this.pilot = new Pilot(this.hullGroup, assets.pilot);
-    this.aft = new AftHardware(this.hullGroup);
+    this.pilot = new Pilot(this.hullGroup, bounce, assets.pilot);
+    this.aft = new AftHardware(this.hullGroup, bounce);
+    this.brakeLight = assets.brakeLight;
     this.hullGroup.add(this.heatShimmer.group);
 
     // Project five overlapping elliptical lobes with a soft upper cutoff.
@@ -902,6 +733,8 @@ export class CrawlerView {
     // Shared PBR materials for coaxial satin brushed hydraulic piston shafts & whip antennas (zero bloom dot sparkle!)
     const matDarkSteel = bounce.patch(new THREE.MeshStandardMaterial({ color: 0x262a2e, roughness: 0.54, metalness: 0.72 }));
     const matChrome = bounce.patch(new THREE.MeshStandardMaterial({ color: 0xaab2ba, roughness: 0.36, metalness: 0.80 }));
+    fieldFinish(matDarkSteel, 'metal');
+    fieldFinish(matChrome, 'metal');
 
     // 3) 4 Physically Swaying Roof Whip Antennas anchored cleanly onto low-slung roof deck (y = 2.04 m)!
     whips.forEach(([x,y,z,len])=>{
@@ -926,7 +759,7 @@ export class CrawlerView {
     this.hullGroup.add(this.cleatInstanced);
 
     // 5) Hardware-instanced GPU pools for ALL CAD suspension assemblies!
-    this.trackRams = new TrackRams(assets.trackRam, this.hullGroup);
+    this.trackRams = new TrackRams(assets.trackRam, this.hullGroup, bounce);
     this.wheelPool = new InstancedGltfPool(assets.wheel, 4, this.hullGroup, true, 'aWheelContact');
     this.portalPool = new InstancedGltfPool(assets.portal, 4, this.hullGroup, true);
     // 100% OpenCASCADE B-Rep Forged Swing-Axle Beams uniting unified CAD central differentials to portals!
@@ -1057,7 +890,10 @@ export class CrawlerView {
     const beam = smoothstep(4.55, 4.85, takeTime);
     for (const [lamp, cue] of this.lamps) {
       const braking = state.braking && lamp.name === 'HullTaillight';
-      lamp.emissiveIntensity = (braking ? 2.4 : 1) * cue.power * smoothstep(cue.start, cue.start + .24, takeTime);
+      const ignition = smoothstep(cue.start, cue.start + .24, takeTime);
+      lamp.emissiveIntensity = (braking ? 2.4 : 1) * cue.power * ignition;
+      // Normalized 0..1 drive for the aft glow and transom spill: full when braking, 1/2.4 at rest.
+      if (lamp.name === 'HullTaillight') this.brakeLight.value = (braking ? 1 : 1 / 2.4) * ignition;
     }
     // Reuse the existing spotlight as a raking inspection light for the
     // opening macro shot. Switch back to the driving beam on the first cut.
@@ -1077,7 +913,6 @@ export class CrawlerView {
     this.root.quaternion.set(state.qx, state.qy, state.qz, state.qw);
 
     this.pilot.update(state.steerAngle);
-    this.aft.update(state.braking, smoothstep(2.3, 2.54, takeTime));
     this.turretGroup.rotation.y = state.turretYaw;
     this.barrelPivot.rotation.x = state.turretPitch;
     // Physical seismic-pulse emitter recoil along local -Z when firing!
@@ -1186,7 +1021,8 @@ export class CrawlerView {
     this.solarPanelPool.commit();
     this.hullFanPool.commit();
     this.radiatorLouverPool.commit();
-    this.exhaust.update(state.boosting, speedAbs, simTime, stepDt);
+    const jetPower = this.exhaust.update(state.boosting, speedAbs, simTime, stepDt);
+    this.aft.update(this.brakeLight.value, jetPower);
     for (let i = 0; i < this.antennaPivots.length; i++) {
       const a = state.antennas[i]!;
       const p = this.antennaPivots[i]!;

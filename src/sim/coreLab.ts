@@ -110,7 +110,7 @@ export function toolPath(t:number,target:Vector3,depth:number){
   const lift=phase(t,6,1.6);
   tip.y+=(target.y-park.y)*(phase(t,2,1.5)-lift)-depth*(feed-lift);
   const transfer=phase(t,9.6,1.2);
-  return {tip,transfer,coreLength:depth*phase(t,6.4,.55)};
+  return {tip,transfer,feed,coreLength:depth*phase(t,6.4,.55)};
 }
 
 // A separate find in the sample tray leaves the lithology estimate intact.

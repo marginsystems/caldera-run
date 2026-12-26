@@ -8,7 +8,7 @@ Drive CR-07, a planetary research crawler with four steering wheels and four tra
 
 Open Web Arcade features Caldera Run in its list of [open-source racing games like Need for Speed](https://openwebarcade.com/collections/open-source-racing-games).
 
-**Press J for the 30-second expedition.** Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
+**Watch the 30-second expedition** with **J** or open **?** on a phone and choose the expedition. Watch the hydraulics lift the hull, follow the bogies through loose gravel, then pull back above the ridge. The sequence runs in a separate physics world. Your drive resumes when it finishes or when you press J or Esc.
 
 **Belly on a rock?** Tap **Y** or click **Lift** in **Rig** for full lift. Tap again to return to normal. At low speed the parking brake holds through lift adjustments and drive changes. Drive, steer or deploy the jacks to release it. Hold **Y + ↓** to push all four wheels down or **Y + ↑** to retract them. With lift selected, W/S targets a 6 km/h crawl in either direction. The percentage shows suspension trim. Actual clearance depends on wheel contact. The extra preload fades between 2 and 4 m/s and backs off for boost or kneeling. Slow down to restore the setting. Return to normal before crossing a slope. **Q** still controls the tracks separately.
 
@@ -26,13 +26,13 @@ One operator maps volcanic deposits, screens rock chips and returns sealed cores
 
 ### Collect a core
 
-Stop facing exposed rocks in the valley. The starting position has a target. Press **I** or click **Scan**. Both roof cameras need a clear view of the same point. Move closer if the arm cannot reach, then wait for both cameras to lock. Press **O** or click **Drill core**. The parking brake holds while the arm lowers, cuts, lifts the sample and delivers it to the nose port. Keep the rover steady through the 13-second cycle.
+Tap the orange diamond or press **N** to let the crawler drive up and scan. To do it yourself, drive toward an exposed rock, brake and select **Scan** or press **I**. Both roof cameras need a clear view of the same point. Move closer if the arm cannot reach. Once the cameras lock, choose **Drill core** or press **O**. The parking brake holds while the arm lowers, cuts, lifts the sample and delivers it to the nose port. Keep the rover steady through the 13-second cycle.
 
-Press **U** or click **Lab** to pause and inspect your saved collection. Search by serial, rock type or region and filter by discovery. Drag the core or use the arrow keys to turn it, then scroll or use + and − to zoom. The map marks the drill site in orange and the direction to the rover in turquoise. Coordinates are world metres with north toward negative Z. The grains illustrate fictional tray finds.
+Press **U** or click **Lab** to pause and inspect your saved collection. Search by serial, rock type or region and filter by discovery. Drag the core or use the arrow keys to turn it, then pinch, scroll or use + and − to zoom. The map marks the drill site in orange and the direction to the rover in turquoise. Coordinates are world metres with north toward negative Z. The grains illustrate fictional tray finds.
 
 Completed analyses save automatically to localStorage. On Open Web Arcade the host provides that storage. Guest saves stay in that browser. The hidden find is seeded by site coordinates so two tabs agree on the same reward. Each drill site scores once per save. A clean core earns 10 points (65%), olivine 20 (20%), chromite 40 (10%) and rare platinum 100 (5%). These fictional finds are independent of the chemistry. The first scan loads [Rock Face 03](https://polyhaven.com/a/rock_face_03) by Dario Barresi and Rico Cilliers, CC0. The sample and chipped bore use the centre 1.35 m of the 2.7 m scan at 1024² with sRGB diffuse, OpenGL normal and packed roughness.
 
-The lab reports core length and simulated silica and iron oxide estimates based on the rock’s appearance. Scanning again skips saved rocks across reloads. The arm follows a calculated path. The crown cuts a 160 mm bore into the selected mesh as it feeds. Dust and chips scatter from the rim, and the camera pauses over the hole on withdrawal. Completed sampling sites restore their bores after startup. Interrupted cuts last until reload. Vehicle collision still uses the coarse rock shape. The scanner uses the valley’s individual basalt rocks, excluding continuous terrain and cliffs.
+The lab reports core length and simulated silica and iron oxide estimates based on the rock’s appearance. Scanning again skips saved rocks across reloads. The arm follows a calculated path. The crown cuts a 160 mm bore into the selected mesh as it feeds. The barrel carries a band every 50 mm. The live depth reading and the cut use the same feed distance. Dust and chips scatter from the rim, and the camera pauses over the hole on withdrawal. Completed sampling sites restore their bores after startup. Interrupted cuts last until reload. Vehicle collision still uses the coarse rock shape. The scanner uses the valley’s individual basalt rocks, excluding continuous terrain and cliffs.
 
 Regenerate [the corer assembly](./public/models/corer.glb) with `python cad/build_corer.py` in the CAD environment.
 
@@ -60,9 +60,11 @@ The [parametric recovery kit](./cad/build_recovery.py) exports to public/models/
 
 ## Explore the valley
 
-The orange marker points at the next rock worth coring. Drive up to it, stop when it says so, scan with **I** and drill with **O**. Five cores fill a rack. When the next rock lies beyond the Spillway Gallery, the marker leads down the gallery road first. If the crawler tips over or cannot move, the game points at **Recover**. Below 1.2 m/s the brakes hold by themselves when you let go of the controls; faster than that, the crawler coasts. On a phone your left thumb drives and steers, with **Boost**, **Brake** and **Fire** on the right. To watch the 30-second expedition, open help with **?** and tap **Watch the 30-second expedition**. Another tap ends it.
+Tap the orange marker or press **N** to approach a rock. The crawler steers, brakes and scans. Choose **Drill core** or press **O** when both cameras lock. Five cores fill the rack. **Lab** opens the collection. A new marker leads you on, including through the Spillway Gallery.
 
-Start in free roam. Drive with **WASD**, boost with **Shift**, recover with **R**, or switch on guided cruise with **G**. Keys **1–6** jump to canyon landmarks, **7** takes you into the highlands.
+**On a phone**, press a direction on the stick or slide your left thumb to drive. Hold **Boost** or **Brake** with the other thumb. Drag the scene to look around, pinch to zoom or tap a point to aim and fire. Open **Rig** for suspension and lighting. The field guide has landmark jumps and a 30-second expedition.
+
+**On a keyboard**, drive with **WASD**, boost with **Shift** and brake with **Space**. Press **I** to scan manually. Move the stick, steer or brake to take over an approach, or tap the marker again to stop. Below 1.2 m/s the brakes hold automatically when you let go. **R** recovers the crawler and **G** starts guided cruise. Keys **1–6** jump to canyon landmarks and **7** takes you into the highlands.
 
 Look for a patrol near Basalt Saddle and another in the highlands. They leave you alone unless hit. Aim with the mouse and wait for the range marker to show a rover. Click or press **F** to fire along the barrel. A red light warns that the scout is pursuing you. It closes to firing distance and tracks you for 22 seconds after the latest hit. Break line of sight behind a ridge, drive away, or land three hits to temporarily disable the rover. Incoming pulses knock the crawler around without ending your drive.
 
@@ -94,11 +96,13 @@ Open [localhost on port 5195](http://127.0.0.1:5195) in a WebGL 2 browser. Audio
 
 Each patrol shares the [six-wheel scout CAD model](./cad/build_scout.py). Each scout picks destinations around its basin, checks nearby slopes and obstacles, and backs out when blocked. Differential tyre forces steer a dynamic rigid body in the crawler’s physics world. At 120 Hz, six independent tyre sweeps against Rapier terrain and rock hulls drive spring and damper loads, chassis height, pitch and roll. The moving carriers, guide tubes and coils follow the same travel used by the simulation.
 
-The cage, both recovery arms and their shoes share a 1024² lossless tangent normal tile. Run `node cad/steel-normal.mjs` to regenerate the periodic brushed grain, pits and scoring. Three local tangent frames keep the relief fixed to each CAD component during motion. Vertex paint is multiplied by sRGB steel detail, with linear roughness and normal data.
+The [field finish](./src/vehicle/fieldFinish.ts) projects 1024² sRGB paint, linear roughness and tangent normals onto the CAD parts in three local frames. The finish and [sidewall markings](src/vehicle/sidewall.ts) stay with the wheels, struts and hull through motion. Run `node cad/steel-normal.mjs` then `node cad/field-finish.mjs` to regenerate the paired tiles.
 
 The sky uses Poly Haven’s [Kloofendal Overcast (Pure Sky)](https://polyhaven.com/a/kloofendal_overcast_puresky) under CC0. Download the 4096 × 2048 HDR listed in [sky.json](src/render/sky.json), then run `node blender/pack_sky.mjs path/to/source.hdr`. The WebP stores square-root encoded radiance at original resolution. Blender, reflections and the visible sky apply the same linear decode and preset grade. The rotation takes each sun direction to the photographed bright patch at longitude 29.4° and elevation 23.2° in texture space.
 
 After exporting the world, run `blender -b -t 1 --python-exit-code 1 -P blender/bake_probes.py`. For each preset Cycles captures six diffuse hemispheres at 64 samples per pixel with six bounces. Each 2 × 2 tile represents a 2 mm receiver. The 31 × 4 × 111 lattice spans x −120…120 and z −220…660 m in 8 m increments at .55, 3.55, 6.55 and 9.55 m above terrain. Solid cells inherit their nearest clear sample. Heights outside the grid clamp to its edge. The little-endian RGBA16F 3D texture packs x fastest, then 25 rows per z slice. Row zero stores terrain height. Each preset adds four rows of direction and strength followed by four rows of signed directional RGB and ambient. The shader blends these fields per fragment with the current sky weights.
+
+Two [Poly Haven scans](src/world/geology/CREDITS.md) add broken basalt and gravel. The renderer reads the same grid as Rapier. Eight 110 m strips share a single 16-bit index buffer and keep the normals from the full grid at each seam. Distance to the trail, local slope and concavity determine where the worn wheel paths, dust and scree meet the rock faces.
 
 The terrain uses 256-sample Cycles irradiance and contact occlusion. The 2048 × 3584 bake follows the 240 × 880 m valley, with roughly 12 × 25 cm between samples. Three.js r187 decodes the sRGB lighting before filtering and leaves occlusion in linear alpha. Rebuild both with `node cad/export_world_for_cycles.mjs`, run Blender in background mode with `--python blender/bake_map_cycles_gi.py`, then run `node blender/pack_terrain.mjs`.
 
@@ -112,9 +116,9 @@ The public build includes an original flight suit. The hosted game uses a separa
 
 The [Vite plugin](./build/startup.mjs) packs the self-contained GLBs into one gzip archive. It converts embedded shading maps and the gallery lightmap to lossless WebP only when the file shrinks and the decoded pixels match. Development uses the original files under `public/`. Add new runtime resources to the plugin when expanding the game.
 
-Phones and tablets get their own copies, because a phone browser closes a page that holds too much graphics memory. The plugin writes them next to the originals with the recipe in [phone.mjs](./build/phone.mjs), which averages colour in linear light so they stay as bright as the originals. The loader [picks one set](./src/device.ts) by `(pointer: coarse)` before the first download. Add `?phone=1` or `?phone=0` to the address to force either. On a phone the [stage](./src/render/stage.ts) also draws at most 1.1 million pixels, uses a smaller sun shadow map and smooths edges with SMAA alone.
+Phones and tablets load separate copies of the broad terrain maps, lightmaps and vehicle occlusion to limit graphics memory use. The plugin writes them next to the originals with the recipe in [phone.mjs](./build/phone.mjs), which averages colour in linear light so they stay as bright as the originals. The loader [picks one set](./src/device.ts) by `(pointer: coarse)` before the first download. Add `?phone=1` or `?phone=0` to the address to force either. On phones the [stage](./src/render/stage.ts) budgets 1.1 million pixels for supersampling, always covering the full CSS viewport. Both devices use the same 4K sky and 1K material details. The reef reflection and main scene share the full-size HDR render target. It uses 4× MSAA when both colour and depth formats support it. Only the resolved reflection texture persists between updates. Hardware rendering adds SMAA after tone mapping.
 
-The production HTML includes the small [loader](./src/startup.ts) so it can start without another network request. It downloads that archive and three terrain maps alongside the runtime. The meter counts those four files. The runtime loads the photographic sky during scene assembly. The gallery atlas, steel normals and volume load after the first playable frame. Scene assembly and first-frame rendering have separate status messages. Retry reloads the page after a failure or 25 seconds without an update.
+The production HTML includes the small [loader](./src/startup.ts) so it can start without another network request. The progress meter includes the model archive, three terrain maps, the shared two-layer geology texture and the photographic sky. The gallery atlas, steel finish, normals and probe volume load after the first playable frame. Scene assembly and first-frame rendering have separate status messages. Retry reloads the page after a failure or 25 seconds without an update.
 
 ## Listen to the suspension
 
@@ -137,9 +141,10 @@ Tell your agent "remix this game, but make the patrol rovers cats". [REMIX.md](.
 | Action | Keys |
 | --- | --- |
 | AWD / ATD / ALL | Q or drive selector |
+| Approach and scan, or stop the approach | Orange marker or N |
 | Scan a rock, drill a core, open the lab | I, O, U |
 | Lift, arm, lighting and readout panel | Rig button, or any of its keys |
-| Phone | Left thumb drives and steers, buttons on the right, drag elsewhere to look, tap to fire |
+| Phone | Left thumb drives and steers, buttons on the right, drag the scene to look, pinch to zoom, tap to aim and fire |
 | Survey pulse | Aim with the pointer, click or press F. A hit alerts the rover. |
 | Drive, steer, brake, boost | WASD or arrows, Space, Shift |
 | Guided cruise, slow motion, seismic pulse | G, T, F |

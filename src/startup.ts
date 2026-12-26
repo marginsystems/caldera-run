@@ -52,7 +52,7 @@ async function download(file: typeof files[number]) {
     }
     if (start !== pack.size) throw new Error('Invalid model archive');
   } else {
-    const type = file.url.endsWith('.webp') ? 'image/webp' : file.url.endsWith('.png') ? 'image/png' : 'model/gltf-binary';
+    const type = file.url.endsWith('.webp') ? 'image/webp' : file.url.endsWith('.png') ? 'image/png' : file.path.endsWith('.bin') ? 'application/octet-stream' : 'model/gltf-binary';
     urls.set('./' + file.path, URL.createObjectURL(new Blob([data], { type })));
   }
 }

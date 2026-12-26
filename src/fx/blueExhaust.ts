@@ -60,11 +60,12 @@ export class BlueExhaust {
     parent.add(this.jets);
   }
 
-  update(boost: boolean, speed: number, time: number, dt: number) {
+  update(boost: boolean, speed: number, time: number, dt: number): number {
     const u = this.uniforms;
     u.power.value = THREE.MathUtils.damp(u.power.value, boost ? 1 : 0, boost ? 14 : 9, dt);
     this.jets.visible = u.power.value > 0.01;
     u.clock.value = time;
     u.sweep.value = Math.min(0.26, speed * 0.012);
+    return this.jets.visible ? u.power.value : 0;
   }
 }

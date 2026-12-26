@@ -813,11 +813,12 @@ test('parked stereo survey holds its rock through a complete sampling cycle', as
     for(let i=0;i<=1560;i++){
       tick();
       const local=target.point.clone().sub(pos()).applyQuaternion(rot().invert());
-      const {tip,transfer,coreLength}=toolPath(i/120,local,target.depth);
+      const {tip,transfer,coreLength,feed}=toolPath(i/120,local,target.depth);
       assert.ok(s.rapierRig.shell.tool(tip),'unexpected arm interference at tick '+i);
       const reach=tip.clone().add(new Vector3(0,toolHeight,0)).distanceTo(shoulder);
       assert.ok(reach>=1.24 && reach<=6.44);
       if(i===420)assert.ok(tip.distanceTo(local)<1e-6);
+      if(i>=420 && i<=720)assert.ok(Math.abs(local.y-tip.y-target.depth*feed)<1e-6);
       if(i===720)assert.ok(Math.abs(local.y-tip.y-target.depth)<1e-6);
       if(i===1152){
         assert.ok(tip.distanceTo(park)<1e-6);

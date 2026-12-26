@@ -1,0 +1,58 @@
+/* Keep the target inside a thumb-sized hit area as it moves across the ground. */
+#hud #goal {
+  --signal: #ff8b51;
+  margin: -30px 0 0 -48px;
+  width: 96px;
+  height: 56px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  touch-action: manipulation;
+  pointer-events: none;
+  z-index: 1;
+  cursor: pointer;
+}
+#hud:not(.cinema-hidden) #goal.on:enabled { pointer-events: auto; }
+#hud #goal.following { --signal: #78e9db; }
+#hud #goal span {
+  left: 50%;
+  bottom: 31px;
+  padding: 5px 8px;
+  background: rgba(15, 23, 28, .86);
+  border-radius: 7px;
+  box-shadow: 0 1px 4px #0004;
+  border: 1px solid #ffffff24;
+}
+#hud #goal i {
+  top: 34px;
+  left: 42px;
+  background: var(--signal);
+  border: 2px solid #251d18;
+  box-shadow: 0 0 0 1px var(--signal), 1px 2px 6px #0007;
+}
+#hud #goal b { color: var(--signal); }
+#hud #goal:focus-visible { outline: 2px solid var(--signal); border-radius: 8px; }
+#hud #goal:active span { background: #060a0c; }
+
+#core-rack:not([hidden]) {
+  float: right;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 2px 0 0 8px;
+}
+#core-rack i {
+  width: 6px;
+  height: 11px;
+  border-radius: 2px;
+  border: 1px solid #fff4;
+  background-color: #0e1417;
+}
+#core-rack .filled {
+  background-color: #81ebd9;
+  border-color: #ccfff8;
+  box-shadow: 0 0 7px #71edcd70;
+}
+@media (max-height: 355px), (max-width: 355px) {
+  #hud #core-rack { display: none; }
+}

@@ -71,6 +71,7 @@ class HdrScenePass {
   readonly depth = new THREE.DepthTexture(2, 2, THREE.UnsignedIntType);
   readonly target: THREE.WebGLRenderTarget;
   lastSceneCalls = 0;
+  samples = 0;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
   constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number) {
@@ -89,7 +90,7 @@ class HdrScenePass {
 
   shadowDirty = true;
 
-  render(renderer: THREE.WebGLRenderer): void {
+  render(renderer: THREE.WebGLRenderer, verify: boolean): void {
     const previous = renderer.getRenderTarget();
     const prevAuto = renderer.autoClear;
     renderer.autoClear = false;
@@ -97,9 +98,13 @@ class HdrScenePass {
     renderer.clear(true, true, false);
     renderer.shadowMap.needsUpdate = this.shadowDirty;
     this.shadowDirty = false;
-    renderer.info.reset();
+    if (verify) {
+      const gl = renderer.getContext();
+      this.samples = gl.getParameter(gl.SAMPLES);
+    }
+    const calls = renderer.info.render.calls;
     renderer.render(this.scene, this.camera);
-    this.lastSceneCalls = renderer.info.render.calls;
+    this.lastSceneCalls = renderer.info.render.calls - calls;
 
     renderer.setRenderTarget(previous);
     renderer.autoClear = prevAuto;
@@ -419,6 +424,8 @@ function orientSky(uniforms:Record<string, THREE.IUniform>, preset:SunPreset) {
   uniforms.uGrade.value.set(...preset.skyHorizon).add(new THREE.Vector3(...preset.skyZenith)).multiplyScalar(5.362/2);
 }
 
+const SKY_RADIUS = 520;
+
 function createSkyDome(photo:THREE.Texture): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform> } {
   const uniforms: Record<string, THREE.IUniform> = {
     uPhoto: {value:photo},
@@ -446,7 +453,9 @@ function createSkyDome(photo:THREE.Texture): { mesh: THREE.Mesh; uniforms: Recor
       }
     `,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(520, 28, 16), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 28, 16), mat);
+  // Let the opaque canyon reject covered sky fragments before sampling the HDR.
+  mesh.renderOrder = 1000;
   mesh.frustumCulled = false;
   return { mesh, uniforms };
 }
@@ -456,8 +465,7 @@ function createSkyDome(photo:THREE.Texture): { mesh: THREE.Mesh; uniforms: Recor
 const SHADOW_FRUSTUM_HALF = 32;
 const SHADOW_HEIGHT_RATIO = 7 / 8;
 const SHADOW_MAP_SIZE = 4096;
-// A phone browser closes the page when graphics memory runs out, and every pixel here costs about 40 bytes across the
-// passes. Phones get at most this many pixels, a smaller sun map, and SMAA without the multisampled copies.
+// Bound the phone backbuffer, including the multisample attachments, independently of the CSS layout.
 const PHONE = { pixels: 1.1e6, shadow: 1536 } as const;
 
 export class RenderStage {
@@ -486,6 +494,9 @@ export class RenderStage {
   private currentPreset!: SunPreset;
   private readonly isSoftwareGl: boolean;
   private readonly shadowMapSize: number;
+  private frameCalls = 0;
+  private frameTriangles = 0;
+  private verifyTarget = true;
 
   // Orthonormal light-space basis for exact integer texel snapping (ZERO shadow flicker!)
   private readonly sunVec = new THREE.Vector3();
@@ -498,7 +509,7 @@ export class RenderStage {
   private readonly tmpLightOrigin = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, private readonly photo:THREE.Texture, private readonly onPhone = false) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 0.79;
     this.renderer.shadowMap.enabled = true;
@@ -540,11 +551,11 @@ export class RenderStage {
     this.hemiLight = new THREE.HemisphereLight(0x9fb2c4, 0x3b352c, 0.72);
     this.scene.add(this.hemiLight);
 
-    const maxSamples = this.isSoftwareGl || onPhone
-      ? 0
-      : typeof gl.MAX_SAMPLES === 'number'
-        ? Math.min(4, Number(gl.getParameter(gl.MAX_SAMPLES)) || 0)
-        : 0;
+    // MAX_SAMPLES includes formats the HDR pass never uses. Check the color and
+    // depth pair together. Both the main target and the planar mirror use this pair.
+    const counts = [gl.RGBA16F, gl.DEPTH_COMPONENT24].map(format =>
+      gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null);
+    const maxSamples = [4, 2].find(n => counts.every(values => values?.includes(n))) ?? 0;
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.scenePass = new HdrScenePass(this.scene, this.camera, maxSamples);
@@ -566,7 +577,7 @@ export class RenderStage {
 
     // Final Subpixel Morphological Anti-Aliasing (SMAA) eliminates jagged specular/metallic/silhouette edges post-AgX!
     this.smaaPass = new SMAAPass();
-    this.smaaPass.enabled = !this.isSoftwareGl;
+    this.smaaPass.enabled = !this.isSoftwareGl || maxSamples < 4;
     if (onPhone) {
       // Edges and blend weights run from 0 to 1, so 8 bits hold them.
       const { _edgesRT, _weightsRT } = this.smaaPass as unknown as Record<string, THREE.WebGLRenderTarget>;
@@ -623,8 +634,10 @@ export class RenderStage {
     const envSky = createSkyDome(this.photo);
     orientSky(envSky.uniforms,preset);
     envScene.add(envSky.mesh);
-    const target = this.pmrem.fromScene(envScene, 0.035);
+    // The default 100 m far plane clips the entire dome out of all six faces.
+    const target = this.pmrem.fromScene(envScene, 0.035, .1, SKY_RADIUS * 2);
     this.skies[index] = target;
+    if (this.skies[0] && this.skies[1] && this.skies[2]) this.pmrem.dispose();
     // Unvisited channels have zero weight. Bind a valid texture even when
     // the first capture belongs to another channel.
     const base = this.skies[0]?.texture ?? this.scene.environment ?? target.texture;
@@ -698,6 +711,7 @@ export class RenderStage {
     // fractional DPR never misaligns depth reconstruction or SMAA texel offsets.
     const { width, height } = this.renderer.domElement;
     this.scenePass.target.setSize(width, height);
+    this.verifyTarget = true;
     this.composer.setSize(width, height);
     this.bloomPass.setSize(Math.max(2, Math.round(width / 2)), Math.max(2, Math.round(height / 2)));
     this.camera.aspect = w / h;
@@ -809,20 +823,44 @@ export class RenderStage {
 
     // Resolve MSAA once. The first enabled effect reads the scene directly.
     // Rendering here also updates the light matrix before we project the shafts.
-    this.mirror?.update(this.renderer,this.scene,this.camera,this.scenePass.target);
-    this.scenePass.render(this.renderer);
-    this.airPass.textureID = this.aoPass.enabled ? 'tDiffuse' : '';
-    if (!this.aoPass.enabled) u['tDiffuse']!.value = this.scenePass.target.texture;
+    const info = this.renderer.info;
+    const original = info.autoReset;
+    info.autoReset = false;
+    info.reset();
+    try {
+      this.mirror?.update(this.renderer, this.scene, this.camera, this.scenePass.target);
+      this.scenePass.render(this.renderer, this.verifyTarget);
+      this.airPass.textureID = this.aoPass.enabled ? 'tDiffuse' : '';
+      if (!this.aoPass.enabled) u['tDiffuse']!.value = this.scenePass.target.texture;
 
-    const shadowDepth = this.sunLight.shadow.map?.depthTexture;
-    if (shadowDepth) {
-      u['uAirShadow']!.value = shadowDepth;
-      u['uAirLight']!.value.copy(this.sunLight.shadow.matrix);
-      this.tmpLightOrigin.copy(this.tmpOrigin).applyMatrix4(this.sunLight.shadow.matrix);
-      u['uAirLightOrigin']!.value.copy(this.tmpLightOrigin);
+      const shadowDepth = this.sunLight.shadow.map?.depthTexture;
+      if (shadowDepth) {
+        u['uAirShadow']!.value = shadowDepth;
+        u['uAirLight']!.value.copy(this.sunLight.shadow.matrix);
+        this.tmpLightOrigin.copy(this.tmpOrigin).applyMatrix4(this.sunLight.shadow.matrix);
+        u['uAirLightOrigin']!.value.copy(this.tmpLightOrigin);
+      }
+
+      this.composer.render();
+      this.frameCalls = info.render.calls;
+      this.frameTriangles = info.render.triangles;
+      if (this.verifyTarget) {
+        this.verifyTarget = false;
+        console.info('[Caldera Run] Render targets', JSON.stringify(this.getRenderStats()));
+      }
+    } finally {
+      info.autoReset = original;
     }
+  }
 
-    this.composer.render();
+  getRenderStats() {
+    const { width, height, samples } = this.scenePass.target;
+    const sky = this.photo.image as HTMLImageElement;
+    return {
+      width, height, samples, actualSamples: this.scenePass.samples, smaa: this.smaaPass.enabled,
+      sky: [sky.naturalWidth, sky.naturalHeight],
+      shadows: this.sunLight.shadow.mapSize.toArray(), calls: this.frameCalls, triangles: this.frameTriangles,
+    };
   }
 
   getSceneDrawCalls(): number {

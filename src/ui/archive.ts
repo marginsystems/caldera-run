@@ -58,7 +58,10 @@ function viewer(canvas:HTMLCanvasElement){
   const grains=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial(),64);
   core.mesh.add(grains);
   let length=.1;
+  const fingers=new Map<number,PointerEvent>();
+  const release=()=>fingers.clear();
   function select(r:Specimen){
+    release();
     length=r.depth;
     core.mapLength(length,r.id);
     core.mesh.material.color.set(0xb2a59a).multiplyScalar(.85+r.chemistry.silica*.006);
@@ -95,7 +98,7 @@ function viewer(canvas:HTMLCanvasElement){
   camera.position.z=1;
   let tilt=.48,spin=.35,zoom=1,dead=false;
   function draw(){
-    if(dead||!canvas.clientHeight)return;
+    if(dead||!canvas.clientHeight||!canvas.clientWidth)return;
     const aspect=canvas.clientWidth/canvas.clientHeight;
     const radius=Math.hypot(.108,length)*.62/zoom;
     camera.top=radius/Math.min(1,aspect);
@@ -110,11 +113,34 @@ function viewer(canvas:HTMLCanvasElement){
     renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);draw();
   });
   observer.observe(canvas);
-  canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
-  canvas.onpointermove=e=>{
-    if(!canvas.hasPointerCapture(e.pointerId))return;
-    spin+=e.movementX*.013;tilt+=e.movementY*.013;draw();
+  // Measure in CSS pixels. Lift either finger after a pinch and the remaining
+  // one rotates from its last position without a jump.
+  function span(){
+    const [a,b]=fingers.values();
+    return Math.max(12,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY));
+  }
+  canvas.onpointerdown=e=>{
+    if(fingers.size>=2 || e.button!==0)return;
+    canvas.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId,e);
   };
+  canvas.onpointermove=e=>{
+    const last=fingers.get(e.pointerId);
+    if(!last)return;
+    const before=fingers.size===2?span():0;
+    fingers.set(e.pointerId,e);
+    if(before)adjust(span()/before);
+    else{
+      spin+=(e.clientX-last.clientX)*.013;
+      tilt+=(e.clientY-last.clientY)*.013;
+      draw();
+    }
+  };
+  canvas.onpointercancel=canvas.onlostpointercapture=canvas.onpointerup=e=>{
+    fingers.delete(e.pointerId);
+  };
+  window.addEventListener('blur',release);
+  document.addEventListener('visibilitychange',release);
   function adjust(f:number){zoom=T.MathUtils.clamp(zoom*f,.65,3);draw();}
   canvas.onwheel=e=>{e.preventDefault();adjust(Math.exp(-e.deltaY*.002));};
   canvas.onkeydown=e=>{
@@ -125,7 +151,9 @@ function viewer(canvas:HTMLCanvasElement){
     draw();
   };
   return {select,texture,adjust,canvas,dispose(){
-    dead=true;observer.disconnect();
+    dead=true;observer.disconnect();release();
+    window.removeEventListener('blur',release);
+    document.removeEventListener('visibilitychange',release);
     grains.dispose();grains.geometry.dispose();grains.material.dispose();
     core.mesh.material.dispose();core.mesh.geometry.dispose();
     renderer.dispose();renderer.forceContextLoss();
@@ -135,14 +163,16 @@ function viewer(canvas:HTMLCanvasElement){
 export function showArchive(dialog:HTMLDialogElement,archive:Archive,rover:Position,
   stone:T.MeshStandardMaterial,load:()=>Promise<void>){
   const records=archive.records, touch=document.body.classList.contains('touch');
+  dialog.classList.toggle('empty', !records.length);
+  dialog.scrollTop=0;
   dialog.innerHTML=`
     <header><div><small>CR–07 &nbsp; / &nbsp; GEOLOGY LAB</small><h2>Core inventory</h2></div>
     <strong>${records.length} ${records.length===1?'core':'cores'} &nbsp; · &nbsp; ${archive.points} pts</strong>
     <button id="exit-lab" aria-label="Close inventory">${touch?'Close':'Esc'} &nbsp; ×</button></header>
     <div role="status">${archive.warning}</div>
-    <section><aside><input type="search" placeholder="Find a core or site" aria-label="Search cores">
+    <section><aside><input type="search" placeholder="${touch?'Core or site':'Find a core or site'}" aria-label="Search cores">
     <div class="minerals" role="group" aria-label="Filter by discovery">
-    ${['',...types].map(t=>`<button value="${t}" aria-pressed="${!t}">${t||'All discoveries'} <span>${records.filter(r=>!t||r.bonus.name===t).length}</span></button>`).join('')}</div>
+    ${['',...types].map(t=>`<button value="${t}" aria-pressed="${!t}">${t||(touch?'All':'All discoveries')} <span>${records.filter(r=>!t||r.bonus.name===t).length}</span></button>`).join('')}</div>
     <nav aria-label="Samples"></nav></aside><article></article></section>`;
   const exit=dialog.querySelector('button')!;
   exit.onclick=()=>dialog.close();exit.focus();
@@ -159,10 +189,11 @@ export function showArchive(dialog:HTMLDialogElement,archive:Archive,rover:Posit
     const distance=Math.hypot(p.x-rover.x,p.z-rover.z);
     if(r===current)return;
     current=r;
+    panel.scrollTop=0;
     panel.innerHTML=`
       <div class="specimen"><small>${tag(r)} &nbsp; / &nbsp; Ø 108 mm</small>
-        <canvas tabindex="0" aria-label="3D core. Drag or use arrow keys to rotate."></canvas>
-        <footer>Drag to rotate <button aria-label="Zoom out">−</button><button aria-label="Zoom in">+</button></footer>
+        <canvas tabindex="0" aria-label="3D core. Drag or use arrow keys to rotate. Pinch to zoom."></canvas>
+        <footer><span>${touch?'Drag to turn<br>Pinch to zoom':'Drag to rotate'}</span><button aria-label="Zoom out">−</button><button aria-label="Zoom in">+</button></footer>
       </div>
       <div class="assay">
       <small>DISCOVERY &nbsp; / &nbsp; +${r.bonus.points} PTS</small><h3>${r.bonus.name}</h3>

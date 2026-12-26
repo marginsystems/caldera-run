@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { lateMaps, payloadMaps } from './phone.mjs';
-import { startup } from './startup.mjs';
+import { startup, sharedMaps } from './startup.mjs';
 import { usesPhoneFiles } from '../src/device.ts';
 
 function model(data) {
@@ -54,6 +54,12 @@ test('startup manifests account for every byte, keep the computer files exact an
     const phone = device === 'phone';
     const data = files.get(file.url);
     assert.equal(data.length, file.bytes);
+    const shared = sharedMaps[file.path?.split('/').pop()];
+    if (shared) {
+      assert.ok(data.equals(readFileSync(shared)));
+      if (file.path.endsWith('.bin')) assert.equal(gunzipSync(data).length, 2 * 1024 * 1024 * 4);
+      continue;
+    }
     if (!file.models && phone) {
       const [path, factor, how] = lateMaps[file.path] ?? ['public/' + file.path, ...payloadMaps[file.path.split('/').pop()]];
       await checkCopy(file.path, readFileSync(path), data, factor, how?.srgb);
@@ -87,7 +93,13 @@ test('startup manifests account for every byte, keep the computer files exact an
   assert.deepEqual(models, { computer: all, phone: all });
   assert.deepEqual(manifests.phone.filter(f => f.late).map(f => f.path), ['textures/spillway_lightmap.png', ...Object.keys(lateMaps)]);
   const size = list => list.reduce((sum, f) => sum + f.bytes, 0);
-  assert.ok(size(manifests.phone) < 13e6, `phones download ${size(manifests.phone)} bytes`);
+  const variants = manifests.phone.filter(file => !sharedMaps[file.path?.split('/').pop()]);
+  assert.ok(size(variants) < 13e6, `phone variants total ${size(variants)} bytes`);
+  for (const name of Object.keys(sharedMaps)) {
+    const match = list => list.find(f => f.path === 'textures/' + name);
+    assert.ok(match(manifests.phone)?.bytes);
+    assert.deepEqual(match(manifests.phone), match(manifests.computer));
+  }
 });
 
 test('a touch screen picks the phone files, and the address can force either', () => {
@@ -116,6 +128,11 @@ test('bootstrap stays inline and resolves runtime and CSS from a nested arcade p
     assert.equal(item.source.length,bytes);
     assert.ok(!html.includes(item.fileName));
   }
+  // Phone builds must use the original photographic sky and hero materials.
+  assert.ok(!output.some(item => /phone-(kloofendal|steel-normal|stone-)/.test(item.fileName)));
+  const panorama = output.find(item => item.fileName.endsWith('-kloofendal.webp'));
+  const sky = await sharp(panorama.source).metadata();
+  assert.deepEqual([sky.width, sky.height], [4096, 2048]);
   const root = 'https://example.org/b/release/';
   for (const ext of ['.css', '.js']) {
     const chunk = output.find(item => item.fileName.startsWith('assets/main-') && item.fileName.endsWith(ext));
@@ -173,6 +190,7 @@ test('graphics startup uses the viewport immediately when available', async () =
   const canvas = { getContext(type, options) {
     assert.equal(type, 'webgl2');
     assert.equal(options.powerPreference, 'high-performance');
+    assert.equal(options.depth, false);
     return context;
   } };
   assert.equal(await acquireGraphics(canvas, assert.fail), context);

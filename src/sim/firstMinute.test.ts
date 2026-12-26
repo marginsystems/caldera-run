@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
-import { Quaternion, Vector3 } from 'three';
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { survey } from './coreLab.ts';
-import { createCrawlerState, initRapierPhysics, stepCrawler, teleportCrawlerToZ, type ControlInput, type CrawlerState } from './crawlerSim.ts';
-import { clamp, wrapAngle } from './math.ts';
-import { GALLERY, nextRock, STOP_SHORT, wayTo } from './nextRock.ts';
+import { CRAWLER_ENVELOPE, createCrawlerState, initRapierPhysics, stepCrawler, teleportCrawlerToZ, type ControlInput, type CrawlerState } from './crawlerSim.ts';
+import { CinematicCamera } from '../camera/cinematicCamera.ts';
+import { Approach } from './approach.ts';
+import { GALLERY, nextRock, wayTo } from './nextRock.ts';
 import { spineX } from './worldLayout.ts';
 import { parked } from './parking.ts';
 import { coreScore, inRack, rackText } from './rack.ts';
@@ -16,6 +17,20 @@ function drive(s: CrawlerState, input: ControlInput): void {
   input.parkBrake = parked(input, Math.hypot(s.vx, s.vz));
   stepCrawler(s, input, DT);
 }
+
+test('a held boost recharges between full bursts without flickering at depletion', () => {
+  const s = createCrawlerState(152, true);
+  try {
+    let edges = 0;
+    let active = false;
+    for (let i = 0; i < 5 / DT; i++) {
+      drive(s, { throttle: .6, steer: 0, brake: false, guided: false, boost: true });
+      if (s.boosting !== active) { edges++; active = s.boosting; }
+    }
+    assert.equal(edges, 4);
+    assert.ok(s.boostFuel >= 0 && s.boostFuel <= 1);
+  } finally { s.rapierRig.world.free(); }
+});
 
 test('an untouched crawler stays where the player finds it', () => {
   for (const z of [152, 130, 62, -12, -78, -132, -176, 540]) {
@@ -42,20 +57,21 @@ test('the parking brake holds through wheel trim and releases for driving and re
   }
 });
 
-/** Drives like a careful first-time player: always at the marker, never on guided cruise, then brakes. Returns the seconds it took. */
-function driveTo(s: CrawlerState, goal: { x: number; z: number }): number {
-  let t = 0;
-  for (; t < 45; t += DT) {
-    const d = Math.hypot(goal.x - s.x, goal.z - s.z), way = wayTo(s, goal);
-    const err = wrapAngle(Math.atan2(way.x - s.x, way.z - s.z) - s.yaw), stop = d < STOP_SHORT + .6;
-    if (stop && Math.hypot(s.vx, s.vz) < .2) break;
-    drive(s, {
-      throttle: stop ? 0 : clamp((Math.min(9, (d - STOP_SHORT) * .5 + 1) - s.forwardSpeed) * .5, -.3, 1),
-      steer: stop ? 0 : clamp(-err * 2.1 + s.yawRate * .35, -1, 1), brake: stop, guided: false,
-    });
+test('approach disengages when blocked, overturned or facing away', () => {
+  const s = { x: 0, z: 142, yaw: Math.PI, roll: 0, yawRate: 0, forwardSpeed: 0, vx: 0, vz: 0 };
+  const input = { throttle: 0, steer: 0, brake: false, guided: false };
+  const goal = { point: new Vector3(0, 0, 100), id: 0 };
+  const a = new Approach(goal);
+  assert.equal(a.step(s, input, DT), 'driving');
+  assert.ok(input.throttle > 0);
+  for (let i = 0; i < 365; ++i) a.step(s, input, DT);
+  assert.equal(a.step(s, input, DT), 'blocked');
+  assert.equal(input.throttle, 0);
+  assert.ok(input.brake);
+  for (const pose of [{ yaw: 0 }, { roll: Math.PI }]) {
+    assert.equal(new Approach(goal).step({ ...s, ...pose }, input, DT), 'blocked');
   }
-  return t;
-}
+});
 
 // Five from the start fill the first rack. The fifth lies past the gallery.
 for (const [from, count] of [[152, 5], [62, 3], [-78, 2]] as const) {
@@ -65,7 +81,14 @@ for (const [from, count] of [[152, 5], [62, 3], [-78, 2]] as const) {
     for (let n = 1; n <= count; n++) {
       const goal = nextRock(s, used);
       assert.ok(goal, `no rock ${n}`);
-      const t = driveTo(s, goal.point);
+      const approach = new Approach(goal);
+      const input = { throttle: 0, steer: 0, brake: false, guided: false };
+      let t = 0;
+      while (approach.step(s, input, DT) === 'driving') {
+        drive(s, input);
+        t += DT;
+      }
+      assert.equal(approach.step(s, input, DT), 'arrived');
       const hit = survey(new Vector3(s.x, s.y, s.z), new Quaternion(s.qx, s.qy, s.qz, s.qw), used);
       const line = `rock ${n} from z ${from}: ${t.toFixed(0)} s, stopped ${Math.hypot(goal.point.x - s.x, goal.point.z - s.z).toFixed(1)} m short at z ${s.z.toFixed(0)}, scan ${hit ? (hit.id === goal.id ? 'finds it' : 'finds another') : 'finds nothing'}`;
       console.log(line);
@@ -125,4 +148,40 @@ test('lifting the lab on the starting grade holds the brakes without freezing su
     drive(s, { ...idle, throttle: 1 });
     assert.ok(!s.braking);
   } finally { s.rapierRig.world.free(); }
+});
+
+test('all four tire silhouettes fit the parked view, even on the first frame after rotation', () => {
+  const s = createCrawlerState(152, true);
+  try {
+    for (let i = 0; i < 2 / DT; i++) drive(s, { throttle: 0, steer: 0, brake: false, guided: false });
+    const q = new Quaternion(s.qx,s.qy,s.qz,s.qw);
+    const position = new Vector3(s.x,s.y,s.z);
+    Object.assign(globalThis, { window: new EventTarget(), document: new EventTarget() });
+    const chase = new CinematicCamera(new EventTarget() as HTMLCanvasElement);
+    const camera = new PerspectiveCamera(40,1,.35,900);
+    for (const [w,h] of [[390,844],[844,390],[320,568],[568,320],[1280,720]]) {
+      camera.aspect = w/h;
+      camera.updateProjectionMatrix();
+      chase.update(s,camera,1/60,0);
+      camera.updateMatrixWorld();
+      let extent = 0;
+      for (const u of s.units) {
+        if (u.spec.kind !== 'wheel') continue;
+        for (const side of [-1,1]) for (let i=0; i<16; i++) {
+          const a = 2*Math.PI*i/16;
+          const p = new Vector3(
+            u.localPosX + CRAWLER_ENVELOPE.wheelHalfWidth * side,
+            u.localPosY + u.spec.contactRadius * Math.cos(a),
+            u.localPosZ + u.spec.contactRadius * Math.sin(a),
+          ).applyQuaternion(q).add(position).project(camera);
+          extent = Math.max(extent, Math.abs(p.x), Math.abs(p.y));
+        }
+      }
+      assert.ok(extent < .98, `tire reaches ${extent} NDC on ${w}x${h}`);
+    }
+  } finally {
+    s.rapierRig.world.free();
+    Reflect.deleteProperty(globalThis, 'document');
+    Reflect.deleteProperty(globalThis, 'window');
+  }
 });

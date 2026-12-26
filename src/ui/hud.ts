@@ -1,6 +1,9 @@
 import { CAMERA_MODE_LABELS, type CameraMode } from '../camera/cinematicCamera.ts';
+import { REMIX } from '../remix.config.ts';
+import { sector } from '../sim/archive.ts';
+import './touch.css';
 import type { GiDebugMode, GiStats } from '../gi/bounceGI.ts';
-import type { CrawlerState } from '../sim/crawlerSim.ts';
+import { BOOST_READY, type CrawlerState } from '../sim/crawlerSim.ts';
 
 const GI_VIEW_LABELS: Record<GiDebugMode, string> = {
   0: 'Beauty',
@@ -15,6 +18,10 @@ export interface HudCallbacks {
   onToggleMute: () => void;
   onTogglePause: () => void;
   onCycleCamera: () => void;
+  onToggleGuided: () => void;
+  onToggleSlowmo: () => void;
+  onTravel: (index: number) => void;
+  onHelpChange: (open: boolean) => void;
 }
 
 export class HudController {
@@ -35,6 +42,12 @@ export class HudController {
   private readonly hintGiView = document.getElementById('hint-giview')!;
   private readonly rigButton = document.getElementById('btn-rig')!;
   private readonly helpModal = document.getElementById('help-modal')!;
+  private readonly helpButton = document.getElementById('btn-help')!;
+  private readonly guidedButton = document.querySelector<HTMLButtonElement>('#touch-guided')!;
+  private readonly slowButton = document.querySelector<HTMLButtonElement>('#touch-slow')!;
+  private readonly takeButton = document.querySelector<HTMLButtonElement>('#help-take')!;
+  private readonly destinations: HTMLButtonElement[] = [];
+  private readonly onHelpChange: HudCallbacks['onHelpChange'];
   private readonly bootOverlay = document.getElementById('boot-overlay')!;
   private readonly boostFillEl = document.getElementById('boost-fill')!;
   private readonly fillEls: HTMLDivElement[] = [];
@@ -48,6 +61,7 @@ export class HudController {
   private readonly lastBarCol: string[] = Array.from({ length: 8 }, () => '');
 
   constructor(cb: HudCallbacks) {
+    this.onHelpChange = cb.onHelpChange;
     // Build 8 live suspension travel vertical bar indicators
     for (let i = 0; i < 8; i++) {
       const slot = document.createElement('div');
@@ -65,11 +79,34 @@ export class HudController {
     document.getElementById('btn-pause')!.addEventListener('click', cb.onTogglePause);
     document.getElementById('btn-cam')!.addEventListener('click', cb.onCycleCamera);
     this.rigButton.addEventListener('click', () => { this.toggleRig(); this.rigButton.blur(); });
-    document.getElementById('btn-help')!.addEventListener('click', () => this.toggleHelp());
+    this.helpButton.addEventListener('click', () => this.toggleHelp());
     document.getElementById('help-close')!.addEventListener('click', () => this.toggleHelp(false));
-    document.getElementById('btn-fs')!.addEventListener('click', () => {
-      if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.();
-      else void document.exitFullscreen?.();
+    this.helpModal.addEventListener('click', e => { if (e.target === this.helpModal) this.toggleHelp(false); });
+    document.getElementById('touch-resume')!.addEventListener('click', cb.onTogglePause);
+    const leaveGuide = (activate: () => void) => () => {
+      this.toggleHelp(false);
+      activate();
+    };
+    this.guidedButton.onclick = leaveGuide(cb.onToggleGuided);
+    this.slowButton.onclick = leaveGuide(cb.onToggleSlowmo);
+    const routes = document.getElementById('touch-landmarks')!;
+    REMIX.world.landmarks.forEach((z, i) => {
+      const button = document.createElement('button');
+      button.textContent = sector(z);
+      button.onclick = leaveGuide(() => cb.onTravel(i));
+      routes.append(button);
+      this.destinations.push(button);
+    });
+    const fullscreen = document.getElementById('btn-fs')!;
+    fullscreen.hidden = !document.fullscreenEnabled;
+    fullscreen.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+        else await document.exitFullscreen();
+      } catch {
+        // Embedded browsers can deny fullscreen even after advertising support.
+        fullscreen.hidden = !document.fullscreenElement;
+      }
     });
   }
 
@@ -79,8 +116,26 @@ export class HudController {
     requestAnimationFrame(() => { this.bootOverlay.inert = true; });
   }
 
-  toggleHelp(on = this.helpModal.classList.contains('hidden')): void {
+  get helpOpen() { return !this.helpModal.classList.contains('hidden'); }
+
+  toggleHelp(on = !this.helpOpen): void {
+    if (on === this.helpOpen) return;
+    if (on) {
+      // Capture the manual pause before the guide applies its own temporary pause.
+      const paused = this.hudRoot.classList.contains('paused');
+      for (const button of this.destinations) button.disabled = paused || this.takeButton.disabled;
+      const note = document.getElementById('travel-note')!;
+      note.hidden = !paused && !this.takeButton.disabled;
+      note.textContent = this.takeButton.disabled ? 'Finish drilling before changing sites.' : 'Resume your drive before changing sites.';
+      this.helpModal.querySelector('.help-card')!.scrollTop = 0;
+    }
     this.helpModal.classList.toggle('hidden', !on);
+    this.helpButton.setAttribute('aria-expanded', String(on));
+    this.hudRoot.inert = on || this.cinemaMode;
+    this.helpModal.inert = !on;
+    if (on) document.getElementById('help-close')!.focus({ preventScroll: true });
+    else this.helpButton.focus({ preventScroll: true });
+    this.onHelpChange(on);
   }
 
   /** The full instrument panel: drive modes, wheel lift, arms, lighting and readouts. */
@@ -94,6 +149,7 @@ export class HudController {
   setCinemaMode(on: boolean): void {
     this.cinemaMode = on;
     this.hudRoot.classList.toggle('cinema-hidden', on);
+    this.hudRoot.inert = on || this.helpOpen;
   }
 
   toggleCinemaMode(): boolean {
@@ -123,9 +179,23 @@ export class HudController {
     this.muteLabel.textContent = muted ? 'MUTED' : 'AUDIO';
     this.pauseLabel.textContent = paused ? '▶' : 'II';
     this.camLabel.textContent = CAMERA_MODE_LABELS[camMode];
+    this.hudRoot.classList.toggle('paused', paused);
+    this.hudRoot.classList.toggle('muted', muted);
+    this.hudRoot.classList.toggle('cab', camMode === 'cab');
+    this.muteLabel.parentElement!.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
+    this.pauseLabel.parentElement!.setAttribute('aria-label', paused ? 'Resume game' : 'Pause game');
+    this.camLabel.parentElement!.setAttribute('aria-label', 'Change camera · ' + this.camLabel.textContent);
+    this.guidedButton.setAttribute('aria-pressed', String(guided));
+    this.slowButton.setAttribute('aria-pressed', String(slowmo));
+    document.getElementById('cruise-flag')!.hidden = !guided;
+    document.getElementById('slow-flag')!.hidden = !slowmo;
   }
 
-  update(state: CrawlerState, stranded = false): void {
+  update(state: CrawlerState, stranded = false, drilling = false): void {
+    if (this.takeButton.disabled !== drilling) {
+      this.takeButton.disabled = this.guidedButton.disabled = drilling;
+      this.hudRoot.classList.toggle('drilling', drilling);
+    }
     const [left,right]=state.rapierRig.jacks;
     const roll=Math.round(state.roll*180/Math.PI);
     const recovery=Math.abs(roll)>45 || left.deployed || right.deployed || left.load>0 || right.load>0;
@@ -171,6 +241,7 @@ export class HudController {
       this.lastBoostPct = boostPct;
       this.boostFillEl.style.width = `${boostPct}%`;
     }
+    this.boostFillEl.classList.toggle('charging', !state.boosting && state.boostFuel < BOOST_READY);
     if (state.boosting !== this.lastBoosting) {
       this.lastBoosting = state.boosting;
       this.boostFillEl.classList.toggle('active', state.boosting);

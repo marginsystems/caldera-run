@@ -1,3 +1,5 @@
+import type { CrawlerState } from '../sim/crawlerSim.ts';
+import { geology, loadGeology, terrainGeometry, terrainStrips } from './geology.ts';
 import {photoShader} from '../render/sky.ts';
 import {BoreField} from './coreCut.ts';
 import {buildSculptedBasaltRockGeo} from './basalt.ts';
@@ -6,13 +8,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CalderaBounceSidecar } from '../gi/calderaBounce.ts';
-import { clamp, fbm2, hash2 } from '../sim/math.ts';
+import { fbm2, hash2 } from '../sim/math.ts';
 import {
   getWorldBoulders,
   spineX,
-  TERRAIN_MESH_SPEC,
   terrainHeightAt,
-  terrainSurfaceAt,
   WORLD_ARCH,
   WORLD_BOUNDS,
 } from '../sim/worldLayout.ts';
@@ -28,7 +28,7 @@ export interface EnvironmentObjects {
   readonly galleryLights: THREE.PointLight[];
   readonly setTerrainLight: (cobalt: THREE.Texture | null, steppe: THREE.Texture | null, weights: readonly number[]) => void;
   readonly setBakedLightmapEnabled: (on: boolean) => void;
-  readonly update: (time: number, crawlerZ: number) => void;
+  readonly update: (time: number, crawler: CrawlerState) => void;
 }
 
 /**
@@ -42,16 +42,17 @@ export async function buildEnvironment(bounce: CalderaBounceSidecar, manager: TH
   const gltfLoader = new GLTFLoader(manager);
   const texLoader = new THREE.TextureLoader(manager);
 
-  // Load Blender Cycles Spillway Gallery + 6-bounce lightmap, 2K Cycles full-map GI/AO,
-  // and TRUE 4K (4096x4096) seamless basalt rock & wind-rippled sand textures in parallel!
-  const [galleryGltf, rockTex4k, sandTex4k, terrainCyclesGi] = await Promise.all([
+  // Two linear, tileable surface scans add metre-scale relief over the broad
+  // landforms. Vite fingerprints them alongside the sky for nested releases.
+  const [galleryGltf, rockTex4k, sandTex4k, terrainCyclesGi, layers] = await Promise.all([
     gltfLoader.loadAsync('./models/spillway_gallery.glb'),
     texLoader.loadAsync('./textures/terrain_rock_4k.webp'),
     texLoader.loadAsync('./textures/terrain_sand_4k.webp'),
     texLoader.loadAsync('./textures/terrain_cycles_gi.webp'),
+    loadGeology(manager.resolveURL('./textures/geology.bin')),
   ]);
 
-  for (const t of [rockTex4k, sandTex4k]) {
+  for (const t of [rockTex4k, sandTex4k, layers]) {
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.NoColorSpace;
@@ -65,292 +66,13 @@ export async function buildEnvironment(bounce: CalderaBounceSidecar, manager: TH
   terrainCyclesGi.anisotropy = 8;
   terrainCyclesGi.needsUpdate = true;
 
-  // ------------------------------------------------------------------
-  // 1) HIGH-RES DISPLACED BASALT & SAND TERRAIN MESH (4K Triplanar + Cycles 6B Map GI + Wet Puddles!)
-  // ------------------------------------------------------------------
-  const segX = TERRAIN_MESH_SPEC.segX;
-  const segZ = TERRAIN_MESH_SPEC.segZ;
-  const width = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
-  const depth = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
-  const terrainGeo = new THREE.PlaneGeometry(width, depth, segX, segZ);
-  terrainGeo.rotateX(-Math.PI * 0.5);
-  terrainGeo.translate(0, 0, WORLD_BOUNDS.minZ + depth / 2);
+  const { uniforms: terrainUniforms, contactShade, terrain: terrainMat, wall: cliffMat, rock: chipMat } =
+    geology(bounce, rockTex4k, sandTex4k, terrainCyclesGi, layers);
 
-  const pos = terrainGeo.attributes['position']!;
-  const colors = new Float32Array(pos.count * 3);
-
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const surf = terrainSurfaceAt(x, z);
-    pos.setY(i, surf.height);
-
-    const avgN =
-      (terrainHeightAt(x + 1.4, z) +
-        terrainHeightAt(x - 1.4, z) +
-        terrainHeightAt(x, z + 1.4) +
-        terrainHeightAt(x, z - 1.4)) *
-      0.25;
-    const creviceAo = clamp(1 - (avgN - surf.height) * 0.24, 0.56, 1.08);
-    const microVar = 0.88 + fbm2(x * 0.22 + 3, z * 0.22 - 7, 2) * 0.24;
-
-    colors[i * 3] = clamp(surf.albedo[0] * creviceAo * microVar, 0.04, 0.95);
-    colors[i * 3 + 1] = clamp(surf.albedo[1] * creviceAo * microVar, 0.04, 0.95);
-    colors[i * 3 + 2] = clamp(surf.albedo[2] * creviceAo * microVar, 0.04, 0.95);
-  }
-  terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  terrainGeo.computeVertexNormals();
-
-  const terrainMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.90,
-    metalness: 0.04,
-  });
-
-  const terrainUniforms = {
-    uRockTex: { value: rockTex4k },
-    uSandTex: { value: sandTex4k },
-    uTerrainGi: { value: terrainCyclesGi },
-    uAlternateLight: { value: terrainCyclesGi as THREE.Texture },
-    uSteppeLight: { value: terrainCyclesGi as THREE.Texture },
-    uLightWeights: { value: new THREE.Vector3(1, 0, 0) },
-    uCyclesGiEnabled: { value: 1.0 },
-    uTime: { value: 0.0 },
-    uWorldMin: { value: new THREE.Vector2(WORLD_BOUNDS.minX, WORLD_BOUNDS.minZ) },
-    uWorldSize: { value: new THREE.Vector2(width, 440) }, // original Cycles atlas
-  };
-
-  // True 4K multi-scale triplanar fractured basalt + wind-rippled volcanic sand +
-  // real Blender 4.4 Cycles 6-bounce full-map GI/AO + reflective wet puddles & seepage!
-  terrainMat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, terrainUniforms);
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vTerPos;
-varying vec3 vTerNorm;`,
-      )
-      .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-vTerPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-vTerNorm = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vTerPos;
-varying vec3 vTerNorm;
-uniform sampler2D uRockTex;
-uniform sampler2D uSandTex;
-uniform sampler2D uTerrainGi;
-uniform sampler2D uAlternateLight;
-uniform sampler2D uSteppeLight;
-uniform vec3 uLightWeights;
-uniform float uCyclesGiEnabled;
-uniform float uTime;
-uniform vec2 uWorldMin;
-uniform vec2 uWorldSize;
-
-float terHash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-float terNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(terHash(i), terHash(i + vec2(1.0, 0.0)), f.x),
-    mix(terHash(i + vec2(0.0, 1.0)), terHash(i + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}
-float terFbm(vec2 p) {
-  float s = 0.0, a = 0.5;
-  mat2 rot = mat2(0.8, -0.6, 0.6, 0.8);
-  for (int i = 0; i < 3; i++) {
-    s += terNoise(p) * a;
-    p = rot * p * 2.07;
-    a *= 0.5;
-  }
-  return s;
-}
-float terRidged(vec2 p) {
-  float s = 0.0, a = 0.5;
-  mat2 rot = mat2(0.8, -0.6, 0.6, 0.8);
-  for (int i = 0; i < 3; i++) {
-    float r = 1.0 - abs(terNoise(p) * 2.0 - 1.0);
-    s += r * r * a;
-    p = rot * p * 2.13;
-    a *= 0.5;
-  }
-  return s;
-}
-vec3 sampleTriplanarRGB(sampler2D tex, vec3 p, vec3 n, float scale) {
-  vec3 w = pow(abs(n), vec3(4.0));
-  w /= max(w.x + w.y + w.z, 1e-4);
-  vec3 tx = texture2D(tex, p.zy * scale).rgb;
-  vec3 ty = texture2D(tex, p.xz * scale).rgb;
-  vec3 tz = texture2D(tex, p.xy * scale).rgb;
-  return tx * w.x + ty * w.y + tz * w.z;
-}`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-vec3 terN = normalize(vTerNorm);
-float terSlope = 1.0 - clamp(terN.y, 0.0, 1.0);
-vec3 terRock4k = sampleTriplanarRGB(uRockTex, vTerPos, terN, 0.085);
-vec3 terRockMicro = sampleTriplanarRGB(uRockTex, vTerPos, terN, 0.34);
-vec3 terSand4k = texture2D(uSandTex, vTerPos.xz * 0.095).rgb;
-float terSandMicro = texture2D(uSandTex, vTerPos.xz * 0.42).b;
-float terRockTex = clamp(terRock4k.r * 0.72 + terRockMicro.b * 0.28, 0.0, 1.0);
-float terSandTex = clamp(terSand4k.r * 0.78 + terSandMicro * 0.22, 0.0, 1.0);
-
-vec2 terGiUv = clamp((vTerPos.xz - uWorldMin) / uWorldSize, vec2(0.001), vec2(0.999));
-vec4 terCyclesSample = texture2D(uTerrainGi, terGiUv);
-terCyclesSample.rgb *= uLightWeights.x;
-if (uLightWeights.y > 0.0) terCyclesSample.rgb += uLightWeights.y * texture2D(uAlternateLight, terGiUv).rgb;
-if (uLightWeights.z > 0.0) terCyclesSample.rgb += uLightWeights.z * texture2D(uSteppeLight, terGiUv).rgb;
-// Fade into vertex AO and sky fill beyond the original bake.
-terCyclesSample = mix(terCyclesSample, vec4(.24,.22,.20,.87), smoothstep(198.,220.,vTerPos.z));
-float terCyclesAo = mix(1.0, clamp(0.32 + terCyclesSample.a * 0.78, 0.30, 1.04), uCyclesGiEnabled);
-
-// Deterministic wet puddle basins & damp porous seepage (Spillway Gallery, Canyon hollows, Tidal Reef!)
-float terInGallery = smoothstep(32.0, 20.0, abs(vTerPos.z + 23.0)) * smoothstep(13.8, 8.5, abs(vTerPos.x + 4.0));
-float terInReef = smoothstep(-104.0, -124.0, vTerPos.z) * smoothstep(-178.0, -156.0, vTerPos.z);
-float terFlatMask = smoothstep(0.085, 0.015, terSlope);
-float terGalPuddleNoise = terFbm(vTerPos.xz * 0.14 + vec2(-1.3, 5.2));
-
-// Keep open planetary rock dry & gritty; limit wet mirror puddles to Spillway Gallery seepage & Tidal Reef!
-float terGalleryPuddle = terInGallery * terFlatMask * smoothstep(0.46, 0.60, terGalPuddleNoise);
-float terGalleryDamp = terInGallery * terFlatMask * smoothstep(0.34, 0.50, terGalPuddleNoise);
-float terReefWet = terInReef * smoothstep(-0.35, -1.65, vTerPos.y);
-float terReefPuddle = terInReef * terFlatMask * smoothstep(-1.10, -1.78, vTerPos.y);
-
-float terPuddleMask = clamp(max(terGalleryPuddle, terReefPuddle), 0.0, 1.0);
-float terDampMask = clamp(max(terGalleryDamp, terReefWet), 0.0, 1.0);
-float terBumpHeight = 0.5;
-float terRockWeight = 0.5;
-{
-  vec2 wp = vTerPos.xz;
-  // Multi-scale Basalt Run / Martian fractured stone relief (65% fractured basalt outcrops + 35% dusty sand pockets!)
-  float cragMacro = terRidged(wp * 0.095 + vec2(3.2, -1.8));
-  float cragMid   = terRidged(wp * 0.28 + vec2(vTerPos.y * 0.38, -vTerPos.y * 0.26));
-  float cragFine  = terRidged(wp * 0.85 - vec2(5.1, 2.4));
-  float strata = 0.5 + 0.5 * sin(vTerPos.y * 4.4 + terNoise(wp * 0.24) * 4.2);
-
-  // High-contrast fractured basalt rock: deep dark shadow crevices + weathered slate-ochre sunlit stone faces!
-  vec3 basaltCrevice = vec3(0.042, 0.044, 0.052);
-  vec3 basaltMid     = vec3(0.205, 0.198, 0.192);
-  vec3 basaltSun     = vec3(0.37, 0.34, 0.30);
-  float rockTone = clamp(terRockTex * 0.58 + cragMid * 0.32 + cragFine * 0.18 + strata * 0.12, 0.0, 1.0);
-  vec3 basaltRock = mix(basaltCrevice, basaltMid, smoothstep(0.08, 0.64, rockTone));
-  basaltRock = mix(basaltRock, basaltSun, smoothstep(0.58, 0.96, rockTone));
-  basaltRock *= (0.72 + terRock4k.g * 0.42);
-  // Subtle rust-ochre planetary dust settled on flat rock shelves
-  basaltRock = mix(basaltRock, vec3(0.44, 0.35, 0.26), smoothstep(0.68, 0.96, terN.y) * terRockTex * 0.28);
-
-  // Grounded dusty volcanic/Martian ochre sand pockets (NO smooth wavy beige stripes!)
-  float sandBreakup = terFbm(wp * 0.22 + vec2(9.1, -3.4));
-  vec3 ochreSand = mix(vec3(0.36, 0.27, 0.20), vec3(0.58, 0.46, 0.33), clamp(terSandTex * 0.56 + sandBreakup * 0.44, 0.0, 1.0));
-
-  // Organic 35% sand pocket mask: sand pools ONLY in low hollows & flat basins; rocky outcrops poke right through!
-  float outcropBreak = cragMacro * 0.52 + cragMid * 0.34 + terRockTex * 0.28;
-  float sandMask = smoothstep(0.115, 0.015, terSlope) * smoothstep(0.58, 0.26, outcropBreak);
-  sandMask = clamp(max(sandMask, terInGallery * 0.78), 0.0, 1.0);
-  terRockWeight = 1.0 - sandMask;
-  terBumpHeight = mix(terRock4k.r * 0.85 + cragFine * 0.15, terSand4k.r * 0.62 + terRock4k.r * 0.38, sandMask);
-
-  vec3 geoCol = mix(basaltRock, ochreSand, sandMask);
-
-  // Physically accurate porous darkening for damp Spillway seepage & Tidal Reef shoreline
-  geoCol = mix(geoCol, geoCol * vec3(0.52, 0.50, 0.48), terDampMask * 0.74);
-  geoCol = mix(geoCol, geoCol * vec3(0.38, 0.44, 0.46), terPuddleMask * 0.80);
-  geoCol = mix(geoCol, geoCol * vec3(0.36, 0.52, 0.58), terReefWet * 0.58);
-
-  float vertAo = clamp(dot(diffuseColor.rgb, vec3(0.333)) * 1.95 + 0.42, 0.52, 1.12);
-  diffuseColor.rgb = geoCol * vertAo * terCyclesAo;
-}`,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-vec3 terWorldN = terN;
-{
-  // Zero-extra-fetch Mikkelsen (2010) analytic surface-gradient bump from already-sampled 4K terBumpHeight!
-  // Eliminates 7 redundant 4K texture fetches + 1 FBM per Retina terrain pixel with razor-sharp 4K relief!
-  vec3 dPx = dFdx(vTerPos);
-  vec3 dPy = dFdy(vTerPos);
-  float dHx = dFdx(terBumpHeight);
-  float dHy = dFdy(terBumpHeight);
-  vec3 r1 = cross(dPy, terN);
-  vec3 r2 = cross(terN, dPx);
-  float det = dot(dPx, r1);
-  vec3 sGrad = sign(det) * (dHx * r1 + dHy * r2);
-  float bumpStr = mix(0.24, 0.62, terRockWeight);
-  terWorldN = normalize(abs(det) * terN - sGrad * bumpStr);
-
-  // Standing water puddles flatten surface ripples into mirror-horizontal planes with delicate wind micro-ripples!
-  float ripX = sin(vTerPos.x * 5.2 + vTerPos.z * 3.1 + uTime * 2.4) * 0.014;
-  float ripZ = cos(vTerPos.z * 4.8 - vTerPos.x * 2.7 + uTime * 2.1) * 0.014;
-  vec3 waterN = normalize(vec3(ripX, 1.0, ripZ));
-  terWorldN = normalize(mix(terWorldN, waterN, terPuddleMask));
-  normal = normalize((viewMatrix * vec4(terWorldN, 0.0)).xyz);
-}`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-{
-  roughnessFactor = mix(0.94, 0.70 + terRockTex * 0.18, smoothstep(0.06, 0.25, terSlope));
-  // Damp porous sand drops to satin sheen (0.34); standing puddles drop to grounded 0.085 (no harsh white blowout!)
-  roughnessFactor = mix(roughnessFactor, 0.34, terDampMask * 0.80);
-  // Silky velvety wet sheen (0.14) reflects colorful tunnel walls smoothly without harsh pinpoint glare dots!
-  roughnessFactor = mix(roughnessFactor, 0.145, terPuddleMask);
-}`,
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-{
-  // 1) Real Blender 4.4 Metal Cycles 6-bounce full-map indirect GI (balanced against Basalt Run moody grade)
-  vec3 cyclesLinearGi = terCyclesSample.rgb * uCyclesGiEnabled;
-  totalEmissiveRadiance += diffuseColor.rgb * cyclesLinearGi * 0.62;
-
-  // 2) Grounded physical Fresnel reflection inside wet puddles (rich amber/cyan reflections without blinding white hotspots!)
-  vec3 vDirW = normalize(cameraPosition - vTerPos);
-  float fres = pow(1.0 - clamp(dot(terWorldN, vDirW), 0.0, 1.0), 4.0);
-  float galSide = clamp((vTerPos.x + 4.0) / 11.0 * 0.5 + 0.5, 0.0, 1.0);
-  vec3 galRefl = mix(vec3(0.95, 0.38, 0.12), vec3(0.16, 0.78, 0.90), galSide) * 0.55;
-  vec3 skyRefl = mix(vec3(0.28, 0.35, 0.44), vec3(0.58, 0.54, 0.46), smoothstep(0.1, 0.85, fres));
-  vec3 puddleRefl = mix(skyRefl, galRefl, terInGallery * 0.85);
-  totalEmissiveRadiance += puddleRefl * (0.06 + fres * 0.48) * terPuddleMask * 0.42;
-}`,
-      );
-  };
-  bounce.patch(terrainMat);
-
-  // Share vertices and seam normals, but cull terrain in 110 m strips.
-  for (let row = 0; row < segZ; row += 110) {
-    const strip = new THREE.BufferGeometry();
-    for (const [name, attr] of Object.entries(terrainGeo.attributes)) strip.setAttribute(name, attr);
-    strip.setIndex(terrainGeo.index);
-    const rows = Math.min(110, segZ - row);
-    strip.setDrawRange(row * segX * 6, rows * segX * 6);
-    const bounds = new THREE.Box3();
-    const point = new THREE.Vector3();
-    for (let i=row*(segX+1); i<(row+rows+1)*(segX+1); i++) {
-      bounds.expandByPoint(point.fromBufferAttribute(pos,i));
-    }
-    strip.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+  for (const strip of terrainStrips(terrainGeometry())) {
     const mesh = new THREE.Mesh(strip, terrainMat);
+    // Let the crawler and nearby boulders mask the expensive terrain pass.
+    mesh.renderOrder = 1;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
@@ -358,7 +80,6 @@ vec3 terWorldN = terN;
   // ------------------------------------------------------------------
   // 2) BLENDER 4.4 CYCLES 6-BOUNCE PATH-TRACED SPILLWAY GALLERY GLB!
   // ------------------------------------------------------------------
-  const terrainMaps = { rockDetail: rockTex4k, sandDetail: sandTex4k };
 
   // Blender exports UVLightMap on uv1 (channel 1) with glTF flipY=false!
   // Includes ALL concrete walls, coffered beams, gantry I-beams, skylight louvers, coolant pipes & rub-rails
@@ -402,14 +123,6 @@ vec3 terWorldN = terN;
   // ------------------------------------------------------------------
   // 3) BASALT ARCH, EMISSIVE GALLERY STRIPS & SPIRE OUTPOST (MERGED BY MATERIAL -> 4 DRAWS TOTAL!)
   // ------------------------------------------------------------------
-  const matArchRock = new THREE.MeshStandardMaterial({
-    color: 0x3b3d40,
-    bumpMap: terrainMaps.rockDetail,
-    bumpScale: 0.35,
-    roughness: 0.94,
-    metalness: 0.04,
-    flatShading: true,
-  });
   const matConcreteWall = new THREE.MeshStandardMaterial({
     color: 0xbcb6ad,
     map: concreteTex.map,
@@ -438,7 +151,7 @@ vec3 terWorldN = terN;
     roughness: 0.14,
   });
 
-  for (const m of [matArchRock, matConcreteWall, matSteelTrim]) {
+  for (const m of [matConcreteWall, matSteelTrim]) {
     bounce.patch(m);
   }
 
@@ -491,7 +204,7 @@ vec3 terWorldN = terN;
     mesh.receiveShadow = true;
     group.add(mesh);
   };
-  addMergedStatic(archGeos, matArchRock, true);
+  addMergedStatic(archGeos, cliffMat, true);
   addMergedStatic(concreteGeos, matConcreteWall, true);
   addMergedStatic(warmBeaconGeos, matWarmBeacon, false);
   addMergedStatic(cyanBeaconGeos, matCyanBeacon, false);
@@ -559,146 +272,23 @@ vec3 terWorldN = terN;
       col.computeVertexNormals();
       geoms.push(col);
     }
-    // Expand cleanly into one merged BufferGeometry preserving smooth vertex normals
-    let totalVerts = 0;
-    for (const g of geoms) totalVerts += (g.index ? g.index.count : g.attributes['position']!.count);
-    const mergedPos = new Float32Array(totalVerts * 3);
-    const mergedNorm = new Float32Array(totalVerts * 3);
-    let outIdx = 0;
-    for (const g of geoms) {
-      const p = g.attributes['position']!;
-      const n = g.attributes['normal']!;
-      const idx = g.index;
-      if (idx) {
-        for (let k = 0; k < idx.count; k++) {
-          const vi = idx.getX(k);
-          mergedPos[outIdx] = p.getX(vi);
-          mergedPos[outIdx + 1] = p.getY(vi);
-          mergedPos[outIdx + 2] = p.getZ(vi);
-          mergedNorm[outIdx] = n.getX(vi);
-          mergedNorm[outIdx + 1] = n.getY(vi);
-          mergedNorm[outIdx + 2] = n.getZ(vi);
-          outIdx += 3;
-        }
-      } else {
-        for (let vi = 0; vi < p.count; vi++) {
-          mergedPos[outIdx] = p.getX(vi);
-          mergedPos[outIdx + 1] = p.getY(vi);
-          mergedPos[outIdx + 2] = p.getZ(vi);
-          mergedNorm[outIdx] = n.getX(vi);
-          mergedNorm[outIdx + 1] = n.getY(vi);
-          mergedNorm[outIdx + 2] = n.getZ(vi);
-          outIdx += 3;
-        }
-      }
-      g.dispose();
-    }
-    const merged = new THREE.BufferGeometry();
-    merged.setAttribute('position', new THREE.BufferAttribute(mergedPos, 3));
-    merged.setAttribute('normal', new THREE.BufferAttribute(mergedNorm, 3));
+    // Retain each tier's shared vertices, normals and exact surface.
+    const merged = mergeGeometries(geoms);
+    for (const g of geoms) g.dispose();
     return merged;
   };
 
   const cliffBaseGeo = buildLayeredMesaGeo();
-
-  // Shared 4K Triplanar Stratified Basalt Shader for monumental background cliff mesas (ZERO flat polygon look!)
-  const cliffMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.94,
-    metalness: 0.02,
-  });
-  cliffMat.onBeforeCompile = (shader) => {
-    shader.uniforms['uRockTex'] = { value: rockTex4k };
-    shader.uniforms['uSandTex'] = { value: sandTex4k };
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vCliffWPos;
-varying vec3 vCliffWNorm;`,
-      )
-      .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-vec4 cWp = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
-cWp = instanceMatrix * cWp;
-#endif
-vCliffWPos = (modelMatrix * cWp).xyz;
-mat3 cNm = mat3(modelMatrix);
-#ifdef USE_INSTANCING
-cNm = cNm * mat3(instanceMatrix);
-#endif
-vCliffWNorm = normalize(cNm * objectNormal);`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vCliffWPos;
-varying vec3 vCliffWNorm;
-uniform sampler2D uRockTex;
-uniform sampler2D uSandTex;
-vec3 cliffTriplanar(sampler2D tex, vec3 p, vec3 n, float scale) {
-  vec3 w = pow(abs(n), vec3(4.0));
-  w /= max(w.x + w.y + w.z, 1e-4);
-  return texture2D(tex, p.zy * scale).rgb * w.x + texture2D(tex, p.xz * scale).rgb * w.y + texture2D(tex, p.xy * scale).rgb * w.z;
-}`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-float cliffHeightVal = 0.5;
-{
-  vec3 cn = normalize(vCliffWNorm);
-  vec3 rkMacro = cliffTriplanar(uRockTex, vCliffWPos, cn, 0.032);
-  vec3 rkFine  = cliffTriplanar(uRockTex, vCliffWPos, cn, 0.14);
-  float rockVal = clamp(rkMacro.r * 0.65 + rkFine.b * 0.35, 0.0, 1.0);
-  cliffHeightVal = rockVal;
-  // Crisp horizontal geological basalt strata layers & vertical columnar cleavage shading!
-  float strata = 0.5 + 0.5 * sin(vCliffWPos.y * 0.62 + rkMacro.g * 3.6);
-  float band = smoothstep(0.22, 0.78, strata);
-  vec3 darkBasalt = vec3(0.085, 0.082, 0.084);
-  vec3 midBasalt  = vec3(0.23, 0.21, 0.195);
-  vec3 warmStrata = vec3(0.36, 0.30, 0.24);
-  vec3 col = mix(darkBasalt, midBasalt, rockVal);
-  col = mix(col, warmStrata, band * 0.34 * rockVal);
-  // Sunlit dusty mesa top-caps + dark ground-skirt AO grounding cliffs cleanly into the valley floor!
-  float topDust = smoothstep(0.62, 0.94, cn.y);
-  col = mix(col, vec3(0.46, 0.37, 0.28), topDust * 0.42);
-  float baseAo = smoothstep(-2.0, 11.0, vCliffWPos.y);
-  col *= (0.64 + 0.36 * baseAo);
-  diffuseColor.rgb = col;
-}`,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-{
-  // Zero-extra-fetch Mikkelsen (2010) analytic surface-gradient bump from already-sampled 4K cliffHeightVal!
-  // Eliminates 12 redundant 4K texture fetches per cliff pixel with razor-sharp basalt cleavage relief!
-  vec3 cn = normalize(vCliffWNorm);
-  vec3 dPx = dFdx(vCliffWPos);
-  vec3 dPy = dFdy(vCliffWPos);
-  float dHx = dFdx(cliffHeightVal);
-  float dHy = dFdy(cliffHeightVal);
-  vec3 r1 = cross(dPy, cn);
-  vec3 r2 = cross(cn, dPx);
-  float det = dot(dPx, r1);
-  vec3 sGrad = sign(det) * (dHx * r1 + dHy * r2);
-  vec3 pertN = normalize(abs(det) * cn - sGrad * 2.2);
-  normal = normalize((viewMatrix * vec4(pertN, 0.0)).xyz);
-}`,
-      );
-  };
-  bounce.patch(cliffMat);
-
-  // Split monumental cliff mesas into 4 tight spatial Z-chunks with exact bounding spheres -> hardware frustum-culled!
   const dummy = new THREE.Object3D();
-  const cliffBuckets: { mat: THREE.Matrix4; x: number; y: number; z: number; r: number }[][] = [[], [], [], []];
-  const pushCliff = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, mat: THREE.Matrix4) => {
-    const bi = Math.max(0, Math.min(3, Math.floor(((cz + 270) / 480) * 4)));
-    cliffBuckets[bi]!.push({ mat, x: cx, y: cy + sy * 0.5, z: cz, r: Math.max(sx, sy, sz) * 1.45 });
+  // Keep the banks separate. A sphere spanning both banks always overlaps
+  // the road even when neither wall is in frame.
+  const cliffBuckets = new Map<number, THREE.Matrix4[]>();
+  const pushCliff = () => {
+    const {x, z} = dummy.position;
+    const band = 2 * Math.floor((z - WORLD_BOUNDS.minZ) / 110) + Number(x >= 0);
+    const items = cliffBuckets.get(band) ?? [];
+    items.push(dummy.matrix.clone());
+    cliffBuckets.set(band, items);
   };
 
   for (let iz = -215; iz <= 635; iz += 26) {
@@ -719,7 +309,7 @@ float cliffHeightVal = 0.5;
         dummy.rotation.set(0, h2 * Math.PI * 2, 0);
         dummy.scale.set(sxScale, syScale, szScale);
         dummy.updateMatrix();
-        pushCliff(cx, gy - 10.5, cz, sxScale, syScale, szScale, dummy.matrix.clone());
+        pushCliff();
       }
     }
   }
@@ -731,27 +321,17 @@ float cliffHeightVal = 0.5;
     dummy.rotation.set(0, h * Math.PI, 0);
     dummy.scale.set(sxS, syS, szS);
     dummy.updateMatrix();
-    pushCliff(ix, -2.5, cz, sxS, syS, szS, dummy.matrix.clone());
+    pushCliff();
   }
 
-  for (const bucket of cliffBuckets) {
-    if (bucket.length === 0) continue;
+  for (const bucket of cliffBuckets.values()) {
     const im = new THREE.InstancedMesh(cliffBaseGeo, cliffMat, bucket.length);
-    let minX = Infinity, minY = Infinity, minZ = Infinity;
-    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-    for (let i = 0; i < bucket.length; i++) {
-      const it = bucket[i]!;
-      im.setMatrixAt(i, it.mat);
-      minX = Math.min(minX, it.x - it.r); maxX = Math.max(maxX, it.x + it.r);
-      minY = Math.min(minY, it.y - it.r); maxY = Math.max(maxY, it.y + it.r);
-      minZ = Math.min(minZ, it.z - it.r); maxZ = Math.max(maxZ, it.z + it.r);
-    }
-    im.instanceMatrix.needsUpdate = true;
-    const center = new THREE.Vector3((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
-    im.boundingSphere = new THREE.Sphere(center, Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) * 0.5 + 2.0);
-    im.frustumCulled = true;
+    bucket.forEach((mat, i) => im.setMatrixAt(i, mat));
+    im.computeBoundingBox();
+    im.boundingSphere = im.boundingBox!.getBoundingSphere(new THREE.Sphere());
     im.castShadow = false;
     im.receiveShadow = true;
+    im.renderOrder = 2;
     group.add(im);
   }
 
@@ -784,128 +364,23 @@ float cliffHeightVal = 0.5;
     side: THREE.BackSide,
   });
   const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+  rimMesh.renderOrder = 3;
   rimMesh.scale.z = 2.1;
   rimMesh.position.set(0, 12, 220);
   group.add(rimMesh);
 
   // ------------------------------------------------------------------
-  // 5) SCULPTED TERRAIN-INTEGRATED BASALT OUTCROPS & TALUS SCREE (ZERO "Dropped Polygon" Look!)
-  //    320-face fractured rock geometry sharing the EXACT SAME 4K triplanar rock shader + base sand-skirt blend!
-  // ------------------------------------------------------------------
+  // Drillable rock and talus use the same local projection as the canyon.
   const bores = new BoreField();
   group.add(bores.root);
   const chipGeo = buildSculptedBasaltRockGeo();
-  const chipMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.93,
-    metalness: 0.03,
-  });
-  // World-space 4K triplanar rock + sand-skirt ground-integration shader: matches terrain 1:1!
-  chipMat.onBeforeCompile = (shader) => {
-    shader.uniforms['uRockTex'] = { value: rockTex4k };
-    shader.uniforms['uSandTex'] = { value: sandTex4k };
-    shader.uniforms['uTerrainGi'] = { value: terrainCyclesGi };
-    shader.uniforms['uWorldMin'] = terrainUniforms.uWorldMin;
-    shader.uniforms['uWorldSize'] = terrainUniforms.uWorldSize;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vRockWPos;
-varying vec3 vRockWNorm;
-varying float vRockLocalY;`,
-      )
-      .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-vRockLocalY = position.y;
-vec4 rWp = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
-rWp = instanceMatrix * rWp;
-#endif
-vRockWPos = (modelMatrix * rWp).xyz;
-mat3 rNm = mat3(modelMatrix);
-#ifdef USE_INSTANCING
-rNm = rNm * mat3(instanceMatrix);
-#endif
-vRockWNorm = normalize(rNm * objectNormal);`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vRockWPos;
-varying vec3 vRockWNorm;
-varying float vRockLocalY;
-uniform sampler2D uRockTex;
-uniform sampler2D uSandTex;
-uniform sampler2D uTerrainGi;
-uniform vec2 uWorldMin;
-uniform vec2 uWorldSize;
-vec3 rockTriplanar(sampler2D tex, vec3 p, vec3 n, float scale) {
-  vec3 w = pow(abs(n), vec3(4.0));
-  w /= max(w.x + w.y + w.z, 1e-4);
-  return texture2D(tex, p.zy * scale).rgb * w.x + texture2D(tex, p.xz * scale).rgb * w.y + texture2D(tex, p.xy * scale).rgb * w.z;
-}`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-float rockHeightVal = 0.5;
-{
-  vec3 rn = normalize(vRockWNorm);
-  vec3 rk4k = rockTriplanar(uRockTex, vRockWPos, rn, 0.14);
-  vec3 rkMicro = rockTriplanar(uRockTex, vRockWPos, rn, 0.45);
-  float rTex = clamp(rk4k.r * 0.68 + rkMicro.b * 0.32, 0.0, 1.0);
-  rockHeightVal = rTex;
-  // Identical basalt stone palette as terrain shader so outcrops & terrain merge seamlessly!
-  vec3 rDark = vec3(0.055, 0.058, 0.066);
-  vec3 rMid  = vec3(0.22, 0.21, 0.20);
-  vec3 rSun  = vec3(0.38, 0.34, 0.29);
-  vec3 stoneCol = mix(rDark, rMid, smoothstep(0.08, 0.64, rTex));
-  stoneCol = mix(stoneCol, rSun, smoothstep(0.60, 0.96, rTex));
-  // Subtle instance color variation + warm ochre dust settled on flat rock tops
-  stoneCol *= mix(vec3(0.84), vec3(1.16), diffuseColor.rgb);
-  vec3 sandMatch = mix(vec3(0.36, 0.27, 0.20), vec3(0.56, 0.44, 0.32), texture2D(uSandTex, vRockWPos.xz * 0.095).r);
-  float topDust = smoothstep(0.58, 0.94, rn.y) * 0.38;
-  stoneCol = mix(stoneCol, sandMatch, topDust);
-  // Seamless ground-skirt sand blend around rock base (vRockLocalY in [-0.28..+0.08]) -> rocks erupt from terrain!
-  float skirtBlend = 1.0 - smoothstep(-0.24, 0.12, vRockLocalY);
-  stoneCol = mix(stoneCol, sandMatch * 0.86, skirtBlend * 0.78);
-  vec2 rGiUv = clamp((vRockWPos.xz - uWorldMin) / uWorldSize, vec2(0.001), vec2(0.999));
-  float rAo = clamp(0.34 + texture2D(uTerrainGi, rGiUv).a * 0.76, 0.32, 1.02);
-  diffuseColor.rgb = stoneCol * rAo;
-}`,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-{
-  // Zero-extra-fetch Mikkelsen analytic surface-gradient bump from already-sampled 4K rockHeightVal!
-  // Eliminates 12 redundant 4K texture fetches per outcrop pixel with identical crisp basalt micro-relief!
-  vec3 rn = normalize(vRockWNorm);
-  vec3 dPx = dFdx(vRockWPos);
-  vec3 dPy = dFdy(vRockWPos);
-  float dHx = dFdx(rockHeightVal);
-  float dHy = dFdy(rockHeightVal);
-  vec3 r1 = cross(dPy, rn);
-  vec3 r2 = cross(rn, dPx);
-  float det = dot(dPx, r1);
-  vec3 sGrad = sign(det) * (dHx * r1 + dHy * r2);
-  vec3 pertN = normalize(abs(det) * rn - sGrad * 0.38);
-  normal = normalize((viewMatrix * vec4(pertN, 0.0)).xyz);
-}`,
-      );
-  };
-  bounce.patch(chipMat);
 
-  // Zero-loss Spatial Z-Chunking + Hero Shadow Separation for all 2,800 embedded basalt outcrops:
-  // - Splits canyon into 8 tight frustum-cullable Z-bands (culls ~80% of off-screen rock tris automatically!)
-  // - Hero boulders (>= 1.15m) cast real 4K dynamic shadows; low ground-buried cobbles rely on baked 2K Cycles boulder AO!
+  // Cull by the entire playable range, without clamping outliers into the last band.
+  // Large rocks cast moving shadows. Small cobbles retain the baked AO.
   const worldBoulders = getWorldBoulders();
-  const Z_CHUNKS = 8;
-  const zMinB = -230;
-  const zSpanB = 430;
+  const { minZ: zMinB, maxZ: zMaxB } = WORLD_BOUNDS;
+  const zSpanB = zMaxB - zMinB;
+  const Z_CHUNKS = Math.ceil(zSpanB / 55);
   type RockBucket = { indices: number[] };
   const heroBuckets: RockBucket[] = Array.from({ length: Z_CHUNKS }, () => ({ indices: [] }));
   const cobbleBuckets: RockBucket[] = Array.from({ length: Z_CHUNKS }, () => ({ indices: [] }));
@@ -921,8 +396,6 @@ float rockHeightVal = 0.5;
   const buildRockChunk = (indices: number[], castShadow: boolean): void => {
     if (indices.length === 0) return;
     const im = new THREE.InstancedMesh(chipGeo, chipMat, indices.length);
-    let minX = Infinity, minY = Infinity, minZ = Infinity;
-    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     for (let k = 0; k < indices.length; k++) {
       bores.register(indices[k]!, im, k);
       const b = worldBoulders[indices[k]!]!;
@@ -931,21 +404,12 @@ float rockHeightVal = 0.5;
       dummy.scale.set(b.sx, b.sy, b.sz);
       dummy.updateMatrix();
       im.setMatrixAt(k, dummy.matrix);
-      const vShade = clamp(0.35 + (b.shade - 0.14) * 2.5, 0.15, 0.85);
+      const vShade = b.shade;
       cColor.setRGB(vShade + b.warm * 0.6, vShade + b.warm * 0.3, vShade);
       im.setColorAt(k, cColor);
-      const rPad = Math.max(b.sx, b.sy, b.sz) * 0.65;
-      minX = Math.min(minX, b.x - rPad); maxX = Math.max(maxX, b.x + rPad);
-      minY = Math.min(minY, b.y - rPad); maxY = Math.max(maxY, b.y + rPad);
-      minZ = Math.min(minZ, b.z - rPad); maxZ = Math.max(maxZ, b.z + rPad);
     }
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    // Exact tight bounding sphere enables hardware frustum culling in BOTH main camera & 4K shadow map!
-    const center = new THREE.Vector3((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
-    const radius = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) * 0.5 + 1.0;
-    im.boundingSphere = new THREE.Sphere(center, radius);
-    im.frustumCulled = true;
+    im.computeBoundingBox();
+    im.boundingSphere = im.boundingBox!.getBoundingSphere(new THREE.Sphere());
     im.castShadow = castShadow;
     im.receiveShadow = true;
     group.add(im);
@@ -1107,7 +571,8 @@ float rockHeightVal = 0.5;
         m.lightMapIntensity = on ? 2.15 : 0.0;
       }
     },
-    update(time: number, _crawlerZ: number) {
+    update(time: number, crawler: CrawlerState) {
+      contactShade.update(crawler);
       terrainUniforms.uTime.value = time;
       waterMaterial.uniforms['uTime']!.value = time;
       radarDish.rotation.y = time * 0.65;

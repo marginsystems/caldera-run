@@ -10,6 +10,14 @@ const named = [...guide.replace(/```[\s\S]*?```/g, '').matchAll(/`([^`\n]+)`/g)]
 /** The files the guide tells the reader to create or download. */
 const NEW = ['src/world/catModel.ts'];
 
+test('the Arcade controls fit the listing and cover both input methods', () => {
+  const { controls } = JSON.parse(readFileSync(new URL('openwebarcade.json', root), 'utf8'));
+  assert.ok(controls.length <= 400, `controls exceed the Arcade limit (${controls.length}/400)`);
+  for (const label of ['stick', 'WASD', 'arrows', 'orange diamond', 'Drill core', '7 highlands']) {
+    assert.ok(controls.toLowerCase().includes(label.toLowerCase()), label);
+  }
+});
+
 test('every file named in REMIX.md exists', () => {
   const files = named.filter(n => /^(src|public|build|cad|blender)\/[\w./-]*$/.test(n) || /^(LICENSE|[\w.-]+\.(md|html|jpg|json))$/.test(n));
   assert.ok(files.length > 25, `only ${files.length} files found in the guide`);

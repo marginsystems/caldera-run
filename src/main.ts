@@ -8,10 +8,13 @@ import { SurveyAim } from './vehicle/surveyAim.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LoadingManager, TextureLoader, RepeatWrapping } from 'three';
 import './ui/hud.css';
+import './ui/approach.css';
+import { Approach } from './sim/approach.ts';
 import { Expedition, TAKE_SECONDS } from './sim/expedition.ts';
 import { frameExpedition } from './camera/expeditionCamera.ts';
 import { Gravel } from './fx/gravel.ts';
 import { CrawlerAudio } from './audio/crawlerAudio.ts';
+import { CrawlerFrame } from './camera/crawlerFrame.ts';
 import { CinematicCamera, type CameraMode } from './camera/cinematicCamera.ts';
 import { AmbientMotesSystem } from './fx/ambientMotes.ts';
 import { ContactDustSystem } from './fx/dustParticles.ts';
@@ -60,7 +63,7 @@ export async function main(resolveAsset: (url: string) => string,
   const canvas = document.getElementById('viewport') as HTMLCanvasElement;
   // A phone brings its own copies of the maps that load later. A computer uses the file beside the code.
   const pick: PickMap = (name, full) => late.get(name) ?? full;
-  const photo = new TextureLoader().loadAsync(String(pick('kloofendal.webp', new URL('./render/kloofendal.webp',import.meta.url))));
+  const photo = new TextureLoader().loadAsync(resolveAsset('./textures/kloofendal.webp'));
   const galleryUrl = late.get('textures/spillway_lightmap.png')!;
 
   if (onPhone) useHalfSizeMaps();
@@ -80,6 +83,9 @@ export async function main(resolveAsset: (url: string) => string,
   let guided = false;
   let slowmo = false;
   let paused = false;
+  let pauseBeforeHelp = false;
+  let approach: Approach | undefined;
+  let stopping = false;
 
   const initialPreset = SUN_PRESETS[presetIndex]!;
   const sky = new SkyBlend(presetIndex);
@@ -124,7 +130,7 @@ export async function main(resolveAsset: (url: string) => string,
 
   const gravel = new Gravel();
   stage.scene.add(gravel.mesh);
-  const lab=new CoreStation(crawlerView.hullGroup,corer.scene,env.bores,dust,gravel);
+  const lab=new CoreStation(crawlerView.hullGroup,corer.scene,env.bores,dust,gravel,bounce);
   lab.onCore=(cores,points)=>void getOwa()?.score?.(...coreScore(cores,points));
 
   const tracks = new TireTrackSystem();
@@ -137,6 +143,7 @@ export async function main(resolveAsset: (url: string) => string,
   stage.scene.add(motes.points);
 
   const sim = createCrawlerState(REMIX.world.startZ, true);
+  const pose = new CrawlerFrame(sim);
   const cam = new CinematicCamera(canvas);
   const audio = new CrawlerAudio();
 
@@ -186,6 +193,7 @@ export async function main(resolveAsset: (url: string) => string,
   };
 
   const sight = new SurveyAim(canvas, () => fireRailgunPulse(), patrols.trace);
+  cam.onTap = e => { if (!paused && !take && !lab.on && cam.mode !== 'cab') sight.tap(e, stage.camera); };
   let lastPulseAt = -10;
   const fireRailgunPulse = () => {
     if (paused || take || lab.on || cam.mode === 'cab' || simTime - lastPulseAt < REMIX.pulse.reload) return;
@@ -206,10 +214,14 @@ export async function main(resolveAsset: (url: string) => string,
       audio.toggleMute();
       syncHudFlags();
     },
-    onTogglePause: () => {
-      paused = !paused;
-      syncHudFlags();
+    onTogglePause: () => setPaused(!paused),
+    onHelpChange: open => {
+      if (open) pauseBeforeHelp = paused;
+      setPaused(open || pauseBeforeHelp);
     },
+    onToggleGuided: toggleGuided,
+    onToggleSlowmo: toggleSlowmo,
+    onTravel: travel,
     onCycleCamera: () => {
       cam.cycleMode();
       syncHudFlags();
@@ -220,11 +232,71 @@ export async function main(resolveAsset: (url: string) => string,
   };
 
   const touch = new DriveTouch(() => {
+    endApproach();
     if (!guided) return;
     guided = false;
     syncHudFlags();
   }, () => fireRailgunPulse());
   const guide = new Guide(lab.used, () => lab.archive.points);
+  function endApproach(note = '', brake = false) {
+    stopping = brake;
+    if (!approach) return;
+    approach = undefined;
+    guide.approach(false, note);
+  }
+  function clearInput() {
+    keys.clear();
+    trimKeys.clear();
+    touch.release();
+    cam.release();
+    sight.clear();
+  }
+  function setPaused(on: boolean) {
+    clearInput();
+    // An interrupted approach brakes on the first live tick. Manual input
+    // still releases that brake immediately, just as it does for Stop.
+    if (on && approach) endApproach('', true);
+    paused = on;
+    syncHudFlags();
+  }
+  function toggleGuided() {
+    if (lab.busy || take || dipping) return;
+    endApproach();
+    clearInput();
+    lab.close();
+    guided = !guided;
+    syncHudFlags();
+  }
+  function toggleSlowmo() {
+    slowmo = !slowmo;
+    syncHudFlags();
+  }
+  function travel(index: number) {
+    const z = REMIX.world.landmarks[index];
+    if (z === undefined || paused || take || lab.busy || dipping) return;
+    resetDrive(z);
+    tracks.reset();
+  }
+  function toggleApproach() {
+    if (take || dipping || paused || lab.on || archiveDialog.open || !guide.target) return;
+    if (approach) return endApproach('', true);
+    if (guide.stranded) return;
+    if (guide.canScan && Math.hypot(sim.vx, sim.vz) < 1.4) return scan();
+    // Do not override a held control or silently retract the player's jacks.
+    if (leftJack || rightJack || touch.grip || touch.pedals.brake || touch.pedals.boost) return;
+    // A held drive key would end the new approach on the next frame (prepareDrive), so refuse it here.
+    if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyE', 'KeyK', 'Space', 'ShiftLeft', 'ShiftRight'].some(k => keys.has(k))
+      || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys.has(k) && !trimKeys.has(k))) return;
+    guided = stopping = false;
+    lab.close();
+    approach = new Approach(guide.target);
+    guide.approach(true);
+    syncHudFlags();
+  }
+  document.getElementById('goal')!.addEventListener('click', e => {
+    (e.currentTarget as HTMLButtonElement).blur();
+    toggleApproach();
+  });
   const label = (key: string, text: string) => touch.on ? text : key + ' · ' + text;
 
   const curtain = document.getElementById('curtain')!;
@@ -252,7 +324,7 @@ export async function main(resolveAsset: (url: string) => string,
   const savedCamera = stage.camera.clone();
   function toggleTake(): void {
     if (!take && (lab.busy || archiveDialog.open)) return;
-    touch.release();
+    clearInput();
     if (take) {
       take.dispose();
       take = null;
@@ -265,7 +337,7 @@ export async function main(resolveAsset: (url: string) => string,
       stage.camera.updateProjectionMatrix();
       canvas.style.removeProperty('opacity');
       stage.markShadowDirty();
-      env.update(simTime, sim.z);
+      env.update(simTime, sim);
       motes.update(sim.x, sim.y, sim.z, simTime);
       bounce.setWetness(smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z));
     } else {
@@ -360,19 +432,18 @@ export async function main(resolveAsset: (url: string) => string,
   let resume=false, opening=0;
   archiveDialog.onclose=()=>{
     if(archiveDialog.open)return;
-    paused=!resume;
-    syncHudFlags();
+    setPaused(!resume);
   };
   async function inventory(){
     if(take||lab.busy||archiveDialog.open)return;
-    keys.clear();
-    trimKeys.clear();
     const request=++opening;
     lab.archive.flush();
     resume=!paused;
-    paused=true;
-    syncHudFlags();
-    archiveDialog.textContent='Opening core inventory…';
+    setPaused(true);
+    const close=document.createElement('button');
+    close.textContent='Close';
+    close.onclick=()=>archiveDialog.close();
+    archiveDialog.replaceChildren('Opening core inventory… ',close);
     archiveDialog.showModal();
     try{
       const {showArchive}=await loadArchive();
@@ -380,15 +451,13 @@ export async function main(resolveAsset: (url: string) => string,
     }catch(error){
       if(request!==opening||!archiveDialog.open)return;
       console.warn('Inventory unavailable',error);
-      const close=document.createElement('button');
-      close.textContent='Close';
-      close.onclick=()=>archiveDialog.close();
       archiveDialog.replaceChildren('Could not open the inventory. ',close);
     }
   }
   document.getElementById('geo-lab')!.onclick=inventory;
   function scan(){
     if(take||paused||lab.busy)return;
+    endApproach();
     guided=false;
     syncHudFlags();
     lab.toggle();
@@ -397,23 +466,38 @@ export async function main(resolveAsset: (url: string) => string,
   }
   function drill(){
     if(!take&&!paused)lab.start(sim);
+    if (lab.busy) clearInput();
     lab.collect.blur();
   }
   lab.scan.addEventListener('click',scan);
   lab.collect.addEventListener('click',drill);
-  function recover(){
+  function resetDrive(landmark?: number){
+    clearInput();
+    endApproach();
+    guided = false;
     wheelRequest = 0;
     leftJack=rightJack=false;
     lab.close();
-    recoverCrawler(sim);
+    if (landmark !== undefined) teleportCrawlerToZ(sim, landmark);
+    else recoverCrawler(sim);
     guide.recovered();
+    pose.capture(sim);
     cam.snapTo(sim, stage.camera);
+    syncHudFlags();
+  }
+  function recover() {
+    if (!take && !paused && !lab.busy) resetDrive();
   }
   const recoverButton=document.getElementById('recover')!;
-  recoverButton.addEventListener('click',()=>{if(!take&&!paused)void dip(recover);recoverButton.blur();});
+  recoverButton.addEventListener('click',()=>{if(!take&&!paused&&!lab.busy)void dip(recover);recoverButton.blur();});
   window.addEventListener('keydown', (e) => {
     const code = e.code;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (hud.helpOpen) {
+      if (!e.repeat && (code === 'Escape' || code === 'KeyH')) hud.toggleHelp(false);
+      return;
+    }
+    if (dipping) return;
     if(archiveDialog.open){
       if(code==='KeyU'&&!e.repeat && !(e.target instanceof HTMLInputElement))archiveDialog.close();
       return;
@@ -426,6 +510,7 @@ export async function main(resolveAsset: (url: string) => string,
       }
       return;
     }
+    if (!e.repeat && code==='KeyN') return toggleApproach();
     if (!e.repeat && code==='KeyI') return scan();
     if (!e.repeat && code==='KeyO') return drill();
     if(lab.busy && ['KeyG','KeyJ','KeyZ','KeyX'].includes(code))return;
@@ -458,7 +543,8 @@ export async function main(resolveAsset: (url: string) => string,
       }
     }
 
-    if (!trimKeys.has(code) && (code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' || code === 'ShiftLeft' || code === 'ShiftRight' || code.startsWith('Arrow'))) {
+    if (!trimKeys.has(code) && (code === 'Space' || code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' || code === 'ShiftLeft' || code === 'ShiftRight' || code.startsWith('Arrow'))) {
+      endApproach();
       if (guided) {
         guided = false;
         syncHudFlags();
@@ -473,12 +559,9 @@ export async function main(resolveAsset: (url: string) => string,
     if (code === 'KeyF') {
       fireRailgunPulse();
     } else if (code === 'KeyG') {
-      lab.close();
-      guided = !guided;
-      syncHudFlags();
+      toggleGuided();
     } else if (code === 'KeyT') {
-      slowmo = !slowmo;
-      syncHudFlags();
+      toggleSlowmo();
     } else if (code === 'KeyB') {
       giEnabled = !giEnabled;
       applyGiState();
@@ -488,27 +571,25 @@ export async function main(resolveAsset: (url: string) => string,
       cam.cycleMode();
       syncHudFlags();
     } else if (code === 'KeyR') {
-      void dip(recover);
+      if (!paused && !lab.busy) void dip(recover);
     } else if (code === 'KeyP' || code === 'Escape') {
-      paused = !paused;
-      syncHudFlags();
+      setPaused(!paused);
     } else if (code === 'KeyH') {
       hud.toggleHelp();
     } else if (code === 'KeyV') {
       hud.toggleCinemaMode();
     } else if (/^Digit[1-7]$/.test(code) && !paused) {
-      guided = false;
-      const zones = REMIX.world.landmarks;
-      lab.close();
-      wheelRequest = 0;
-      teleportCrawlerToZ(sim, zones[Number(code.slice(5))-1]!);
-      tracks.reset();
-      cam.snapTo(sim, stage.camera);
-      syncHudFlags();
+      travel(Number(code.slice(5)) - 1);
     }
   });
 
-  window.addEventListener('blur', () => { keys.clear(); trimKeys.clear(); });
+  window.addEventListener('blur', clearInput);
+  document.addEventListener('visibilitychange', () => {
+    clearInput();
+    lastTime = performance.now();
+    accum = 0;
+    pose.capture(sim);
+  });
   window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyY' && keys.has(e.code) && !trimUsed) toggleWheels();
     if (e.code === 'KeyQ' && keys.has(e.code) && !trimUsed) toggleTracks();
@@ -531,6 +612,40 @@ export async function main(resolveAsset: (url: string) => string,
     }
   });
 
+  function prepareDrive(input: ControlInput) {
+    const manual = input.throttle || input.steer || input.brake || input.boost || input.leftJack
+      || input.rightJack || input.kneel || input.fullLift;
+    if (manual) endApproach();
+    const parkForScan = lab.on && !input.throttle && !input.steer && !input.boost && Math.abs(sim.forwardSpeed) < 1.4;
+    input.sampleBrake = lab.busy || parkForScan;
+    if (input.sampleBrake) {
+      input.throttle = input.steer = 0;
+      input.brake = true;
+      input.boost = input.guided = input.fullLift = false;
+      input.kneel = 0;
+    }
+  }
+
+  // Live input and deterministic replays take the same route through the
+  // suspension, survey and approach logic, including the final braking tick.
+  function fixedStep(input: ControlInput) {
+    patrols.step(FIXED_DT);
+    if (approach) {
+      const state = approach.step(sim, input, FIXED_DT);
+      if (state === 'arrived') scan();
+      else if (state === 'blocked') endApproach('Reposition for a clear approach', true);
+    }
+    const speed = Math.hypot(sim.vx, sim.vz);
+    input.parkBrake = parked(input, speed);
+    if (stopping) {
+      input.brake = true;
+      if (input.parkBrake) stopping = false;
+    }
+    pose.capture(sim);
+    stepCrawler(sim, input, FIXED_DT);
+    lab.step(sim, FIXED_DT);
+  }
+
   (window as unknown as Record<string, unknown>)['__caldera'] = {
     waitReady: async () => {
       const stats = await bouncePromise;
@@ -542,6 +657,11 @@ export async function main(resolveAsset: (url: string) => string,
     setReflection: (enabled:boolean)=>{stage.mirror!.enabled=enabled;},
     getStats: () => ({
       mirror:stage.mirror?.stats,
+      render: stage.getRenderStats(),
+      paused, guided, slowmo, approaching: !!approach, touch: touch.on,
+      muted: audio.muted, boost: sim.boosting, pulseTime: lastPulseAt,
+      cores: lab.used.size, scan: lab.on, drill: lab.busy, readyToDrill: lab.ready,
+      fov: stage.camera.fov,
       bounce: bounce.getStats(),
       bounceStrength: bounce.uniforms.uBounceStrength.value,
       bounceWetness: bounce.uniforms.uBounceWetness.value,
@@ -567,14 +687,11 @@ export async function main(resolveAsset: (url: string) => string,
     }),
     /** Step the physics without waiting for frames; `drive` stands in for the player's hands. */
     stepSim: (seconds: number, boost = false, drive: Partial<ControlInput> = {}) => {
-      const steps = Math.max(1, Math.round(seconds * 120));
+      const steps = Math.max(1, Math.round(seconds / FIXED_DT));
       for (let i = 0; i < steps; i++) {
-        patrols.step(1/120);
         const held: ControlInput = { throttle: boost ? 1 : 0, steer: 0, brake: false, guided: boost ? false : guided, boost, tracksDown, sharedDrive, manualTravel, wheelLift:wheelRequest, leftJack,rightJack, ...drive };
-        if (lab.busy) held.brake = held.sampleBrake = true;
-        held.parkBrake = parked(held, Math.hypot(sim.vx, sim.vz));
-        stepCrawler(sim, held, 1 / 120);
-        lab.step(sim, 1 / 120);
+        prepareDrive(held);
+        fixedStep(held);
         if (i % 4 === 0) {
           env.wake.update(sim, 4 / 120);
           dust.update(sim, 4 / 120);
@@ -588,8 +705,9 @@ export async function main(resolveAsset: (url: string) => string,
       const wetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
       bounce.setWetness(wetness);
       bounce.snapReady();
-      env.update(simTime, sim.z);
+      env.update(simTime, sim);
       crawlerView.sync(sim, simTime, stage.getPreset().dir, seconds);
+      pose.capture(sim);
       cam.snapTo(sim, stage.camera);
       const heatStep = crawlerView.getHeatShimmerData();
       if (heatStep) stage.setEngineHeatVents(heatStep.vents, heatStep.heatStrength, heatStep.trailDir);
@@ -613,6 +731,9 @@ export async function main(resolveAsset: (url: string) => string,
       stage.render(simTime);
     },
     jumpToZ: (z: number, yawOffset = 0.62, pitchOffset = 0.22, zoom = 1.0, camMode: CameraMode = 'chase') => {
+      clearInput();
+      endApproach();
+      guide.recovered();
       cam.mode = camMode;
       lab.close();
       wheelRequest = 0;
@@ -620,20 +741,19 @@ export async function main(resolveAsset: (url: string) => string,
       cam.setOrbit(yawOffset, pitchOffset, zoom);
       const wetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
       bounce.setWetness(wetness);
-      env.update(simTime, sim.z);
+      env.update(simTime, sim);
       crawlerView.sync(sim, simTime, stage.getPreset().dir, 0);
+      pose.capture(sim);
       cam.snapTo(sim, stage.camera);
       stage.markShadowDirty();
       syncHudFlags();
     },
     setGuided: (on: boolean) => {
+      endApproach();
       guided = on;
       syncHudFlags();
     },
-    setPaused: (on: boolean) => {
-      paused = on;
-      syncHudFlags();
-    },
+    setPaused,
     setCinemaMode: (on: boolean) => {
       hud.setCinemaMode(on);
     },
@@ -641,8 +761,9 @@ export async function main(resolveAsset: (url: string) => string,
 
   applyGiState();
   syncHudFlags();
-  env.update(0, sim.z);
+  env.update(0, sim);
   crawlerView.sync(sim, 0, stage.getPreset().dir, 0);
+  pose.capture(sim);
   cam.snapTo(sim, stage.camera);
   stage.updateSunTracking(sim.x, sim.y, sim.z);
   // Use the selected bake immediately if ready, otherwise fade it in when available.
@@ -678,8 +799,12 @@ export async function main(resolveAsset: (url: string) => string,
   function frame(now: number): void {
     requestAnimationFrame(frame);
     const frameSec = Math.max(0.001, (now - lastTime) / 1000);
-    if(archiveDialog.open){audio.setPaused(true);lastTime=now;return;}
-    const rawDt = Math.min(0.05, frameSec);
+    if (archiveDialog.open || hud.helpOpen) {
+      audio.setPaused(true);
+      lastTime = now;
+      return;
+    }
+    const rawDt = Math.min(0.1, frameSec);
     lastTime = now;
     fpsSmoothed += (Math.min(144, 1 / frameSec) - fpsSmoothed) * 0.08;
     fpsPrintAccum += frameSec;
@@ -693,7 +818,6 @@ export async function main(resolveAsset: (url: string) => string,
       for (const cue of [5.1, 5.5, 5.9]) {
         if (before < cue && t >= cue) dust.shedFromHull(take.state);
       }
-      env.update(t, take.state.z);
       env.wake.update(take.state, viewDt);
       dust.update(take.state, t - before);
       gravel.update(take.state, t - before);
@@ -734,20 +858,10 @@ export async function main(resolveAsset: (url: string) => string,
         if (button.textContent !== text) button.textContent = text;
       });
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.pedals.boost;
-      const parkForScan=lab.on && !fwd && !str && !input.boost && Math.abs(sim.forwardSpeed)<1.4;
-      input.parkBrake = parked(input, Math.hypot(sim.vx, sim.vz));
-      input.sampleBrake = lab.busy || parkForScan;
-      if(input.sampleBrake){
-        input.throttle=input.steer=0;
-        input.brake=true;
-        input.boost=input.guided=input.fullLift=false;
-        input.kneel=0;
-      }
+      prepareDrive(input);
       let substeps = 0;
       while (accum >= FIXED_DT && substeps < 14) {
-        patrols.step(FIXED_DT);
-        stepCrawler(sim, input, FIXED_DT);
-        lab.step(sim,FIXED_DT);
+        fixedStep(input);
         accum -= FIXED_DT;
         substeps++;
       }
@@ -755,7 +869,6 @@ export async function main(resolveAsset: (url: string) => string,
       // Ramp Neon's bounce-light wet-specular sheen smoothly when splashing through the Tidal Reef!
       const reefWetness = smoothstep(-105, -130, sim.z) * smoothstep(-178, -152, sim.z);
       bounce.setWetness(reefWetness);
-      env.update(simTime, sim.z);
       env.wake.update(sim, dt);
       dust.update(sim, dt);
       gravel.update(sim, dt);
@@ -771,25 +884,29 @@ export async function main(resolveAsset: (url: string) => string,
     if (sky.advance(lightDt)) applySky(sky.sample());
     lighting.update(lightDt);
     bounce.update(now * 0.001, lightDt);
-    const active = take?.state ?? sim;
+    const active = take?.state ?? pose.sample(sim, accum / FIXED_DT);
     audio.setPaused(paused && !take);
     audio.update(active);
     const clock = take?.time ?? simTime;
+    env.update(clock, active);
     probes.update(lightDt,sky.weights,giEnabled);
     syncKit(active);
     crawlerView.sync(active, clock, stage.getPreset().dir, viewDt, take?.time);
     if (take) frameExpedition(stage.camera, active, clock);
-    else cam.update(sim, stage.camera, rawDt, simTime);
-    lab.sync(active,stage.camera,!take);
+    else cam.update(active, stage.camera, rawDt, simTime);
+    lab.sync(active, stage.camera, !take, approach?.remaining);
+    // Project the marker and sight through this frame's camera, including
+    // any last-minute change of lens when the survey rig takes over.
+    stage.camera.updateMatrixWorld();
     guide.update(sim, stage.camera, rawDt, lab, !take && !paused && cam.mode !== 'director', touch.on, Math.abs(input.throttle) > .5 && !input.brake);
-    sight.update(crawlerView, stage.camera, active, !take && !lab.on && !paused && cam.mode !== 'cab', viewDt);
+    sight.update(crawlerView, stage.camera, take?.state ?? sim, !take && !lab.on && !paused && cam.mode !== 'cab', viewDt);
     const heatLive = crawlerView.getHeatShimmerData();
     if (heatLive) stage.setEngineHeatVents(heatLive.vents, heatLive.heatStrength, heatLive.trailDir);
     if (take || !paused) stage.markShadowDirty();
     stage.updateSunTracking(active.x, active.y, active.z);
     stage.render(clock);
     if (!take) {
-      hud.update(sim, guide.stranded);
+      hud.update(sim, guide.stranded, lab.busy);
       if (hydraulics.inert !== (paused || hud.inCinema)) hydraulics.inert = paused || hud.inCinema;
       if (!paused) updateSuspension(sim, input, lab.busy);
     }

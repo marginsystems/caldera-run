@@ -1,5 +1,4 @@
-import {steelRelief} from './steel.ts';
-import {applyWeatheredArmorShader} from './crawlerView.ts';
+import { fieldFinish } from './fieldFinish.ts';
 import type {CalderaBounceSidecar} from '../gi/calderaBounce.ts';
 import * as T from 'three';
 import type {CrawlerState} from '../sim/crawlerSim.ts';
@@ -12,12 +11,11 @@ export function installFieldKit(parent:T.Group,asset:T.Group,bounce:CalderaBounc
     // weathering both need them after replacing GLTFLoader's material.
     if (!m.geometry.hasAttribute('normal')) m.geometry.computeVertexNormals();
     const beam=name==='Beam',lit=beam||name==='Instruments';
-    m.material=lit?new T.MeshBasicMaterial({vertexColors:true,color:new T.Color().setScalar(beam?5:1.6)})
-      :new T.MeshStandardMaterial({vertexColors:true,metalness:.36,roughness:.44});
-    if (name === 'Cage' || name.startsWith('Ram') || name === 'Shoe') {
-      const metal = new T.MeshStandardMaterial({vertexColors:true,metalness:.53,roughness:.32});
-      applyWeatheredArmorShader(metal, 'metal');
-      steelRelief(metal);
+    if (lit) {
+      m.material = new T.MeshBasicMaterial({vertexColors:true,color:new T.Color().setScalar(beam?5:1.6)});
+    } else {
+      const metal = new T.MeshStandardMaterial({name,vertexColors:true,metalness:.43,roughness:.39});
+      fieldFinish(metal, 'metal');
       bounce.patch(metal);
       m.material = metal;
     }
@@ -46,10 +44,12 @@ export function installFieldKit(parent:T.Group,asset:T.Group,bounce:CalderaBounc
   panel.position.set(.60,1.518,6.615);
   panel.rotation.x=-.36;
   parent.add(panel);
+  const bezel=new T.MeshStandardMaterial({color:0x263238,metalness:.24,roughness:.46});
+  fieldFinish(bezel,'metal');
   const frame=new T.Mesh(new T.ExtrudeGeometry(new T.Shape([
     new T.Vector2(-.32,-.09),new T.Vector2(.32,-.09),new T.Vector2(.32,.056),
     new T.Vector2(.287,.09),new T.Vector2(-.287,.09),new T.Vector2(-.32,.056)
-  ]),{depth:.06,bevelSize:.007,bevelThickness:.006}),new T.MeshStandardMaterial({color:0x263238}));
+  ]),{depth:.06,bevelSize:.007,bevelThickness:.006}),bounce.patch(bezel));
   frame.position.copy(panel.position);frame.rotation.copy(panel.rotation);frame.translateZ(-.071);
   parent.add(frame);
   let previous='';

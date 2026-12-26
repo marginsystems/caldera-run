@@ -1,26 +1,27 @@
 import * as THREE from 'three';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
 import { clamp, fbm2, smoothstep } from '../sim/math.ts';
-import { collisionHeightAt, terrainNormalAt, WORLD_BOUNDS } from '../sim/worldLayout.ts';
+import cad from '../vehicle/cadManifest.json' with { type: 'json' };
+import { terrainMeshHeightAt, WORLD_BOUNDS } from '../sim/worldLayout.ts';
 
 const SEGS_PER_UNIT = 140;
 const UNITS_PER_MESH = 4;
-const SEG_STEP = 0.34; // 140 * 0.34m = ~48 meters of finely sculpted, crest-hugging continuous trail!
+const SEG_STEP = .34;
+// Four staggered lug pairs per wheel tile. The articulated belt renders
+// 30 cleats around two straight runs and the two half sprockets.
+const WHEEL_TILE = 4 * 2 * Math.PI * cad.wheel.contact_radius / cad.wheel.lug_pairs;
+const BELT_TILE = 6 * (4 * cad.bogie.half_span + 2 * Math.PI * cad.bogie.sprocket_radius) / 30;
 
-/**
- * Deterministic wetness estimator matching terrain shader puddles & Tidal Reef wet shoreline
- * so tire & bogie tracks automatically darken into glossy damp mud through wet zones!
- */
+// Damp material is confined to the gallery and the tidal basin.
 export function sampleSurfaceWetness(x: number, y: number, z: number, ny: number): number {
   const slope = 1 - clamp(ny, 0, 1);
-  const flat = smoothstep(0.10, 0.015, slope);
-  const inGallery = smoothstep(32, 20, Math.abs(z + 23)) * smoothstep(13.5, 8.5, Math.abs(x + 4));
+  const flat = smoothstep(.085, .015, slope);
+  const inGallery = smoothstep(32, 20, Math.abs(z + 23)) * smoothstep(13.8, 8.5, Math.abs(x + 4));
   const inReef = smoothstep(-104, -124, z) * smoothstep(-178, -156, z);
   const reefWet = inReef * smoothstep(-0.35, -1.65, y);
-  const n = fbm2(x * 0.075 + 4.1, z * 0.075 - 2.7, 3);
-  const canyonPuddle = flat * smoothstep(0.50, 0.66, n);
+  if (inGallery === 0) return reefWet;
   const galleryPuddle = inGallery * flat * smoothstep(0.42, 0.62, fbm2(x * 0.14 - 1.3, z * 0.14 + 5.2, 2));
-  return clamp(Math.max(reefWet, canyonPuddle * 0.9, galleryPuddle), 0, 1);
+  return clamp(Math.max(reefWet, galleryPuddle), 0, 1);
 }
 
 interface TrackTexturePair {
@@ -271,17 +272,12 @@ function createRibbonLayer(kind: 'wheel' | 'bogie'): RibbonLayer {
   };
 }
 
-/**
- * Continuous 2-draw-call terrain-conforming sand & wet-mud track ribbon system:
- * - Separate realistic alternating chevron tire ruts (4 giant wheels) and dual-grouser tracks (4 bogies)
- * - Independently clamps LEFT and RIGHT ribbon edges to collisionHeightAt() (zero floating corners!)
- * - Fades cleanly over bare steep basalt stone, darkens into glossy wet mud through puddles & Tidal Reef!
- */
+// One draw per tread type. Project the marks onto the actual terrain mesh
+// and let the rock silhouettes occlude them rather than drawing on the stone.
 export class TireTrackSystem {
   readonly mesh = new THREE.Group();
   private readonly wheelLayer: RibbonLayer;
   private readonly bogieLayer: RibbonLayer;
-  private readonly nArr: [number, number, number] = [0, 1, 0];
 
   constructor() {
     this.wheelLayer = createRibbonLayer('wheel');
@@ -330,8 +326,12 @@ export class TireTrackSystem {
         continue;
       }
 
-      terrainNormalAt(cx, cz, this.nArr);
-      const nx = this.nArr[0], ny = this.nArr[1], nz = this.nArr[2];
+      const dx = cx - layer.prevCX[slot]!, dz = cz - layer.prevCZ[slot]!;
+      const dist = Math.hypot(dx, dz);
+      if (layer.hasPrev[slot] && dist < SEG_STEP) continue;
+      if (dist > 5) layer.hasPrev[slot] = 0;
+
+      const nx = u.contactNx, ny = u.contactNy, nz = u.contactNz;
       const slope = 1 - clamp(ny, 0, 1);
 
       // Compute perpendicular lateral vector in XZ plane aligned with tire/bogie heading
@@ -347,15 +347,15 @@ export class TireTrackSystem {
       const rpx = cx + rx * halfW;
       const rpz = cz + rz * halfW;
 
-      // Clamp LEFT and RIGHT ribbon edges independently onto exact terrain + boulders (ZERO crest poke-through!)
-      const midY = collisionHeightAt(cx, cz) + 0.036;
-      const ly = Math.max(collisionHeightAt(lx, lz) + 0.036, midY - 0.035);
-      const ry = Math.max(collisionHeightAt(rpx, rpz) + 0.036, midY - 0.035);
-
-      // Surface material response: fade out on hard steep basalt rock, darken in wet puddles & Tidal Reef!
-      const sandSoftness = smoothstep(0.24, 0.04, slope);
+      // The two edges must follow the camber independently. A shared floor
+      // lifted the downhill edge well clear of the sand on steep banks.
+      const ly = terrainMeshHeightAt(lx, lz) + .016;
+      const ry = terrainMeshHeightAt(rpx, rpz) + .016;
+      const onSoil = 1 - smoothstep(.035, .17, cy - terrainMeshHeightAt(cx, cz));
+      const sandSoftness = smoothstep(.20, .04, slope);
       const wetness = sampleSurfaceWetness(cx, cy, cz, ny);
-      const alpha = clamp(sandSoftness * (0.68 + wetness * 0.30), 0, 0.96);
+      const pressure = smoothstep(8000, 98000, u.normalForce);
+      const alpha = onSoil * sandSoftness * Math.min(.96, .53 + pressure * .32 + wetness * .2);
       const tr = 1.0 - wetness * 0.46;
       const tg = 0.96 - wetness * 0.48;
       const tb = 0.90 - wetness * 0.50;
@@ -381,49 +381,30 @@ export class TireTrackSystem {
         continue;
       }
 
-      const dist = Math.hypot(cx - layer.prevCX[slot]!, cz - layer.prevCZ[slot]!);
-      if (dist < SEG_STEP) continue;
-      if (dist > 5.0) {
-        layer.hasPrev[slot] = 0;
-        continue;
-      }
-
-      const tileLen = isWheel ? 1.85 : 1.38;
+      // Reverse both triangle winding and the longitudinal UV advance when
+      // backing up. A fixed front face used to make reverse tracks invisible.
+      const reverse = dx * fx + dz * fz < 0;
       const v0 = layer.prevV[slot]!;
-      const v1 = v0 + dist / tileLen;
+      const v1 = v0 + (reverse ? -dist : dist) / (isWheel ? WHEEL_TILE : BELT_TILE);
+      const base = (slot * SEGS_PER_UNIT + layer.cursors[slot]!) * 4;
+      const left = base + (reverse ? 1 : 0);
+      const right = base + (reverse ? 0 : 1);
 
-      const qIdx = slot * SEGS_PER_UNIT + layer.cursors[slot]!;
-      const baseV = qIdx * 4;
-      const pArr = layer.posAttr.array as Float32Array;
-      const nArr = layer.normAttr.array as Float32Array;
-      const uArr = layer.uvAttr.array as Float32Array;
+      layer.posAttr.setXYZ(left, layer.prevLX[slot]!, layer.prevLY[slot]!, layer.prevLZ[slot]!);
+      layer.posAttr.setXYZ(right, layer.prevRX[slot]!, layer.prevRY[slot]!, layer.prevRZ[slot]!);
+      layer.posAttr.setXYZ(left + 2, lx, ly, lz);
+      layer.posAttr.setXYZ(right + 2, rpx, ry, rpz);
+      layer.uvAttr.setXY(left, 0, v0);
+      layer.uvAttr.setXY(right, 1, v0);
+      layer.uvAttr.setXY(left + 2, 0, v1);
+      layer.uvAttr.setXY(right + 2, 1, v1);
+      for (let k = base; k < base + 2; k++) {
+        layer.normAttr.setXYZ(k, layer.prevNX[slot]!, layer.prevNY[slot]!, layer.prevNZ[slot]!);
+        layer.normAttr.setXYZ(k + 2, nx, ny, nz);
+        layer.colAttr.setXYZW(k, layer.prevR[slot]!, layer.prevG[slot]!, layer.prevB[slot]!, layer.prevA[slot]!);
+        layer.colAttr.setXYZW(k + 2, tr, tg, tb, alpha);
+      }
       const cArr = layer.colAttr.array as Float32Array;
-
-      // Vert 0: prevLeft, Vert 1: prevRight, Vert 2: currLeft, Vert 3: currRight
-      const pLX = layer.prevLX[slot]!, pLY = layer.prevLY[slot]!, pLZ = layer.prevLZ[slot]!;
-      const pRX = layer.prevRX[slot]!, pRY = layer.prevRY[slot]!, pRZ = layer.prevRZ[slot]!;
-      const pNX = layer.prevNX[slot]!, pNY = layer.prevNY[slot]!, pNZ = layer.prevNZ[slot]!;
-      const pR = layer.prevR[slot]!, pG = layer.prevG[slot]!, pB = layer.prevB[slot]!, pA = layer.prevA[slot]!;
-
-      pArr[baseV * 3] = pLX; pArr[baseV * 3 + 1] = pLY; pArr[baseV * 3 + 2] = pLZ;
-      pArr[(baseV + 1) * 3] = pRX; pArr[(baseV + 1) * 3 + 1] = pRY; pArr[(baseV + 1) * 3 + 2] = pRZ;
-      pArr[(baseV + 2) * 3] = lx; pArr[(baseV + 2) * 3 + 1] = ly; pArr[(baseV + 2) * 3 + 2] = lz;
-      pArr[(baseV + 3) * 3] = rpx; pArr[(baseV + 3) * 3 + 1] = ry; pArr[(baseV + 3) * 3 + 2] = rpz;
-
-      nArr[baseV * 3] = pNX; nArr[baseV * 3 + 1] = pNY; nArr[baseV * 3 + 2] = pNZ;
-      nArr[(baseV + 1) * 3] = pNX; nArr[(baseV + 1) * 3 + 1] = pNY; nArr[(baseV + 1) * 3 + 2] = pNZ;
-      nArr[(baseV + 2) * 3] = nx; nArr[(baseV + 2) * 3 + 1] = ny; nArr[(baseV + 2) * 3 + 2] = nz;
-      nArr[(baseV + 3) * 3] = nx; nArr[(baseV + 3) * 3 + 1] = ny; nArr[(baseV + 3) * 3 + 2] = nz;
-
-      uArr[baseV * 2] = 0; uArr[baseV * 2 + 1] = v0;
-      uArr[(baseV + 1) * 2] = 1; uArr[(baseV + 1) * 2 + 1] = v0;
-      uArr[(baseV + 2) * 2] = 0; uArr[(baseV + 2) * 2 + 1] = v1;
-      uArr[(baseV + 3) * 2] = 1; uArr[(baseV + 3) * 2 + 1] = v1;
-
-      cArr[baseV * 4] = pR; cArr[baseV * 4 + 1] = pG; cArr[baseV * 4 + 2] = pB; cArr[baseV * 4 + 3] = pA;
-      cArr[(baseV + 1) * 4] = pR; cArr[(baseV + 1) * 4 + 1] = pG; cArr[(baseV + 1) * 4 + 2] = pB; cArr[(baseV + 1) * 4 + 3] = pA;
-      cArr[(baseV + 2) * 4] = tr; cArr[(baseV + 2) * 4 + 1] = tg; cArr[(baseV + 2) * 4 + 2] = tb; cArr[(baseV + 2) * 4 + 3] = alpha;
-      cArr[(baseV + 3) * 4] = tr; cArr[(baseV + 3) * 4 + 1] = tg; cArr[(baseV + 3) * 4 + 2] = tb; cArr[(baseV + 3) * 4 + 3] = alpha;
 
       // Softly fade the oldest 8 segments in the ring buffer so tracks vanish gently behind the horizon!
       layer.cursors[slot] = (layer.cursors[slot]! + 1) % SEGS_PER_UNIT;

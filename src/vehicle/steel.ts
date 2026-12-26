@@ -1,4 +1,4 @@
-import {DataTexture, MeshStandardMaterial, RepeatWrapping, Texture, TextureLoader} from 'three';
+import {DataTexture, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader} from 'three';
 import type {PickMap} from '../gi/terrainLighting.ts';
 
 const flat = new DataTexture(new Uint8Array([128,128,255,255]),1,1);
@@ -6,18 +6,39 @@ flat.needsUpdate = true;
 const steel = {value:flat as Texture};
 const relief = {value:0};
 
-export async function loadSteel(pick:PickMap) {
-  const texture = await new TextureLoader().loadAsync(String(pick('steel-normal.webp',new URL('./steel-normal.webp',import.meta.url))));
+const primer = new DataTexture(new Uint8Array([215,210,204,175]),1,1);
+primer.needsUpdate = true;
+export const coating = {value:primer as Texture};
+export const coatStrength = {value:0};
+
+// Both maps use the same physical scale, origin and local tangent frames.
+async function tile(url:URL|string) {
+  const texture = await new TextureLoader().loadAsync(String(url));
   texture.flipY = false; // row zero is tangent v=0 in the generator
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.anisotropy = 16;
-  steel.value = texture;
+  return texture;
+}
+
+function fadeIn(strength:{value:number}) {
   const start = performance.now();
   function fade() {
-    relief.value = Math.min(1,(performance.now()-start)/600);
-    if (relief.value < 1) requestAnimationFrame(fade);
+    strength.value = Math.min(1,(performance.now()-start)/600);
+    if (strength.value < 1) requestAnimationFrame(fade);
   }
   fade();
+}
+
+export async function loadSteel(pick:PickMap) {
+  // Each layer starts its own fade on arrival, even if the other is offline.
+  const normal = tile(pick('steel-normal.webp',new URL('./steel-normal.webp',import.meta.url)))
+    .then(map => { steel.value = map; fadeIn(relief); });
+  const finish = tile(new URL('./field-finish.webp',import.meta.url))
+    .then(map => { map.colorSpace = SRGBColorSpace; coating.value = map; fadeIn(coatStrength); });
+  await Promise.all([
+    normal.catch(error => console.warn('Using flat steel normals',error)),
+    finish.catch(error => console.warn('Using primer paint',error)),
+  ]);
 }
 
 // No UVs on the CAD meshes. Project the +Y tangent map in the same three
@@ -56,15 +77,16 @@ export function steelRelief(material:MeshStandardMaterial) {
     ` + shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       if(uRelief > 0.) {
-        vec3 n = normalize(vArmorLocalNorm);
-        vec3 w = pow(abs(n),vec3(4.));
-        w /= dot(w,vec3(1.));
+        vec3 n = coatNormal;
+        vec3 w = coatWeights;
         vec3 p = vArmorLocalPos;
         vec2 x = steelSlope(vec2(p.z,-p.y));
         vec2 y = steelSlope(p.xz);
         vec2 z = steelSlope(vec2(p.x,-p.y));
         vec3 slope = w.x*vec3(0.,-x.y,x.x)+w.y*vec3(y.x,0.,y.y)+w.z*vec3(z.x,-z.y,0.);
-        normal = normalize(vSteelToView*(n+uRelief*(slope-n*dot(n,slope))));
+        vec3 perturbed = vSteelToView*(n+uRelief*coatRelief*(slope-n*dot(n,slope)));
+        // Keep back-facing panels consistent with Three's original normal.
+        normal = normalize(perturbed) * (dot(normal,vSteelToView*n) < 0. ? -1. : 1.);
       }`);
   };
 }

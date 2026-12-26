@@ -5,6 +5,12 @@ import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { lateMaps, payloadMaps, shrink } from './phone.mjs';
 
+// Shared data belongs in the first download too. Include these bytes on the
+// progress bar instead of leaving a slow connection at 100% during assembly.
+export const sharedMaps = {
+  'geology.bin': 'src/world/geology/geology.bin',
+  'kloofendal.webp': 'src/render/kloofendal.webp',
+};
 const maps = ['spillway_lightmap.png', 'terrain_rock_4k.webp', 'terrain_sand_4k.webp', 'terrain_cycles_gi.webp'];
 // The gallery is away from spawn. It streams in after play starts.
 const late = 'textures/spillway_lightmap.png';
@@ -97,6 +103,17 @@ export function startup() {
       if (id !== '\0virtual:payload') return;
       const files = [];
       const phone = [];
+      const emit = (name, source) => {
+        const hash = createHash('sha256').update(source).digest('hex').slice(0, 12);
+        const fileName = 'assets/' + hash + '-' + name;
+        this.emitFile({ type: 'asset', fileName, source });
+        return { url: './' + fileName, bytes: source.length };
+      };
+      for (const [name, source] of Object.entries(sharedMaps)) {
+        const data = readFileSync(source);
+        if (!production) this.addWatchFile(resolve(source));
+        files.push({ path: 'textures/' + name, ...(production ? emit(name, data) : { url: './' + source, bytes: data.length }) });
+      }
       const models = readdirSync('public/models').filter(n => n.endsWith('.glb')).sort();
       if (!production) {
         const paths = [...models.map(n => 'models/' + n), ...maps.map(n => 'textures/' + n)];
@@ -106,12 +123,7 @@ export function startup() {
         }
         phone.push(...files); // Development serves the originals to everyone.
       } else {
-        const emit = (name, source) => {
-          const hash = createHash('sha256').update(source).digest('hex').slice(0, 12);
-          const fileName = 'assets/' + hash + '-' + name;
-          this.emitFile({ type: 'asset', fileName, source });
-          return { url: './' + fileName, bytes: source.length };
-        };
+        phone.push(...files);
         const glbs = models.map(n => readFileSync('public/models/' + n));
         // Optional seated torso is included only in the playable payload.
         const cabin = process.env.CALDERA_CABIN_GLB && readFileSync(process.env.CALDERA_CABIN_GLB);

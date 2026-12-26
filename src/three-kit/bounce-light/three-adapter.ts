@@ -9,14 +9,13 @@ import {
   Mesh,
   MeshStandardMaterial,
   NearestFilter,
-  RedFormat,
   RGBAFormat,
   UnsignedByteType,
   Vector4,
 } from 'three';
 import { BOUNCE_FRAGMENT_BODY, BOUNCE_FRAGMENT_HEADER, BOUNCE_SHADER, BOUNCE_VERTEX_BODY, BOUNCE_VERTEX_DECLARATION } from './shader.ts';
 import { BOUNCE_DEFAULTS } from './types.ts';
-import type { BounceGroundGrid, BounceVolumeData } from './types.ts';
+import type { BounceVolumeData } from './types.ts';
 
 export const BOUNCE_THREE = {
   programKey: 'bounce-light',
@@ -39,7 +38,6 @@ export interface BounceShaderTuning {
 export interface BounceUniforms {
   readonly uBounceIrradiance: IUniform<Data3DTexture>;
   readonly uBounceDirection: IUniform<Data3DTexture>;
-  readonly uBouncePages: IUniform<DataTexture>;
   readonly uBounceGround: IUniform<DataTexture>;
   readonly uBouncePageGrid: IUniform<Vector4>;
   readonly uBounceAtlas: IUniform<Vector4>;
@@ -58,8 +56,7 @@ export interface BounceUniforms {
 export interface BounceGpuVolume {
   readonly irradiance: Data3DTexture;
   readonly direction: Data3DTexture;
-  readonly pages: DataTexture;
-  readonly ground: DataTexture | null;
+  readonly ground: DataTexture;
   readonly volume: BounceVolumeData;
   dispose(): void;
 }
@@ -99,10 +96,25 @@ function makePageTexture(data: Uint8Array, w: number, h: number, name: string): 
   return tex;
 }
 
-function makeGroundTexture(ground: BounceGroundGrid): DataTexture {
-  const half: Uint16Array = Uint16Array.from(ground.heights, (value: number): number => DataUtils.toHalfFloat(value));
-  const tex: DataTexture = new DataTexture(half, ground.cols, ground.rows, RedFormat, HalfFloatType);
-  tex.name = 'bounce-light ground height';
+// Store filtered height in R and the integer page table in GBA. The two
+// grids can differ in size. Only height uses normalized coordinates; the
+// page lookup is an exact texelFetch even while straddling two height cells.
+function makeGroundTexture(volume: BounceVolumeData): DataTexture {
+  const { ground, pageCols, pageRows, pageData } = volume;
+  const width = Math.max(1, ground?.cols ?? 0, pageCols);
+  const height = Math.max(1, ground?.rows ?? 0, pageRows);
+  const half = new Uint16Array(4 * width * height);
+  if (ground) {
+    for (let y = 0; y < ground.rows; y++) for (let x = 0; x < ground.cols; x++) {
+      half[(y * width + x) * 4] = DataUtils.toHalfFloat(ground.heights[y * ground.cols + x]);
+    }
+  }
+  for (let y = 0; y < pageRows; y++) for (let x = 0; x < pageCols; x++) {
+    const dst = (y * width + x) * 4, src = (y * pageCols + x) * 4;
+    for (let c = 0; c < 3; c++) half[dst + c + 1] = DataUtils.toHalfFloat(pageData[src + c]);
+  }
+  const tex = new DataTexture(half, width, height, RGBAFormat, HalfFloatType);
+  tex.name = 'bounce-light ground and page table';
   tex.minFilter = LinearFilter;
   tex.magFilter = LinearFilter;
   tex.wrapS = ClampToEdgeWrapping;
@@ -120,7 +132,6 @@ const DUMMY_DIRECTION: Data3DTexture = make3DTexture(
   1,
   'bounce-light placeholder direction',
 );
-const DUMMY_PAGES: DataTexture = makePageTexture(new Uint8Array(4), 1, 1, 'bounce-light placeholder pages');
 const DUMMY_GROUND: DataTexture = makePageTexture(new Uint8Array(4), 1, 1, 'bounce-light placeholder ground');
 
 export function createBounceUniforms(tuning?: BounceShaderTuning): BounceUniforms {
@@ -129,7 +140,6 @@ export function createBounceUniforms(tuning?: BounceShaderTuning): BounceUniform
   return {
     uBounceIrradiance: { value: DUMMY_IRRADIANCE },
     uBounceDirection: { value: DUMMY_DIRECTION },
-    uBouncePages: { value: DUMMY_PAGES },
     uBounceGround: { value: DUMMY_GROUND },
     uBouncePageGrid: { value: new Vector4(0, 0, 0, 0) },
     uBounceAtlas: { value: new Vector4(1, 1, 1, 1) },
@@ -163,19 +173,16 @@ export function createBounceGpuVolume(volume: BounceVolumeData): BounceGpuVolume
   const depth: number = empty ? 1 : volume.layerCount;
   const irradiance: Data3DTexture = make3DTexture(volume.irradianceData, iWidth, iHeight, depth, 'bounce-light irradiance');
   const direction: Data3DTexture = make3DTexture(volume.directionData, dWidth, dHeight, depth, 'bounce-light direction');
-  const pages: DataTexture = makePageTexture(volume.pageData, Math.max(1, volume.pageCols), Math.max(1, volume.pageRows), 'bounce-light pages');
-  const ground: DataTexture | null = volume.ground !== null && volume.ground.cols > 0 && volume.ground.rows > 0 ? makeGroundTexture(volume.ground) : null;
+  const ground = makeGroundTexture(volume);
   return {
     irradiance,
     direction,
-    pages,
     ground,
     volume,
     dispose(): void {
       irradiance.dispose();
       direction.dispose();
-      pages.dispose();
-      ground?.dispose();
+      ground.dispose();
     },
   };
 }
@@ -189,22 +196,21 @@ export function installBounceVolume(uniforms: BounceUniforms, volume: BounceVolu
   uniforms.uBounceStrength.value = 0;
   uniforms.uBounceIrradiance.value = gpu.irradiance;
   uniforms.uBounceDirection.value = gpu.direction;
-  uniforms.uBouncePages.value = gpu.pages;
   uniforms.uBouncePageGrid.value.set(volume.minPageX, volume.minPageZ, volume.pageCols, volume.pageRows);
   uniforms.uBounceAtlas.value.set(volume.atlasCols, volume.atlasRows, iStride, dStride);
   uniforms.uBounceParams.value.set(volume.pageMetres, volume.maxIrradiance, empty ? 1 : volume.innerCells, empty ? 1 : volume.dirInnerCells);
   uniforms.uBounceHeights.value.set(volume.heights[0], volume.heights[1], volume.heights[2], volume.heights[3]);
   uniforms.uBounceFadeGains.value.x = volume.topFade[0];
   uniforms.uBounceFadeGains.value.y = volume.topFade[1];
-  if (gpu.ground !== null && volume.ground !== null && volume.ground.spanX > 0 && volume.ground.spanZ > 0) {
+  uniforms.uBounceGround.value = gpu.ground;
+  if (volume.ground && volume.ground.cols > 0 && volume.ground.rows > 0 && volume.ground.spanX > 0 && volume.ground.spanZ > 0) {
     const cols: number = volume.ground.cols;
     const rows: number = volume.ground.rows;
-    uniforms.uBounceGround.value = gpu.ground;
+    const { width, height } = gpu.ground.image;
     uniforms.uBounceGroundArea.value.set(volume.ground.minX, volume.ground.minZ, 1 / volume.ground.spanX, 1 / volume.ground.spanZ);
-    uniforms.uBounceGroundScale.value.set((cols - 1) / cols, (rows - 1) / rows, 0.5 / cols, 0.5 / rows);
+    uniforms.uBounceGroundScale.value.set((cols - 1) / width, (rows - 1) / height, 0.5 / width, 0.5 / height);
     uniforms.uBounceGroundOn.value = 1;
   } else {
-    uniforms.uBounceGround.value = DUMMY_GROUND;
     uniforms.uBounceGroundArea.value.set(0, 0, 1, 1);
     uniforms.uBounceGroundScale.value.set(0, 0, 0.5, 0.5);
     uniforms.uBounceGroundOn.value = 0;
@@ -216,7 +222,6 @@ export function clearBounceVolume(uniforms: BounceUniforms, previous: BounceGpuV
   previous?.dispose();
   uniforms.uBounceIrradiance.value = DUMMY_IRRADIANCE;
   uniforms.uBounceDirection.value = DUMMY_DIRECTION;
-  uniforms.uBouncePages.value = DUMMY_PAGES;
   uniforms.uBounceGround.value = DUMMY_GROUND;
   uniforms.uBouncePageGrid.value.set(0, 0, 0, 0);
   uniforms.uBounceAtlas.value.set(1, 1, 1, 1);

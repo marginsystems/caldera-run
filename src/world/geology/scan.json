@@ -1,0 +1,124 @@
+{
+  "path": "geology.bin",
+  "bytes": 7832266,
+  "sha256": "cdc541e579a4e9d1a90bb15e6a1c8c16633abfa480dc0c9538eefba558365409",
+  "scans": [
+    {
+      "asset": "rock_face_03",
+      "name": "Rock Face 03",
+      "source": "https://polyhaven.com/a/rock_face_03",
+      "provider": "Poly Haven",
+      "authors": {
+        "Dario Barresi": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "license": "CC0",
+      "kind": "surface",
+      "variant": "4k",
+      "provider_dimensions": [
+        2699.9995708465576,
+        2699.9995708465576
+      ],
+      "files": [
+        {
+          "role": "Diffuse",
+          "path": "Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rock_face_03/rock_face_03_diff_4k.jpg",
+          "bytes": 15319503,
+          "sha256": "83148536c125cee3a2e2fc1368c8851ad4c87aef8b8bb35c5129d82d223effb3",
+          "pixels": [
+            4096,
+            4096
+          ]
+        },
+        {
+          "role": "nor_gl",
+          "path": "nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rock_face_03/rock_face_03_nor_gl_4k.jpg",
+          "bytes": 16283883,
+          "sha256": "b479761c4d48511f3c0bb8a27d948082c6d88ab584e38ff3791ca395d27a16ea",
+          "pixels": [
+            4096,
+            4096
+          ]
+        },
+        {
+          "role": "arm",
+          "path": "arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rock_face_03/rock_face_03_arm_4k.jpg",
+          "bytes": 12740820,
+          "sha256": "d2dc47e1f11e049aabe559925c6b209a79cce2705c2b29046be95047ddeb3abc",
+          "pixels": [
+            4096,
+            4096
+          ]
+        }
+      ],
+      "download_bytes": 44344206,
+      "layer": 0,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "sha256": "30da3bb95519094160b652e60f60566d8f894eb43cd70cbc9f34253810d7d0a1"
+    },
+    {
+      "asset": "rocks_ground_05",
+      "name": "Rocks Ground 05",
+      "source": "https://polyhaven.com/a/rocks_ground_05",
+      "provider": "Poly Haven",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "license": "CC0",
+      "kind": "surface",
+      "variant": "4k",
+      "provider_dimensions": [
+        3000,
+        3000
+      ],
+      "files": [
+        {
+          "role": "Diffuse",
+          "path": "Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rocks_ground_05/rocks_ground_05_diff_4k.jpg",
+          "bytes": 9709136,
+          "sha256": "9932379217010d168a92e39e360f7e1778ec2f598fd00a9c69ad473f349431bf",
+          "pixels": [
+            4096,
+            4096
+          ]
+        },
+        {
+          "role": "nor_gl",
+          "path": "nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rocks_ground_05/rocks_ground_05_nor_gl_4k.jpg",
+          "bytes": 19320464,
+          "sha256": "1c1894500a7a33e0db6ee91fe1997b48dc7ea337bff85c2ee44ee8b0b9e53157",
+          "pixels": [
+            4096,
+            4096
+          ]
+        },
+        {
+          "role": "arm",
+          "path": "arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rocks_ground_05/rocks_ground_05_arm_4k.jpg",
+          "bytes": 3573218,
+          "sha256": "e4d6833138a701fa72381e1985fd4ace8302788ded7d9f6dada71b23ff4e4514",
+          "pixels": [
+            4096,
+            4096
+          ]
+        }
+      ],
+      "download_bytes": 32602818,
+      "layer": 1,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "sha256": "e9d3df59f57a40658dd8409579794612bb2704d134d9538a110a4af4e7b30cdf"
+    }
+  ]
+}

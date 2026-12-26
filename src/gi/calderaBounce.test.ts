@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DataUtils } from 'three';
+import { createBounceUniforms, installBounceVolume } from '../three-kit/bounce-light/three-adapter.ts';
 import { bakeBounceLight } from '../three-kit/bounce-light/bake.ts';
 import { sampleBounceVolume } from '../three-kit/bounce-light/sample.ts';
 import { SUN_PRESETS } from './bounceGI.ts';
@@ -83,4 +85,29 @@ test('Cobalt Dusk starts fully weighted and returns after one light cycle', asyn
     assert.equal(sky.sample().id, id);
   }
   assert.deepEqual(sky.weights, [0, 1, 0]);
+});
+
+test('one sampler preserves the height field and exact page IDs even with differently sized grids', () => {
+  const volume = bakeBounceLight(buildCalderaBounceScene(SUN_PRESETS[1]));
+  for (const ground of [volume.ground, null, { cols: 2, rows: 2, heights: new Float32Array([.5, -2, 7, 3]), minX: 0, minZ: 0, spanX: 1, spanZ: 1 }]) {
+    const uniforms = createBounceUniforms();
+    const gpu = installBounceVolume(uniforms, { ...volume, ground });
+    try {
+      const { data, width, height } = gpu.ground.image;
+      const at = (x: number, y: number, c: number) => DataUtils.fromHalfFloat((data as Uint16Array)[(y * width + x) * 4 + c]);
+      for (let y = 0; y < volume.pageRows; y++) for (let x = 0; x < volume.pageCols; x++) {
+        for (let c = 0; c < 3; c++) assert.equal(at(x, y, 1 + c), volume.pageData[(y * volume.pageCols + x) * 4 + c]);
+      }
+      if (ground) {
+        for (let y = 0; y < ground.rows; y++) for (let x = 0; x < ground.cols; x++) {
+          const expected: number = ground.heights[y * ground.cols + x];
+          assert.equal(at(x, y, 0), DataUtils.fromHalfFloat(DataUtils.toHalfFloat(expected)));
+        }
+        const scale = uniforms.uBounceGroundScale.value;
+        assert.deepEqual(scale.toArray(), [(ground.cols - 1) / width, (ground.rows - 1) / height, .5 / width, .5 / height]);
+      } else assert.equal(uniforms.uBounceGroundOn.value, 0);
+    } finally {
+      gpu.dispose();
+    }
+  }
 });

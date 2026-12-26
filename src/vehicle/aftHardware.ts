@@ -1,18 +1,26 @@
+import { fieldFinish } from './fieldFinish.ts';
+import type { CalderaBounceSidecar } from '../gi/calderaBounce.ts';
 import * as T from 'three';
 
 // Small repeating parts share a single draw per geometry across both engines.
 export class AftHardware {
   private readonly glow:T.SpriteMaterial;
-  constructor(parent:T.Group) {
-    const nickel = new T.MeshStandardMaterial({color:0x787d87,metalness:.67,roughness:.34});
-    const shield = new T.MeshStandardMaterial({color:0x434556,metalness:.5,roughness:.38});
+  private readonly nozzle:T.MeshStandardMaterial;
+  private readonly diffuser:T.MeshStandardMaterial;
+  constructor(parent:T.Group, bounce:CalderaBounceSidecar) {
+    const nickel = new T.MeshStandardMaterial({color:0xb1c3c9,metalness:.67,roughness:.34});
+    const shield = new T.MeshStandardMaterial({color:0x3c4f5f,metalness:.5,roughness:.38});
     const ceramic = new T.MeshStandardMaterial({color:0x201d1c,roughness:.7});
-    const copper = new T.MeshStandardMaterial({color:0x68516b,metalness:.38});
-    const oxide = new T.MeshStandardMaterial({color:0x464466, metalness:.76, roughness:.37});
-    const lip = new T.MeshStandardMaterial({color:0x5b6983, metalness:.81, roughness:.28});
+    const copper = new T.MeshStandardMaterial({color:0xa45730,metalness:.38});
+    const oxide = this.diffuser = new T.MeshStandardMaterial({color:0x6c738c, metalness:.76, roughness:.37});
+    const lip = this.nozzle = new T.MeshStandardMaterial({color:0x9ca7bb, metalness:.81, roughness:.28});
+    oxide.emissive.setRGB(.004,.039,.16);
+    lip.emissive.setRGB(.042,.27,.67);
+    oxide.emissiveIntensity = lip.emissiveIntensity = 0;
     // Keep the metal finishes distinct in deep shade under the rear deck.
     for (const material of [nickel,shield,copper,ceramic,oxide,lip]) {
-      material.emissive.copy(material.color).multiplyScalar(.035);
+      fieldFinish(material, 'metal');
+      bounce.patch(material);
     }
     function repeat(geo:T.BufferGeometry,mat:T.Material,n:number,r:number,y:number,tilt=0) {
       const mesh = new T.InstancedMesh(geo,mat,n*2);
@@ -53,7 +61,11 @@ export class AftHardware {
       parent.add(halo);
     }
   }
-  update(braking:boolean, power:number) {
-    this.glow.opacity=power*(braking ? .85 : .32);
+  update(tailDrive:number, jetPower:number) {
+    // Normalized lamp drive gives a .325 running halo and .78 under braking.
+    this.glow.opacity=.78 * T.MathUtils.clamp(tailDrive,0,1);
+    // The lip sees the jet core. The cooler recessed fins catch less light.
+    // Only these two surfaces respond. Never leave an idle blue rim.
+    this.nozzle.emissiveIntensity = this.diffuser.emissiveIntensity = jetPower;
   }
 }

@@ -7,7 +7,9 @@ export async function acquireGraphics(
   const preferences = ['high-performance', 'default', 'low-power'] as const;
   for (const powerPreference of preferences) {
     if (powerPreference !== 'high-performance') await wait(powerPreference === 'default' ? 300 : 1100);
-    const context = canvas.getContext('webgl2', { powerPreference, antialias: false });
+    // The canvas only receives the final fullscreen composite. The HDR
+    // scene target owns the multisample color and depth attachments.
+    const context = canvas.getContext('webgl2', { powerPreference, antialias: false, depth: false });
     if (!context) continue;
     if (!context.isContextLost()) return context;
     // A lost context stays bound to its canvas. Before main mounts any

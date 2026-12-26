@@ -4,7 +4,6 @@ import { collisionHeightAt, WORLD_BOUNDS } from '../sim/worldLayout.ts';
 import { RAPIER_RIG_SPEC } from '../sim/rapierEngine.ts';
 
 const CAPACITY = 112;
-const WHEELS = [0, 1, 6, 7] as const;
 
 // Visual chips, separate from the rigid bodies supporting the crawler.
 // Reuse a single instanced draw and sample the same ground as the tracks.
@@ -18,7 +17,7 @@ export class Gravel {
   }));
   private cursor = 0;
   private carry = 0;
-  private wheel = 0;
+  private station = 0;
 
   constructor() {
     this.mesh.frustumCulled = false;
@@ -30,7 +29,7 @@ export class Gravel {
   }
 
   reset(): void {
-    this.mesh.count = this.cursor = this.carry = this.wheel = 0;
+    this.mesh.count = this.cursor = this.carry = this.station = 0;
     for (const chip of this.chips) chip.age = 2;
   }
 
@@ -52,16 +51,27 @@ export class Gravel {
       this.carry += Math.min(56, speed * 12) * dt;
       while (this.carry >= 1) {
         this.carry--;
-        const u = s.units[WHEELS[this.wheel++ % WHEELS.length]!]!;
-        if (!u.grounded || (u.contactY <= WORLD_BOUNDS.waterY + .25 && u.contactZ < -112 && u.contactZ > -174)) continue;
+        // Distribute ejections across the gear actually carrying the crawler.
+        // Full track drive can take all four wheels clear of the ground.
+        let station = 0;
+        while (station < s.units.length && !s.units[this.station % s.units.length]!.grounded) {
+          this.station++;
+          station++;
+        }
+        if (station === s.units.length) continue;
+        const u = s.units[this.station++ % s.units.length]!;
+        if (u.contactY <= WORLD_BOUNDS.waterY + .25 && u.contactZ < -112 && u.contactZ > -174) continue;
         const chip = this.chips[this.cursor++ % CAPACITY]!;
         const side = u.spec.side;
-        chip.radius = .046 + Math.random() * .085;
+        const load = Math.min(1, u.normalForce / 78000);
+        const lift = Math.min(1, speed / 7) * (.45 + .55 * load);
+        chip.radius = .026 + Math.random() * (.035 + lift * .064);
         chip.age = chip.angle = 0;
         chip.spin = 5 + Math.random() * 12;
-        const kick = side * (1.1 + Math.random() * 2);
-        chip.p.set(u.contactX + .54*c*side, u.contactY + .13, u.contactZ - .54*sn*side);
-        chip.v.set(c*kick - s.vx*.25, 1.75 + Math.random()*2.55, -sn*kick - s.vz*.25);
+        const kick = side * (.5 + lift * (.6 + Math.random() * 2));
+        const edge = side * (u.spec.kind === 'wheel' ? .54 : .4);
+        chip.p.set(u.contactX + c*edge, u.contactY + chip.radius, u.contactZ - sn*edge);
+        chip.v.set(c*kick - s.vx*.25, .65 + lift * (1.1 + Math.random()*2.55), -sn*kick - s.vz*.25);
       }
     }
 

@@ -1,0 +1,393 @@
+/* Keep the route clear between the two thumbs. The arcade menu owns the
+   upper-left corner. These dimensions also work in the embedded player. */
+body.touch {
+  --top: calc(env(safe-area-inset-top) + 8px);
+  --left: calc(env(safe-area-inset-left) + 12px);
+  --right: calc(env(safe-area-inset-right) + 12px);
+  --bottom: calc(env(safe-area-inset-bottom) + 14px);
+  --tool: clamp(40px, 11.3vw, 46px);
+  --deck: calc(var(--top) + var(--tool) + 8px);
+  --ring: clamp(104px, min(34vw, 32dvh), 144px);
+  --pedal: clamp(56px, min(16vw, 17dvh), 74px);
+  --dock: max(var(--ring), var(--pedal) * 2 + 8px);
+  --panel: #0e181ee0;
+  --rim: #cfedff3d;
+  --mint: #90ecda;
+  --ember: #ff7849;
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body.touch #viewport, body.touch #hud { touch-action: none; }
+body.touch #hud button { -webkit-user-select: none; }
+body.touch :is(.hud-top-left, .hud-bottom-center, .gi-status-strip, .travel-block, .boost-block .travel-label, .help-keys, kbd),
+body.touch #cam-label, body.touch #mute-label, body.touch #pause-label { display: none; }
+body.touch #hud svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+body.touch .hud-top-right {
+  top: var(--top);
+  right: var(--right);
+  gap: 4px;
+}
+body.touch .hud-top-right button {
+  width: var(--tool);
+  height: var(--tool);
+  border-radius: 10px;
+  border-color: var(--rim);
+  background: var(--panel);
+  backdrop-filter: none;
+  justify-content: center;
+  padding: 0;
+  font-size: 14px;
+  letter-spacing: 0;
+  color: #fff8eb;
+}
+body.touch #btn-rig { font: 700 14px system-ui; }
+body.touch #btn-help { font: 750 20px system-ui; }
+body.touch .hud-top-right button:active,
+body.touch #btn-rig[aria-pressed=true] { color: #ffb792; border-color: var(--ember); background: #3c2119e8; }
+body.touch #hud.muted .audible, body.touch #hud:not(.muted) .silent,
+body.touch #hud.paused .playing, body.touch #hud:not(.paused) .resume { display: none; }
+
+/* The instruments */
+body.touch .hud-bottom-left {
+  top: var(--deck);
+  bottom: auto;
+  left: var(--left);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+body.touch .speed-block { gap: 5px; }
+body.touch .speed-num {
+  font-size: 36px;
+  letter-spacing: -.04em;
+  text-shadow: 0 1px 3px #07161d, 0 3px 12px #07161dbf;
+}
+body.touch .gear-badge { height: 18px; }
+body.touch .speed-unit { opacity: 1; text-shadow: 0 1px 3px #07161d; }
+body.touch .boost-track { width: 100%; height: 6px; border-color: #fff5; background: #050c1580; }
+body.touch .drive-flags {
+  display: flex;
+  gap: 4px;
+  font: 700 10px ui-monospace, monospace;
+  color: var(--mint);
+  text-transform: uppercase;
+}
+body.touch .drive-flags span { padding: 3px 5px; background: var(--panel); border-radius: 4px; }
+body.touch #patrol-alert { top: 3px; left: 50%; transform: translate(-50%, 0); white-space: nowrap; }
+body.touch #geo {
+  top: var(--deck);
+  right: var(--right);
+  max-width: min(300px, 100vw - var(--left) - var(--right) - 96px);
+  padding: 10px;
+  background: var(--panel);
+  border-color: var(--rim);
+  border-radius: 10px;
+  font: 550 12px/1.35 system-ui;
+  pointer-events: auto;
+}
+body.touch #geo-title { font: 700 11px/1.35 ui-monospace, monospace; letter-spacing: .07em; }
+body.touch #geo-detail { margin: 3px 0 8px; color: #d8e4e7; }
+body.touch .geo-actions { gap: 6px; }
+body.touch #geo button {
+  min-height: 44px;
+  padding: 0 6px;
+  flex: auto;
+  border-radius: 6px;
+  background: #d0ebf512;
+  color: #fdf7ef;
+  font: 650 13px/1.12 system-ui;
+  font-variant-numeric: tabular-nums;
+}
+body.touch #geo #geo-scan { color: var(--mint); border-color: #91eada66; background: #68eed419; }
+body.touch #geo #geo-scan[aria-pressed=true] { color: #081d22; background: var(--mint); }
+body.touch #geo #geo-core:enabled { background: #ff915d; color: #201511; }
+body.touch #geo-core { white-space: nowrap; }
+body.touch #geo-lab { text-wrap: balance; }
+body.touch #hud #tip {
+  bottom: calc(var(--bottom) + var(--dock) + 14px);
+  width: max-content;
+  max-width: calc(100vw - var(--left) - var(--right));
+  gap: 8px;
+  padding: 6px 12px 6px 6px;
+  background: var(--panel);
+  border: 1px solid var(--rim);
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: normal;
+}
+body.touch #tip b { white-space: nowrap; font-size: 12px; letter-spacing: 0; }
+
+/* Visible when parked. Move the grip to the thumb during a free drag. */
+body.touch #drive-zone {
+  display: block;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: max(40%, var(--left) + var(--ring) + 6px);
+  height: max(46%, var(--bottom) + var(--ring) + 6px);
+  pointer-events: auto;
+  touch-action: none;
+}
+body.touch #drive-stick {
+  display: block;
+  position: absolute;
+  left: calc(var(--left) + var(--ring) / 2 + 4px);
+  top: calc(100% - var(--bottom) - var(--ring) / 2);
+  transform: translate(-50%, -50%);
+  width: var(--ring);
+  height: var(--ring);
+  background: radial-gradient(circle, #142c36a8 44%, #101b24cb 46%);
+  border: 1px solid #e5f6ff69;
+  box-shadow: 0 4px 12px #0003;
+  border-radius: 50%;
+  color: #fff9e8;
+  pointer-events: none;
+}
+body.touch #drive-stick svg { width: 100%; height: 100%; stroke-width: 2.5; }
+body.touch #drive-stick circle { stroke: #ffffff54; stroke-width: 1; }
+body.touch #drive-stick .forward { stroke: #ff9569; }
+body.touch #drive-stick i {
+  position: absolute;
+  inset: 31%;
+  border-radius: 50%;
+  border: 1px solid #e2f2f4bf;
+  background: radial-gradient(circle at 45% 28%, #68787f, #273943);
+  box-shadow: 0 4px 7px #02070e88, inset 0 1px 4px #fff4;
+}
+body.touch #drive-stick.on { border-color: var(--mint); }
+body.touch #drive-stick.on i { background: #c0f4ec; border-color: #fff; }
+body.touch #drive-pedals {
+  display: grid;
+  grid-template-columns: repeat(2, var(--pedal));
+  gap: 8px;
+  position: absolute;
+  right: var(--right);
+  bottom: var(--bottom);
+}
+body.touch #drive-pedals button {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 5px;
+  width: var(--pedal);
+  height: var(--pedal);
+  border: 1px solid #dff1fc66;
+  border-radius: 30%;
+  box-shadow: 0 4px 10px #0003, inset 0 1px 2px #ffffff24;
+  background: var(--panel);
+  color: #fff9f0;
+  font: 700 12px/1 system-ui;
+  pointer-events: auto;
+  touch-action: none;
+  transition: background 120ms ease, transform 100ms ease;
+}
+body.touch #drive-fire { grid-column: 2; }
+body.touch #drive-fire svg { color: var(--mint); }
+body.touch #drive-brake svg { color: #ffa984; }
+body.touch #drive-pedals #drive-boost { background: #e64417ed; border-color: #ffb684bf; }
+body.touch #drive-pedals button:is(.down, :active) { transform: scale(.94); background: #236268; border-color: #9efff3; }
+body.touch #drive-pedals #drive-boost.down { background: #ff7235; border-color: #ffdfaf; }
+body.touch #hud:has(#boost-fill.charging) #drive-boost { background: #293b48ed; color: #c0d2e3; border-color: #9bafbc; }
+body.touch #drive-pedals #drive-brake.down { background: #7b3020; border-color: #ffa887; }
+body.touch #hud.cab #drive-fire, body.touch #hud:has(#geo-scan[aria-pressed=true]) #drive-fire { visibility: hidden; }
+
+/* Rig replaces the survey panel. When the crawler tips expose Lift and
+   Recover immediately, leaving both thumbs free to drive out of trouble. */
+body.touch #hud:is(.tipped, .rig, .paused, .drilling) :is(#goal, #tip),
+body.touch #hud:is(.paused, .drilling) :is(#drive-pedals, #drive-stick, #drive-zone, .hydraulics),
+body.touch #hud.drilling .geo-actions,
+body.touch #hud.paused #geo { display: none; }
+body.touch #hud.rig:not(.drilling) #geo { visibility: hidden; }
+body.touch #hud:is(.drilling, .paused) #btn-rig { opacity: .5; pointer-events: none; }
+body.touch #hud.paused #touch-resume {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: block;
+  pointer-events: auto;
+  padding: 14px 20px;
+  border: 1px solid #ffbc96;
+  border-radius: 9px;
+  background: #d94218;
+  color: white;
+  font: 700 15px system-ui;
+}
+body.touch .hydraulics {
+  position: fixed;
+  top: var(--deck);
+  right: var(--right);
+  left: auto;
+  bottom: auto;
+  width: min(352px, 100vw - var(--left) - var(--right));
+  max-height: calc(100dvh - var(--deck) - var(--bottom) - var(--dock) - 8px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 8px;
+  z-index: 2;
+  font-size: 12px;
+}
+body.touch .hydraulics #track-mode { position: static; margin-bottom: 6px; }
+body.touch .hydraulics button { min-height: 42px; font-size: 12px; }
+body.touch .rig-row { min-height: 46px; grid-template-columns: 84px minmax(0, 1fr) 64px; gap: 7px; }
+body.touch .trim input { height: 44px; }
+body.touch .trim input::-webkit-slider-thumb { width: 17px; height: 24px; border-radius: 5px; }
+body.touch .trim input::-moz-range-thumb { width: 17px; height: 24px; border-radius: 5px; }
+body.touch #rig-lights { display: flex; gap: 5px; margin-top: 5px; }
+body.touch #rig-lights button { flex: 1; padding: 0 4px; justify-content: center; font-size: 11px; letter-spacing: 0; }
+body.touch #hud.tipped:not(.rig) .hydraulics {
+  top: auto;
+  bottom: calc(var(--bottom) + var(--dock) + 12px);
+  width: auto;
+  display: flex;
+  gap: 5px;
+}
+body.touch #hud.tipped:not(.rig) :is(.rig-row, .rig-arms) { display: contents; }
+body.touch #hud.tipped:not(.rig) :is(.rig-head, .trim, .rig-row label, #track-auto, #jack-left, #jack-right, #rig-lights, #track-mode) { display: none; }
+body.touch #hud.tipped:not(.rig) .hydraulics button { padding: 0 14px; }
+
+/* Field guide and destinations */
+body.touch .help-card {
+  width: min(540px, 100vw - var(--left) - var(--right));
+  max-height: calc(100dvh - var(--top) - var(--bottom));
+  margin: var(--top) var(--right) var(--bottom) var(--left);
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: #101a1f;
+}
+body.touch .help-head {
+  position: sticky;
+  top: 0;
+  background: #17272e;
+  padding: 4px 4px 4px 16px;
+  font-size: 11px;
+  color: var(--mint);
+}
+body.touch #help-close { width: 44px; height: 44px; font-size: 25px; }
+body.touch .help-body { padding: 14px; font: 14px/1.45 system-ui; color: #d3dfe2; }
+body.touch .help-body strong { color: #fff6e9; }
+body.touch .help-body button { min-height: 44px; }
+body.touch .field-controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+body.touch #touch-landmarks { margin-top: 8px; }
+body.touch #travel-note { margin-top: 3px; font-size: 13px; color: #ffb792; }
+body.touch .field-controls button {
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  color: #f2f1ec;
+  background: #25333b;
+  font: 650 13px/1.25 system-ui;
+}
+body.touch .field-controls button:is([aria-pressed=true], :active) { border-color: var(--mint); color: var(--mint); }
+body.touch .field-controls button[aria-pressed=true]::before { content: '✓ '; }
+body.touch .field-controls button:disabled { opacity: .5; }
+body.touch .field-controls button:last-child:nth-child(odd) { grid-column: 1/-1; }
+
+/* Wide phones and tablets can put the tip between the thumb clusters. */
+@media (min-width: 640px) {
+  body.touch #hud #tip {
+    bottom: calc(var(--bottom) + 8px);
+    max-width: min(420px, 100vw - 2 * (var(--right) + var(--dock)) - 40px);
+  }
+}
+@media (min-width: 480px) {
+  body.touch #hud.rig { --dock: var(--pedal); }
+  body.touch #hud.rig:where(:not(.paused, .drilling)) #drive-pedals { display: flex; }
+  body.touch .hud-bottom-left { top: var(--top); left: max(64px, var(--left)); }
+  body.touch #patrol-alert { top: calc(var(--deck) + 24px); left: var(--left); transform: none; }
+}
+@media (max-width: 479px) {
+  body.touch #patrol-alert { top: calc(var(--deck) + 78px); left: var(--left); transform: none; }
+}
+@media (max-width: 535px) {
+  body.touch #hud.rig .hud-bottom-left > :not(.hydraulics) { display: none; }
+}
+@media (max-width: 390px) {
+  body.touch .rig-row { grid-template-columns: 76px minmax(0, 1fr) 56px; gap: 4px; }
+  body.touch .hydraulics { font-size: 11px; }
+  body.touch #geo button { padding-inline: 5px; font-size: 12px; }
+  body.touch .geo-actions { gap: 4px; }
+}
+@media (max-width: 355px) {
+  body.touch { --tool: 39px; --left: 8px; --right: 8px; }
+  body.touch .hud-top-right { gap: 3px; }
+  body.touch #geo { padding: 7px; max-width: calc(100vw - 100px); }
+  body.touch .speed-num { font-size: 30px; }
+  body.touch .drive-flags { flex-direction: column; align-items: flex-start; }
+  body.touch #rig-lights button { font-size: 10px; }
+}
+
+/* Short displays, including a phone in the arcade's inline game frame. */
+@media (max-height: 480px) {
+  /* A stopped crawler may be braced against a rock. Keep the scanner
+     usable until dismissed. Recovery is still available inside Rig. */
+  body.touch #hud.tipped:not(.drilling):not(:has(#geo-scan[aria-pressed=true])) #geo { visibility: hidden; }
+  body.touch #hud.tipped:not(.rig):has(#geo-scan[aria-pressed=true]) .hydraulics { display: none; }
+}
+@media (max-height: 400px) {
+  body.touch { --tool: 42px; --top: calc(env(safe-area-inset-top) + 6px); --bottom: calc(env(safe-area-inset-bottom) + 8px); }
+  body.touch #geo { padding: 7px 8px; font-size: 11px; }
+  body.touch #geo-detail { margin: 2px 0 6px; }
+  body.touch #geo button { min-height: 40px; }
+  body.touch .rig-row { min-height: 41px; }
+  body.touch .hydraulics button { min-height: 38px; }
+  body.touch .trim input { height: 39px; }
+}
+@media (max-height: 355px), (max-width: 639px) and (orientation: landscape) {
+  body.touch { --dock: var(--pedal); }
+  body.touch #drive-pedals { display: flex; gap: 6px; }
+  /* Use the gap between the stick and the three inline pedals. */
+  body.touch #hud #tip {
+    --pedals: calc(3 * var(--pedal) + 12px);
+    left: calc(50% + (var(--left) + var(--ring) - var(--right) - var(--pedals)) / 2);
+    max-width: calc(100vw - var(--left) - var(--right) - var(--ring) - var(--pedals) - 32px);
+    bottom: calc(var(--bottom) + 6px);
+    font-size: 12px;
+  }
+  body.touch #tip b { white-space: normal; }
+  body.touch #hud.tipped:not(.rig) .hydraulics { bottom: calc(var(--bottom) + var(--pedal) + 6px); }
+}
+@media (max-height: 330px) {
+  body.touch { --pedal: 52px; --ring: 102px; --tool: 38px; }
+  body.touch #geo { padding: 5px 7px; }
+  body.touch #geo-detail { display: none; }
+  body.touch #hud.drilling #geo-detail { display: block; }
+  body.touch .geo-actions { margin-top: 4px; }
+  body.touch #geo button { min-height: 36px; }
+  body.touch .hydraulics { padding: 5px; }
+  body.touch .rig-row { min-height: 37px; }
+  body.touch .trim input, body.touch .hydraulics button { min-height: 35px; height: 35px; }
+  body.touch #drive-pedals button { font-size: 11px; gap: 3px; }
+  body.touch #hud #tip { padding: 4px 8px 4px 4px; gap: 6px; }
+}
+@media (max-height: 280px), (max-height: 420px) and (max-width: 479px) {
+  body.touch { --pedal: 48px; --ring: 88px; --tool: 35px; --top: 5px; --bottom: 6px; }
+  body.touch #hud #tip, body.touch #hud.rig :is(#drive-zone, #drive-stick, #drive-pedals) { display: none; }
+  body.touch #hud.rig .hydraulics { max-height: calc(100dvh - var(--deck) - var(--bottom)); }
+  body.touch .speed-num { font-size: 27px; }
+  body.touch #geo { padding: 5px; font-size: 10px; }
+  body.touch #geo button { min-height: 32px; font-size: 11px; }
+  body.touch #hud .icon-btn svg { width: 18px; height: 18px; }
+  body.touch .drive-flags { gap: 2px; }
+  body.touch .drive-flags span { font-size: 9px; }
+}
+@media (max-height: 220px) {
+  /* Leave the strip between Scan and Fire free for the moving waypoint. */
+  body.touch { --ring: 80px; }
+  body.touch #hud:not(.drilling) #geo { padding: 0; border: 0; max-width: calc(100vw - 112px); }
+  body.touch #hud:not(.drilling) #geo-title { display: none; }
+  body.touch .geo-actions { margin: 0; }
+  body.touch #hud #goal { width: 92px; height: 44px; margin: -22px 0 0 -46px; }
+  body.touch #hud #goal span { bottom: 21px; padding: 4px 6px; }
+  body.touch #hud #goal i { left: 40px; top: 26px; }
+}

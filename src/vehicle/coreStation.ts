@@ -1,3 +1,5 @@
+import { fieldFinish } from './fieldFinish.ts';
+import type { CalderaBounceSidecar } from '../gi/calderaBounce.ts';
 import { REMIX } from '../remix.config.ts';
 import {inRack,RACK} from '../sim/rack.ts';
 import {makeCore} from '../world/stone.ts';
@@ -26,6 +28,8 @@ export class CoreStation {
   private readonly inventory=document.getElementById('geo-lab') as HTMLButtonElement;
   private readonly bar=document.getElementById('geo-progress')!;
   private readonly detail=document.getElementById('geo-detail')!;
+  private readonly rack=document.getElementById('core-rack')!;
+  private lastCount=-1;
   private readonly title=document.getElementById('geo-title')!;
   readonly scan=document.getElementById('geo-scan')!;
   readonly collect=document.getElementById('geo-core') as HTMLButtonElement;
@@ -60,13 +64,17 @@ export class CoreStation {
   private readonly gravel:Gravel;
   private ejecta = 0;
 
-  constructor(parent:T.Group,asset:T.Group,bores:BoreField,dust:ContactDustSystem,gravel:Gravel){
+  constructor(parent:T.Group,asset:T.Group,bores:BoreField,dust:ContactDustSystem,gravel:Gravel,bounce:CalderaBounceSidecar){
+    for(let i=0;i<RACK;i++)this.rack.append(document.createElement('i'));
     this.bores=bores;
     this.dust=dust;
     this.gravel=gravel;
     const part=(name:string)=>{
       const m=asset.getObjectByName(name) as T.Mesh;
-      m.material=new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.4});
+      if (!m.geometry.hasAttribute('normal')) m.geometry.computeVertexNormals();
+      const metal = new T.MeshStandardMaterial({name,vertexColors:true,metalness:.52,roughness:.4});
+      fieldFinish(metal, 'metal');
+      m.material = bounce.patch(metal);
       m.receiveShadow=m.castShadow=true;
       return m;
     };
@@ -130,7 +138,7 @@ export class CoreStation {
       }else if(!shell.tool(path.tip)){
         this.close('Drill path obstructed · reposition');
       }else if(this.time>3.5 && this.time-dt<6){
-        const feed=phase(this.time,3.5,2.5);
+        const {feed}=path;
         const q=attitude(s);
         const gained=this.bores.advance(this.target.id,this.target.point,this.axis,
           this.target.depth*feed,feed===1,park.y-localPoint(s,this.target).y);
@@ -175,7 +183,7 @@ export class CoreStation {
     this.lamp.position.copy(tip).add(new T.Vector3(.24,.24,.03));
     this.lamp.intensity=this.busy?.75:0;
   }
-  sync(s:CrawlerState,camera:T.PerspectiveCamera,show:boolean){
+  sync(s:CrawlerState,camera:T.PerspectiveCamera,show:boolean,remaining?:number){
     const target=this.target;
     const scan=this.mode==='scan';
     const p=target?localPoint(s,target):park;
@@ -195,17 +203,33 @@ export class CoreStation {
     const parked=s.rapierRig.shell.tip.distanceTo(park)<=.001;
     const ready=parked&&scan&&target?.reachable&&this.locked>=.8&&stationary(s);
     this.inventory.disabled=this.busy;
-    const caption=(document.body.classList.contains('touch')?'':'U · ')+'Lab · '+this.archive.points+' pts';
+    const touch=document.body.classList.contains('touch');
+    const caption=(touch?'':'U · ')+'Lab · '+this.archive.points+' pts';
     if(this.inventory.textContent!==caption)this.inventory.textContent=caption;
     this.collect.disabled=!ready;
     this.collect.hidden=!scan;
     this.scan.setAttribute('aria-pressed',String(scan));
     this.scan.toggleAttribute('disabled',this.busy);
     const cores=this.used.size;
-    let label=cores?'Core hunt · '+inRack(cores)+' of '+RACK:'Core hunt';
-    let detail=this.note||(cores?'Follow the marker to the next rock':'Scan a rock, then drill it for points');
+    if (cores !== this.lastCount) {
+      const filled = cores ? inRack(cores) : 0;
+      for (const [i, slot] of [...this.rack.children].entries()) {
+        slot.classList.toggle('filled', i < filled);
+      }
+      if (cores > this.lastCount && this.lastCount >= 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.rack.animate([{filter:'brightness(3)'},{filter:'brightness(1)'}], {duration:950});
+      }
+      this.lastCount = cores;
+    }
+    this.rack.hidden = this.on;
+    let label='Core hunt · '+(cores ? inRack(cores) : 0)+' of '+RACK;
+    let detail=this.note||(cores?'Follow the marker to the next rock':touch?
+      'Tap the orange marker to approach and scan':'Click the marker or press N to approach and scan');
     let progress=0;
-    if(scan){
+    if (remaining !== undefined) {
+      label = remaining < 1 ? 'Braking' : 'Approach' + (Number.isFinite(remaining) ? ' · '+Math.round(remaining)+' m' : '');
+      detail = touch ? 'Steer to take over or tap Stop' : 'Steer to take over or press N to stop';
+    } else if(scan){
       label=target?'Stereo · '+target.range.toFixed(1)+' m':'Searching';
       detail=!parked?'Waiting for drill to stow':!target?'Look for rocks ahead in the valley':!target.reachable?'Move closer and center the rock':
         !stationary(s)?'Brake on steady ground':ready?'Both cameras locked · '+Math.round(100*REMIX.cores.finds[2].upTo)+'% bonus chance':'Matching left and right views';
@@ -213,6 +237,10 @@ export class CoreStation {
     }else if(this.busy){
       label=phases.filter(([start])=>this.time>=start).at(-1)![1];
       detail='CR–07   /   '+Math.round(100*this.time/13)+'%   ·   Brake engaged';
+      if (target && path && this.time >= 3.5 && this.time < 7.6) {
+        const mm = target.depth * 1000;
+        detail = Math.round(path.feed * mm) + ' / ' + Math.round(mm) + ' mm · Brake engaged';
+      }
       progress=this.time/13;
     }else if(this.mode==='report'&&target){
       const a=assay(target.id);
@@ -220,8 +248,9 @@ export class CoreStation {
       detail='№ '+cores+' '+a.kind+' · '+Math.round(target.depth*1000)+' mm  ·  SiO₂ '+a.silica+'%  ·  FeO '+a.iron+'%  (sim.)';
       progress=1;
     }
-    this.title.textContent=label;
-    this.detail.textContent=detail+(this.archive.warning?' · '+this.archive.warning:'');
+    if (this.title.textContent !== label) this.title.textContent = label;
+    if (this.archive.warning) detail += ' · ' + this.archive.warning;
+    if (this.detail.textContent !== detail) this.detail.textContent = detail;
     this.bar.style.transform='scaleX('+progress+')';
     if(!show || !target || !(this.busy || scan&&stationary(s)))return;
     // Side-on inspection follows the diamond crown, then the transfer lock.
@@ -238,7 +267,8 @@ export class CoreStation {
     const q=attitude(s),origin=position(s);
     camera.position.copy(eye.applyQuaternion(q).add(origin));
     camera.lookAt(focus.applyQuaternion(q).add(origin));
-    camera.fov=46;
+    // Keep both the sample and the drill head in view on a vertical display.
+    camera.fov = Math.min(80, Math.atan(Math.tan(46 * Math.PI / 360) * Math.max(1, .96 / camera.aspect)) * 360 / Math.PI);
     camera.updateProjectionMatrix();
   }
 }

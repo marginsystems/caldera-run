@@ -11,7 +11,7 @@
   "license_url": "https://github.com/marginsystems/caldera-run/blob/main/LICENSE",
   "contact_email": "contact@mergestorm.ai",
   "cover": "cover.jpg",
-  "controls": "WASD or arrows drive · Q switches AWD / ATD · Shift boosts · Space brakes · Aim with pointer and click or press F for seismic pulse · Drag to orbit and scroll to zoom · C camera · G cruise · J showcase · V HUD · T slow motion · B bounce · L sun · 1–6 landmarks · 7 highlands · R recover · P pause · M sound · H help",
+  "controls": "Stick, WASD or arrows to drive. Drag to look, pinch/scroll to zoom. Tap the orange diamond or press N to approach and scan. Steer or brake to take over. Tap Drill core. Rig for lift. Tap or F to fire. I scan · O drill · U lab · Q mode · Shift boost · Space brake · C camera · V HUD · T slow · B bounce · L sun · 1–6 landmarks · 7 highlands · R recover · G cruise · J tour · P pause · M sound · H help",
   "rights_confirmed": true,
   "policy_confirmed": true
 }

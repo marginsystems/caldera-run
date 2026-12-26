@@ -1,5 +1,7 @@
 import { REMIX } from '../remix.config.ts';
 import { directorPose, SWEEP_SECONDS } from './director.ts';
+import { bindGestures } from './gestures.ts';
+import { chaseComposition, chaseWidthRatio, drivingOrbit, fitView, startOrbit } from './framing.ts';
 import * as THREE from 'three';
 import type { CrawlerState } from '../sim/crawlerSim.ts';
 import { clamp, lerp, smoothstep, stepSpring, wrapAngle, type SpringAxis } from '../sim/math.ts';
@@ -11,31 +13,25 @@ export const CAMERA_MODE_LABELS: Record<CameraMode, string> = {
   chase: 'Hero Chase',
   bogie: 'Low Bogie',
   tactical: 'Tactical 3/4',
-  director: 'AAA Director',
+  director: 'Director',
   cab: 'Flight Deck',
 };
 
 const MODE_ORDER: readonly CameraMode[] = ['chase', 'bogie', 'tactical', 'director', 'cab'];
 
-/**
- * AAA Spring-Gimbal Cinematic Camera Controller:
- * - Critically-damped 2nd-order spring physics on camera position, look target, orbit inertia & dynamic Dutch bank roll
- * - Exact raycastWorld line-of-sight pull-in so canyon rocks, arches, or gallery pillars NEVER block the crawler!
- * - Telephoto FOV breathing with speed + velocity rule-of-thirds composition framing
- */
+/** Damped chase, orbital and cab views share a collision-aware virtual camera. */
 export class CinematicCamera {
   mode: CameraMode = 'chase';
-  private targetYawOffset = 0.68;
-  private targetPitchOffset = 0.42;
+  private targetYawOffset = startOrbit.yaw;
+  private targetPitchOffset = startOrbit.pitch;
   private targetZoom = 1.0;
 
-  private orbitYawSmooth = 0.68;
-  private orbitPitchSmooth = 0.42;
+  private orbitYawSmooth = startOrbit.yaw;
+  private orbitPitchSmooth = startOrbit.pitch;
   private zoomSmooth = 1.0;
 
-  private dragId: number | null = null; // one finger orbits; a second one must not yank the view
-  private lastPointerX = 0;
-  private lastPointerY = 0;
+  readonly release: () => void;
+  onTap?: (e: PointerEvent) => void;
   private idleSinceDrag = 10;
 
   private readonly posX: SpringAxis = { x: 0, v: 0 };
@@ -56,39 +52,19 @@ export class CinematicCamera {
 
   private smoothedYaw = Math.PI;
   private initialized = false;
+  private aspect = 1;
   private directorTimer = 0;
 
   constructor(canvas: HTMLCanvasElement) {
-    canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || this.dragId !== null) return;
-      this.dragId = e.pointerId;
-      this.lastPointerX = e.clientX;
-      this.lastPointerY = e.clientY;
+    this.release = bindGestures(canvas, (dx, dy) => {
+      const sensitivity = clamp(3.8 / canvas.clientWidth, .0058, .011);
+      this.targetYawOffset = wrapAngle(this.targetYawOffset - dx * sensitivity);
+      this.targetPitchOffset = clamp(this.targetPitchOffset + dy * .0046, -.02, 1.02);
       this.idleSinceDrag = 0;
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.dragId) return;
-      const dx = e.clientX - this.lastPointerX;
-      const dy = e.clientY - this.lastPointerY;
-      this.lastPointerX = e.clientX;
-      this.lastPointerY = e.clientY;
-      this.targetYawOffset = wrapAngle(this.targetYawOffset - dx * 0.0058);
-      this.targetPitchOffset = clamp(this.targetPitchOffset + dy * 0.0046, -0.02, 1.02);
+    }, factor => {
+      this.targetZoom = clamp(this.targetZoom * factor, .58, 1.75);
       this.idleSinceDrag = 0;
-    });
-    const endDrag = (e: PointerEvent) => {
-      if (e.pointerId === this.dragId) this.dragId = null;
-    };
-    canvas.addEventListener('pointerup', endDrag);
-    canvas.addEventListener('pointercancel', endDrag);
-    canvas.addEventListener('lostpointercapture', endDrag);
-    window.addEventListener('blur', () => { this.dragId = null; });
-    document.addEventListener('visibilitychange', () => { this.dragId = null; });
-    canvas.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      this.targetZoom = clamp(this.targetZoom * (1 + Math.sign(e.deltaY) * 0.08), 0.58, 1.75);
-    }, { passive: false });
+    }, e => this.onTap?.(e));
   }
 
   cycleMode(): CameraMode {
@@ -97,11 +73,7 @@ export class CinematicCamera {
     this.directorTimer = 0;
     if (this.mode === 'chase') {
       // Cut back to chase without springing through the cab from a front view.
-      this.initialized = false;
-      this.orbitYawSmooth = 0.68;
-      this.orbitPitchSmooth = 0.42;
-      this.targetYawOffset = 0.68;
-      this.targetPitchOffset = 0.42;
+      this.setOrbit(startOrbit.yaw, startOrbit.pitch);
     } else if (this.mode === 'bogie') {
       this.targetYawOffset = 1.24;
       this.targetPitchOffset = 0.08;
@@ -126,6 +98,10 @@ export class CinematicCamera {
   }
 
   update(state: CrawlerState, camera: THREE.PerspectiveCamera, dt: number, elapsed: number): void {
+    // A quarter turn can halve the horizontal field of view. Retire the
+    // old spring pose and lens in the same frame when that happens.
+    if (Math.abs(Math.log(camera.aspect / this.aspect)) > .25) this.initialized = false;
+    this.aspect = camera.aspect;
     if (this.mode === 'cab') {
       camera.quaternion.set(state.qx,state.qy,state.qz,state.qw);
       camera.position.set(-.60,1.67,8.45).applyQuaternion(camera.quaternion);
@@ -133,11 +109,13 @@ export class CinematicCamera {
       camera.position.y += state.y;
       camera.position.z += state.z;
       camera.rotateX(-.04);
-      camera.fov = 21;
+      camera.fov = Math.min(60, Math.atan(Math.tan(21 * Math.PI / 360) * Math.max(1, 1.2 / camera.aspect)) * 360 / Math.PI);
       camera.updateProjectionMatrix();
       return;
     }
-    const safeDt = Math.min(dt, 0.05);
+    // These springs are analytical. Match the drive clock even on a long
+    // frame so the camera doesn't drop behind the vehicle under GPU load.
+    const safeDt = Math.min(dt, 0.1);
     this.idleSinceDrag += safeDt;
 
     // Silky cinema-gimbal damping on mouse orbit & zoom
@@ -162,12 +140,16 @@ export class CinematicCamera {
     const inGallery = smoothstep(34, 24, Math.abs(state.z + 23));
 
     if (this.mode === 'chase') {
-      dist = lerp(REMIX.camera.distance, 17.6, inGallery) * this.zoomSmooth;
+      const composition = chaseComposition(camera.aspect, orbitPitch);
+      dist = lerp(REMIX.camera.distance * composition.distanceScale, 17.6, inGallery) * this.zoomSmooth;
+      lookYOffset = lerp(composition.lookY, .4, inGallery);
       const boostFov = state.boosting ? 5.8 : 0;
       targetFov = lerp(REMIX.camera.fov, 45, inGallery) + clamp(Math.abs(state.forwardSpeed) * 0.16, 0, 4.4) + boostFov;
-      if (inGallery > 0.25 && this.idleSinceDrag > 1.6) {
-        this.targetYawOffset = lerp(this.targetYawOffset, 0.34, Math.min(1, safeDt * 1.6));
-        this.targetPitchOffset = lerp(this.targetPitchOffset, 0.14, Math.min(1, safeDt * 1.6));
+      const follow = drivingOrbit(state.forwardSpeed, inGallery, camera.aspect);
+      if (this.idleSinceDrag > 1.8 && follow.follow > 0) {
+        const k = 1 - Math.exp(-2.45 * follow.follow * safeDt);
+        this.targetYawOffset = wrapAngle(this.targetYawOffset + wrapAngle(follow.yaw - this.targetYawOffset) * k);
+        this.targetPitchOffset = lerp(this.targetPitchOffset, follow.pitch, k);
       }
     } else if (this.mode === 'bogie') {
       dist = 15.6 * this.zoomSmooth;
@@ -189,6 +171,12 @@ export class CinematicCamera {
       lookYOffset = -0.42;
     }
 
+    const side = Math.abs(Math.sin(orbitYaw - state.yaw));
+    const ratio = this.mode === 'chase' ? chaseWidthRatio(side)
+      : this.mode === 'director' ? .87 : this.mode === 'bogie' ? 1.12 : 1.16;
+    const view = fitView(camera.aspect, targetFov, dist, ratio);
+    dist = view.distance;
+    targetFov = view.fov;
     const cp = Math.cos(orbitPitch);
     const sp = Math.sin(orbitPitch);
     const ox = Math.sin(orbitYaw) * cp * dist;
@@ -197,7 +185,7 @@ export class CinematicCamera {
 
     this.desiredPos.set(state.x + ox, state.y + oy, state.z + oz);
 
-    // Line-of-sight raycast pull-in against terrain & concrete gallery walls/pillars!
+    // Keep the camera on the crawler side of gallery walls and terrain.
     const pivotY = state.y + 1.1;
     const rdx = this.desiredPos.x - state.x;
     const rdy = this.desiredPos.y - pivotY;
@@ -240,6 +228,8 @@ export class CinematicCamera {
     );
 
     if (!this.initialized) {
+      camera.fov = targetFov;
+      camera.updateProjectionMatrix();
       this.posX.x = this.desiredPos.x; this.posX.v = 0;
       this.posY.x = this.desiredPos.y; this.posY.v = 0;
       this.posZ.x = this.desiredPos.z; this.posZ.v = 0;
@@ -249,8 +239,7 @@ export class CinematicCamera {
       this.bankRoll.x = 0; this.bankRoll.v = 0;
       this.initialized = true;
     } else {
-      // Critically-damped horizontal follow + floating heavy vertical gimbal so you visibly
-      // SEE the 55-ton pod heave slowly at 0.45 Hz, compress deeply into its coilovers, and rebound!
+      // A softer vertical spring keeps suspension travel readable over rough ground.
       const pFreq = this.mode === 'bogie' ? 8.2 : 5.4;
       stepSpring(this.posX, this.desiredPos.x, pFreq, 0.94, safeDt);
       stepSpring(this.posY, this.desiredPos.y, pFreq * 0.48, 0.90, safeDt);
@@ -269,7 +258,8 @@ export class CinematicCamera {
     const sy = Math.cos(elapsed * 53.0) * shakeAmt;
 
     // Subtle cinema Dutch horizon bank roll into corners
-    this.upVec.set(Math.sin(this.bankRoll.x), Math.cos(this.bankRoll.x), 0);
+    const bank = Math.sin(this.bankRoll.x);
+    this.upVec.set(-rx * bank, Math.cos(this.bankRoll.x), -rz * bank);
     camera.up.copy(this.upVec);
     camera.position.set(this.posX.x + sx, this.posY.x + sy, this.posZ.x);
     camera.lookAt(this.lookX.x, this.lookY.x, this.lookZ.x);

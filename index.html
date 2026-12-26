@@ -2,9 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Caldera Run | Three.js planetary crawler driving game</title>
-    <meta name="description" content="Drive CR-07 across volcanic ridges in an open-source Three.js game. Explore 120 Hz Rapier suspension, CAD-built machinery and Blender Cycles lighting." />
+    <meta name="description" content="Drive Caldera Run on mobile or desktop. Steer the CR-07 crawler over volcanic ridges, tap the orange marker or press N to approach and scan, then drill a core." />
     <!-- boot-style -->
   </head>
   <body>
@@ -73,6 +73,7 @@
       <!-- Left thumb. First, so every button on the screen lies above it. -->
       <div id="drive-zone"></div>
       <section id="geo" aria-label="Geology station">
+        <span id="core-rack" aria-hidden="true"></span>
         <strong id="geo-title">Core hunt</strong>
         <div id="geo-detail"></div>
         <div class="geo-actions">
@@ -99,27 +100,36 @@
 
       <!-- Top Right: Controls / Status -->
       <div class="hud-top-right">
-        <button class="icon-btn rig-only" id="btn-gi" title="Toggle Real 3-Bounce Diffuse GI (B)">
-          <span class="pill-dot on" id="gi-dot"></span>
-          <span id="gi-label">GI 3B</span>
-        </button>
-        <button class="icon-btn rig-only" id="btn-sun" title="Cycle Sun Lighting & Rebake GI (L)">
-          <span id="sun-label">LOW SUN</span>
-        </button>
+        <div id="rig-lights">
+          <button class="icon-btn rig-only" id="btn-gi" title="Toggle bounce light (B)">
+            <span class="pill-dot on" id="gi-dot"></span>
+            <span id="gi-label">BOUNCE ON</span>
+          </button>
+          <button class="icon-btn rig-only" id="btn-sun" title="Change the light (L)">
+            <svg class="for-touch" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+            <span id="sun-label">LOW SUN</span>
+          </button>
+        </div>
         <button class="icon-btn" id="btn-cam" title="Change camera (C)">
-          <span class="cam-icon">◎</span>
+          <span class="cam-icon for-keys">◎</span>
+          <svg class="for-touch" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>
           <span id="cam-label">Hero Chase</span>
           <kbd>C</kbd>
         </button>
         <button class="icon-btn" id="btn-mute" title="Toggle Audio (M)">
+          <svg class="for-touch" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="silent" d="m16 10 5 5m-5 0 5-5"/><path class="audible" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg>
           <span id="mute-label">MUTED</span>
         </button>
         <button class="icon-btn" id="btn-pause" title="Pause Simulation (P)">
+          <svg class="for-touch" viewBox="0 0 24 24" aria-hidden="true"><path class="playing" d="M8 5v14m8-14v14" stroke-width="3.5"/><path class="resume" d="m7 4 12 8-12 8z"/></svg>
           <span id="pause-label">II</span>
         </button>
         <button class="icon-btn" id="btn-rig" type="button" aria-pressed="false" title="Drive modes, wheel lift, recovery arms and readouts">Rig</button>
-        <button class="icon-btn" id="btn-help" title="Controls & Pipeline Info (H)">?</button>
-        <button class="icon-btn" id="btn-fs" title="Fullscreen">[ ]</button>
+        <button class="icon-btn" id="btn-help" title="Field guide (H)" aria-label="Field guide and controls" aria-controls="help-modal">?</button>
+        <button class="icon-btn" id="btn-fs" title="Fullscreen" aria-label="Toggle fullscreen">
+          <span class="for-keys">[ ]</span>
+          <svg class="for-touch" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+        </button>
       </div>
 
       <!-- GI / Pipeline Telemetry Badge (subtle top-left sub-panel when toggled or in debug view) -->
@@ -162,6 +172,7 @@
           <div class="boost-track"><div class="boost-fill" id="boost-fill"></div></div>
           <div class="travel-label">BOOST</div>
         </div>
+        <div class="drive-flags for-touch"><span id="cruise-flag" hidden>Cruise</span><span id="slow-flag" hidden>Slow</span></div>
         <div class="travel-block rig-only">
           <div class="travel-bars" id="travel-bars"></div>
           <div class="travel-label">TRAVEL</div>
@@ -181,34 +192,65 @@
       </div>
 
       <!-- The next rock to core, and one tip at a time for a first visit -->
-      <div id="goal" aria-hidden="true"><i></i><span>Rock <b id="goal-far"></b></span></div>
+      <button id="goal" type="button"><i></i><span><b id="goal-far"></b></span></button>
       <div id="tip" role="status"><b></b><span></span></div>
 
       <!-- Driving by thumb -->
-      <div id="drive-stick" aria-hidden="true"><i></i></div>
-      <div id="drive-pedals">
-        <button id="drive-fire" type="button">Fire</button>
-        <button id="drive-brake" type="button">Brake</button>
-        <button id="drive-boost" type="button">Boost</button>
+      <div id="drive-stick" aria-hidden="true">
+        <i></i>
+        <svg viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="54" pathLength="120" stroke-dasharray="1 2"/>
+          <path class="forward" d="m51 19 9-7 9 7m-18 7 9-7 9 7"/>
+          <path d="m53 99 7 6 7-6M21 53l-6 7 6 7m78-14 6 7-6 7"/>
+        </svg>
       </div>
+      <div id="drive-pedals">
+        <button id="drive-fire" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></svg>
+          Fire
+        </button>
+        <button id="drive-brake" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M4 5q-5 7 0 14M20 5q5 7 0 14M12 9v3m0 3v.1"/></svg>
+          Brake
+        </button>
+        <button id="drive-boost" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 11 8-7 8 7M4 19l8-7 8 7" stroke-width="3"/></svg>
+          Boost
+        </button>
+      </div>
+      <button type="button" id="touch-resume" class="for-touch">Resume drive</button>
     </div>
 
     <!-- Help / Pipeline Modal -->
-    <div id="help-modal" class="hidden">
+    <div id="help-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="help-title" inert>
       <div class="help-card">
         <div class="help-head">
-          <span>CALDERA RUN // PIPELINE & CONTROLS</span>
-          <button id="help-close">×</button>
+          <span id="help-title">CALDERA RUN &nbsp;/&nbsp; FIELD GUIDE</span>
+          <button id="help-close" aria-label="Close field guide">×</button>
         </div>
         <div class="help-body">
           <button id="help-take" type="button">Watch the 30-second expedition</button>
-          <p><strong>On a phone</strong> · Your left thumb drives: up to go, down to reverse, sideways to steer. Drag on the right to look around, and tap to fire. Open Rig to adjust suspension or deploy the arms.</p>
-          <p><strong>CR-07 · Mobile geology lab</strong> · 15.2 m hull · 23.04 t loaded · 300 kg sample capacity. If it tips over, Recover sets it back on its wheels. Or use the arms: on the roof, extend one, fold it after rolling onto a side, then extend the lower one.</p>
+          <div class="for-touch field-controls">
+            <button type="button" id="touch-guided" aria-pressed="false">Guided cruise</button>
+            <button type="button" id="touch-slow" aria-pressed="false">Slow motion</button>
+          </div>
+          <p class="for-touch"><strong>Drive</strong> · Push the stick up to go or down to reverse. Slide sideways to steer. You can also start a drag in the lower left. Hold Brake to stop.</p>
+          <p class="for-touch"><strong>Collect</strong> · Release the stick and tap the orange diamond. The crawler approaches the rock and scans it. Move the stick or press Brake to cancel. Once both cameras lock, tap Drill core. Open Lab to inspect your finds.</p>
+          <p class="for-keys"><strong>Collect</strong> · Click the orange diamond or press <kbd>N</kbd> to approach the rock and scan it. Steer, drive or brake to cancel. When both cameras lock, press <kbd>O</kbd> to drill a core. Open Lab with <kbd>U</kbd> to inspect it.</p>
+          <div class="for-touch field-routes">
+            <strong>Jump to a landmark</strong>
+            <p id="travel-note" hidden></p>
+            <div id="touch-landmarks" class="field-controls"></div>
+          </div>
+          <p class="for-touch"><strong>Look around</strong> · Tap the camera to change views. Drag anywhere on the scene to orbit. Pinch with two fingers to zoom. Tap a target to aim and fire. The Fire button shoots along the barrel.</p>
+          <p class="for-touch"><strong>Tracks</strong> · In Rig, tap AWD to switch from wheels to tracks (ATD). Slide the stick sideways to pivot in place. Tap ATD for both wheels and tracks (ALL), then tap ALL to return to wheels.</p>
+          <p><strong>CR-07 · Mobile geology lab</strong> · 15.2 m hull · 23.04 t loaded · 300 kg sample capacity. If it tips over, Recover sets it back on its wheels. To roll it upright yourself, open Rig. Start with either arm on the roof, fold it after rolling onto a side, then extend the lower arm.</p>
           <p><strong>Suspension</strong> · In Rig, drag right to extend wheels or tracks. The white handle sets the target. The colored bar shows current trim. Grounded counts the units touching terrain. Auto follows the drive mode for track height. End a stationary scan to apply queued adjustments. Use Lift to crawl over rocks, then lower the lab before a side slope.</p>
           <p><strong>From CAD to Three.js</strong> · We modelled the moving parts in Open CASCADE and baked contact shading in Blender Cycles. Use the low camera to inspect the linkages.</p>
-          <p><strong>Lighting</strong> · <span class="for-keys">Jump to the Spillway Gallery with 3. Press B to compare the baked light on the concrete and the worker-computed bounce on the crawler. L moves the sun.</span><span class="for-touch">Turn the phone sideways and open Rig. Bounce compares the baked light on the concrete and the worker-computed bounce on the crawler. The button beside it moves the sun.</span></p>
+          <p><strong>Lighting</strong> · <span class="for-keys">Jump to the Spillway Gallery with 3. Press B to compare the baked light on the concrete and the worker-computed bounce on the crawler. L moves the sun.</span><span class="for-touch">In Rig, tap Bounce to compare indirect light on the terrain and crawler. Tap the sun to change the time of day.</span></p>
           <div class="help-keys">
             <div><kbd>WASD</kbd> / Arrows: Drive &amp; Steer</div>
+            <div><kbd>N</kbd> Approach the marked rock and scan it. Drive or brake to take over.</div>
             <div><kbd>U</kbd> Lab inventory · inspect saved cores and drill sites</div>
             <div><kbd>I</kbd> Stereo scan · stop near a rock · <kbd>O</kbd> Drill, return and analyze</div>
             <div><kbd>Z</kbd> Left jack · <kbd>X</kbd> Right jack · tap to extend or stow</div>
@@ -223,7 +265,7 @@
             <div><kbd>J</kbd> 30-second expedition showcase · J or Esc to return</div>
             <div><kbd>G</kbd>: Toggle Guided Cruise</div>
             <div><kbd>T</kbd>: Toggle Slow Motion (0.28x)</div>
-            <div><kbd>C</kbd>: Cycle Camera (Hero Chase / Low Bogie / Tactical / AAA Director)</div>
+            <div><kbd>C</kbd> Cycle cameras through Hero Chase, Low Bogie, Tactical, Director and Flight Deck</div>
             <div><kbd>V</kbd>: Toggle Clean Cinema Mode (hide all HUD for X video capture)</div>
             <div><kbd>Mouse Drag / Scroll</kbd>: Free Orbit &amp; Zoom anytime</div>
             <div><kbd>B</kbd>: Toggle Bounce-Light Sidecar + Cycles 6B Lightmap (A/B)</div>

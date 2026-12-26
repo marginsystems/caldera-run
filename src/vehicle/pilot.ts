@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type { CalderaBounceSidecar } from '../gi/calderaBounce.ts';
+import { fieldFinish } from './fieldFinish.ts';
 
 const up = new T.Vector3(0,1,0);
 const suit = new T.MeshStandardMaterial({color:0x333e45,roughness:.65});
@@ -6,6 +8,44 @@ const trim = new T.MeshStandardMaterial({color:0xff7625,roughness:.47});
 const steel = new T.MeshStandardMaterial({color:0x9ca5ad,metalness:.53});
 const glove = new T.MeshStandardMaterial({color:0x191e23,roughness:.68});
 const sphere = new T.SphereGeometry(1,16,12);
+
+// Add the fine warp and weft in the suit's own UVs. The optional seated
+// torso supplies only the broad colour blocking. Keep its source untouched.
+function flightSuit(source?: T.Texture | null): T.Texture {
+  const canvas = document.createElement('canvas');
+  const image = source?.image as HTMLImageElement | ImageBitmap | undefined;
+  canvas.width = Math.max(1024, image?.width ?? 0);
+  canvas.height = Math.max(1024, image?.height ?? 0);
+  const c = canvas.getContext('2d')!;
+  if (image) {
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(image, 0, 0, canvas.width, canvas.height);
+  } else {
+    c.fillStyle = '#fff';
+    c.fillRect(0,0,canvas.width,canvas.height);
+  }
+  const yarn = document.createElement('canvas');
+  yarn.width = yarn.height = 16;
+  const y = yarn.getContext('2d')!;
+  // A four-thread satin repeat, staggered at each crossing.
+  for (let row = -1; row < 4; ++row) {
+    for (let col = 0; col < 4; ++col) {
+      y.fillStyle = 'rgba(9,18,24,.10)';
+      y.fillRect(4*col,4*row,3,1);
+      y.fillStyle = 'rgba(222,230,220,.08)';
+      y.fillRect(4*col,4*row+2,2,(col+row+4)%4 ? 1 : 4);
+    }
+  }
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = c.createPattern(yarn,'repeat')!;
+  c.fillRect(0,0,canvas.width,canvas.height);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.flipY = source?.flipY ?? true;
+  map.anisotropy = 16;
+  return map;
+}
+
 function oval(parent:T.Object3D, mat:T.Material,x:number,y:number,z:number,w:number,h:number,d:number) {
   const mesh = new T.Mesh(sphere,mat);
   mesh.position.set(x,y,z);
@@ -22,16 +62,26 @@ export class Pilot {
   private readonly axis = new T.Vector3();
   private readonly bend = new T.Vector3();
 
-  constructor(parent:T.Group, torso?:T.Group) {
+  constructor(parent:T.Group, bounce:CalderaBounceSidecar, torso?:T.Group) {
     const seat = new T.Group();
     seat.position.set(-.60,1.27,6.115);
     parent.add(seat);
+    if (!torso) suit.map ??= flightSuit();
+    for (const material of [suit,trim,glove,steel]) {
+      fieldFinish(material,material === steel ? 'metal' : 'textile');
+      bounce.patch(material);
+    }
     if (torso) {
       torso.scale.setScalar(.62);
+      const seen = new Set<T.MeshStandardMaterial>();
       torso.traverse(obj=>{
-        if(obj instanceof T.Mesh) {
-          obj.material.emissiveMap = obj.material.map;
-          obj.material.emissive.setScalar(.32);
+        if (!(obj instanceof T.Mesh)) return;
+        for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+          if (!(m instanceof T.MeshStandardMaterial) || seen.has(m)) continue;
+          seen.add(m);
+          m.map = flightSuit(m.map);
+          fieldFinish(m,'textile');
+          bounce.patch(m);
         }
       });
       seat.add(torso);
@@ -40,7 +90,9 @@ export class Pilot {
       oval(seat,suit,0,.18,0,.148,.197,.088);
       oval(seat,trim,0,.328,0,.112,.028,.09);
       oval(seat,steel,0,.438,.018,.105,.13,.116);
-      oval(seat,new T.MeshStandardMaterial({color:0x225069,metalness:.48,roughness:.18}),0,.451,.067,.099,.076,.094);
+      const visor=new T.MeshStandardMaterial({color:0x225069,metalness:.48,roughness:.18});
+      fieldFinish(visor,'glass');
+      oval(seat,bounce.patch(visor),0,.451,.067,.099,.076,.094);
     }
     for (const side of [-1,1]) oval(seat,suit,side*.066,.004,.075,.062,.054,.11);
     const column = new T.Group();

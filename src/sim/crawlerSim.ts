@@ -291,6 +291,8 @@ export interface CrawlerState {
   readonly rapierRig: RapierCrawlerRig;
 }
 
+export const BOOST_READY = .25;
+
 export const CRAWLER_CONFIG = {
   hullMass: RAPIER_RIG_SPEC.hullMass,
   pitchInertia: RAPIER_RIG_SPEC.hullInertia.x,
@@ -678,7 +680,9 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
 
   // Overdrive Turbo Boost management (Shift)
   const wantsBoost = Boolean(input.boost) && !brake && !input.guided && throttle >= 0;
-  if (wantsBoost && state.boostFuel > 0.04) {
+  // A spent pack must bank a useful burst before re-engaging. A single
+  // threshold used to strobe the jets, FOV and torque on alternate ticks.
+  if (wantsBoost && (state.boosting ? state.boostFuel > 0 : state.boostFuel >= BOOST_READY)) {
     state.boosting = true;
     state.boostFuel = Math.max(0, state.boostFuel - dt * REMIX.drive.boostDrain);
   } else {

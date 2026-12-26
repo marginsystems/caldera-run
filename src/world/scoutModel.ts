@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {fieldFinish} from '../vehicle/fieldFinish.ts';
 import type { ScoutSuspension } from '../sim/scoutSuspension.ts';
 
 export function scout(asset:T.Group, paint:number) {
@@ -7,6 +8,11 @@ export function scout(asset:T.Group, paint:number) {
   chassis.add(gun);
   const lamp=new T.MeshBasicMaterial();
   const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.55});
+  const enamel=new T.MeshStandardMaterial({color:paint,metalness:.08,roughness:.43});
+  const wheels=new T.MeshStandardMaterial({vertexColors:true,roughness:.79});
+  fieldFinish(metal,'metal');
+  fieldFinish(enamel,'paint');
+  fieldFinish(wheels,'scoutWheel');
   function geometry(name:string) {
     const part=asset.getObjectByName(name);
     if(!(part instanceof T.Mesh)) throw new Error('Missing scout CAD part '+name);
@@ -29,7 +35,7 @@ export function scout(asset:T.Group, paint:number) {
   }
   mount(chassis,'Frame');
   mount(chassis,'Trim');
-  mount(chassis,'Paint',new T.MeshStandardMaterial({color:paint,metalness:.32,roughness:.43}));
+  mount(chassis,'Paint',enamel);
   mount(chassis,'Headlights',new T.MeshBasicMaterial({color:new T.Color(3,2.65,1.85)}));
   mount(chassis,'Tail',new T.MeshBasicMaterial({color:new T.Color(2.6,.06,.01)}));
   mount(gun,'Turret');
@@ -43,7 +49,7 @@ export function scout(asset:T.Group, paint:number) {
     chassis.add(mesh);
     return mesh;
   }
-  const tyres=six('Wheel',new T.MeshStandardMaterial({vertexColors:true,roughness:.79}));
+  const tyres=six('Wheel',wheels);
   const sleeves=six('Sleeve'), guides=six('Guide'), carriers=six('Carrier'), springs=six('Spring');
   const part=new T.Object3D();
   function articulate(suspension:ScoutSuspension) {

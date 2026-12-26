@@ -30,15 +30,11 @@ export async function shrink(source, factor, { srgb = false, lossless = false } 
     .webp(lossless ? { lossless, effort: 4 } : { quality: 90, alphaQuality: 100, smartSubsample: true, effort: 4 }).toBuffer();
 }
 
-/** Pictures the game fetches after startup, by the name the runtime asks for. */
+/** Only the lightmaps need phone variants. Both devices load the same
+ * 4K photographic sky, 1K steel normals and sample materials. */
 export const lateMaps = {
   'cobalt-twilight.webp': ['src/gi/cobalt-twilight.webp', 2, { srgb: true }],
   'overcast-steppe.webp': ['src/gi/overcast-steppe.webp', 2, { srgb: true }],
-  'kloofendal.webp': ['src/render/kloofendal.webp', 2],
-  'steel-normal.webp': ['src/vehicle/steel-normal.webp', 2, { lossless: true }],
-  'stone-Diffuse.webp': ['src/world/stone/Diffuse.png', 2, { srgb: true }],
-  'stone-nor_gl.webp': ['src/world/stone/nor_gl.png', 2, { lossless: true }],
-  'stone-arm.webp': ['src/world/stone/arm.png', 2],
 };
 
 /** Pictures the startup payload and the gallery use. */

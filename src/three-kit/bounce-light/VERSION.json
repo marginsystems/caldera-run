@@ -2,6 +2,7 @@
   "name": "@marginsystems/bounce-light",
   "version": "0.1.0",
   "commit": "cdb8c2fb26a63c302b9633163043db8f8f0d8375",
+  "localChanges": "Caldera Run combines height and page lookups in one RGBA16F sampler in shader.ts and three-adapter.ts.",
   "files": [
     "types.ts",
     "occlusion.ts",

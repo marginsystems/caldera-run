@@ -9,6 +9,8 @@ const layer=27;
 export class ReefMirror {
   private camera=new T.PerspectiveCamera();
   private target?:T.WebGLRenderTarget;
+  private requested=0;
+  private samples=0;
   private clip=new T.Plane();
   private direction=new T.Vector3();
   private matrix=new T.Matrix4();
@@ -31,12 +33,22 @@ export class ReefMirror {
       mirrorVP:{value:this.matrix},mirrorOffset:{value:this.offset}});
   }
   get stats(){
-    return {active:this.active.value,frames:this.frames,width:this.target?.width,height:this.target?.height,samples:this.target?.samples};
+    return {active:this.active.value,frames:this.frames,width:this.target?.width,height:this.target?.height,samples:this.requested,actualSamples:this.samples};
   }
 
   update(renderer:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,main:T.WebGLRenderTarget) {
     const p=this.root.position;
-    if(!this.enabled || eye.position.y<=level+.02 || pool.distanceToPoint(p)>25 ||
+    const distance=pool.distanceToPoint(p);
+    if (this.target && (!this.enabled || distance>45)) {
+      // Release the resolved reflection texture well outside the
+      // reef. Hysteresis keeps the shoreline from repeatedly allocating them.
+      this.image.value=null;
+      this.target.dispose();
+      this.target=undefined;
+      this.requested=0;
+      this.samples=0;
+    }
+    if(!this.enabled || eye.position.y<=level+.02 || distance>25 ||
         !this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse)).intersectsBox(pool)){
       this.active.value=false;
       return;
@@ -85,17 +97,30 @@ export class ReefMirror {
     // Only the rover and existing lights. Reuse the sun shadow and probe volume.
     this.root.traverse(o=>o.layers.enable(layer));
     scene.traverseVisible(o=>{if((o as T.Light).isLight)o.layers.enable(layer);});
+    const verify=!this.target || this.target.width!==main.width || this.target.height!==main.height;
+    // This camera always draws before the main clear, so it can borrow the
+    // very same multisample color and depth attachments. Only the resolved
+    // HDR image needs to survive between water updates.
     const target=this.target??=new T.WebGLRenderTarget(main.width,main.height,
-      {type:T.HalfFloatType,samples:main.samples,resolveDepthBuffer:false});
+      {type:T.HalfFloatType,depthBuffer:false});
     target.setSize(main.width,main.height);
     const bg=scene.background, previous=renderer.getRenderTarget(), alpha=renderer.getClearAlpha();
     renderer.getClearColor(this.clear);
     try {
       scene.background=null;
-      renderer.setRenderTarget(target);
+      renderer.setRenderTarget(main);
+      if(verify) {
+        this.requested=main.samples;
+        const gl=renderer.getContext();
+        this.samples=gl.getParameter(gl.SAMPLES);
+        console.info('[Caldera Run] Reflection target', JSON.stringify({width:target.width,height:target.height,samples:this.samples}));
+      }
       renderer.setClearColor(0,0);
       if(!renderer.autoClear)renderer.clear();
       renderer.render(scene,cam);
+      renderer.setRenderTarget(null);
+      if(verify)renderer.initRenderTarget(target);
+      renderer.copyTextureToTexture(main.texture,target.texture);
       this.frames++;
       this.image.value=target.texture;
       this.active.value=true;

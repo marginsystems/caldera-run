@@ -1,3 +1,5 @@
+import { fieldFinish } from './fieldFinish.ts';
+import type { CalderaBounceSidecar } from '../gi/calderaBounce.ts';
 import * as THREE from 'three';
 
 // The axle turns inside its bearing. The hydraulic legs stay on the slide axis.
@@ -8,9 +10,15 @@ export class TrackRams {
   private readonly springs: THREE.Mesh[];
   private readonly matrix = new THREE.Matrix4();
 
-  constructor(template: THREE.Group, parent: THREE.Group) {
-    const steel = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.26, roughness: 0.34, emissive: 0x171c21 });
-    const part = (name: string) => (template.getObjectByName(name) as THREE.Mesh).geometry;
+  constructor(template: THREE.Group, parent: THREE.Group, bounce?: CalderaBounceSidecar) {
+    const steel = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .39, roughness: .35 });
+    fieldFinish(steel, 'metal');
+    bounce?.patch(steel);
+    const part = (name: string) => {
+      const geometry = (template.getObjectByName(name) as THREE.Mesh).geometry;
+      if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals();
+      return geometry;
+    };
     const pool = (name: string, count: number) => {
       const mesh = new THREE.InstancedMesh(part(name), steel, count);
       mesh.frustumCulled = false;
