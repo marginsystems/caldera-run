@@ -1,3 +1,5 @@
+import { steelRelief } from './steel.ts';
+import { coolingDemand } from './cooling.ts';
 import { REMIX } from '../remix.config.ts';
 import {whips,turretMount} from '../sim/shell.ts';
 import { Pilot } from './pilot.ts';
@@ -253,7 +255,7 @@ export interface CrawlerAssetPack {
   readonly cleatMaterial: THREE.MeshStandardMaterial;
 }
 
-type ArmorWeatherKind = 'hull' | 'tire' | 'metal';
+type ArmorWeatherKind = 'hull' | 'tire' | 'metal' | 'cleat';
 
 let _sharedArmorMaps: { map: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } | null = null;
 const _patchedArmorMats = new WeakSet<THREE.MeshStandardMaterial>();
@@ -284,7 +286,7 @@ export function applyWeatheredArmorShader(
     if (shader.fragmentShader.includes('sampleTriplanarArmor(')) return;
     shader.uniforms['uArmorTex'] = { value: maps.map };
     shader.uniforms['uArmorRgh'] = { value: maps.roughnessMap };
-    shader.uniforms['uArmorKind'] = { value: kind === 'tire' ? 1.0 : kind === 'metal' ? 2.0 : 0.0 };
+    shader.uniforms['uArmorKind'] = { value: kind === 'tire' ? 1.0 : kind === 'cleat' ? 3.0 : kind === 'metal' ? 2.0 : 0.0 };
 
     const tireVertDecl = kind === 'tire' ? '\nattribute vec4 aWheelContact;' : '';
     const tireDeformCode =
@@ -376,14 +378,27 @@ ${signal ? `
   if (eye || band) diffuseColor.rgb = eye ? vec3(.092,.109,.122) : vec3(.083,.074,.13);
 ` : ''}
 vec3 armorDetCol = vec3(1.0);
+float contactPolish = 0.0;
+float armorRoughness;
 {
   vec3 an = normalize(vArmorLocalNorm);
   float scale = uArmorKind > 1.5 ? 0.55 : (uArmorKind > 0.5 ? 0.65 : 0.34);
   armorDetCol = sampleTriplanarArmor(uArmorTex, vArmorLocalPos, an, scale).rgb;
 
-  if (uArmorKind > 0.5 && uArmorKind < 1.5) {
+  armorRoughness = sampleTriplanarArmor(uArmorRgh, vArmorLocalPos, an, scale).g;
+  if (uArmorKind > 2.5) {
+    // Local +Y is the shoe face even on the return run. Only the raised
+    // grouser lands scour bright, while dust sits between the ribs.
+    contactPolish = smoothstep(.45,.93,an.y) * smoothstep(.005,.042,vArmorLocalPos.y);
+    vec3 worn = mix(vec3(.16,.12,.085),vec3(.38,.39,.40),contactPolish);
+    diffuseColor.rgb = mix(diffuseColor.rgb, worn, .7) * (.55 + .55 * armorDetCol);
+  } else if (uArmorKind > 0.5 && uArmorKind < 1.5) {
     // Deep matte vulcanized rubber with subtle volcanic ochre dust strictly in tread crevices
-    float treadDust = smoothstep(0.62, 0.94, armorDetCol.r) * 0.14;
+    float radius = length(vArmorLocalPos.yz);
+    float crown = dot(an.yz, vArmorLocalPos.yz) / max(radius, .001);
+    contactPolish = smoothstep(1.47,1.54,radius) * smoothstep(.52,.93,crown);
+    float groove = smoothstep(1.23,1.39,radius) * (1.0-contactPolish);
+    float treadDust = (.04 + .14 * groove) * smoothstep(.35,.90,armorDetCol.r);
     vec3 sandDust = vec3(0.46, 0.40, 0.31);
     diffuseColor.rgb = mix(diffuseColor.rgb * (0.88 + armorDetCol.r * 0.22), sandDust, treadDust);
   } else {
@@ -407,9 +422,9 @@ vec3 armorDetCol = vec3(1.0);
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 {
-  // Reuse cached triplanar detail luminance to drive crisp matte-dust vs bare-metal roughness breakup (0 extra taps!)
-  float rVar = clamp(dot(armorDetCol, vec3(0.333)), 0.0, 1.0);
-  roughnessFactor = clamp(roughnessFactor * (0.68 + rVar * 0.56), 0.12, 0.96);
+  // The linear roughness atlas carries chips independently of paint brightness.
+  roughnessFactor = clamp(roughnessFactor * (.50 + .67 * armorRoughness)
+    - .14 * contactPolish, .19, .96);
 }`,
       );
   };
@@ -530,6 +545,7 @@ function patchGltfMaterials(
               ? 'metal'
               : 'hull';
         applyWeatheredArmorShader(m, kind);
+        if (kind === 'metal' || m.name.startsWith('HullArmor')) steelRelief(m);
       }
       // Patch every Blender-baked vehicle material with Neon's @marginsystems/bounce-light sidecar!
       bounce.patch(m);
@@ -626,11 +642,11 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
       }
     }
   });
-  patchGltfMaterials(radiatorLouverGltf.scene, bounce, false, false);
+  patchGltfMaterials(radiatorLouverGltf.scene, bounce, false, true);
   patchGltfMaterials(wheelGltf.scene, bounce, true, true);
-  patchGltfMaterials(portalGltf.scene, bounce, false, false);
-  patchGltfMaterials(swingAxleGltf.scene, bounce, false, false);
-  patchGltfMaterials(bogieGltf.scene, bounce, false, false);
+  patchGltfMaterials(portalGltf.scene, bounce, false, true);
+  patchGltfMaterials(swingAxleGltf.scene, bounce, false, true);
+  patchGltfMaterials(bogieGltf.scene, bounce, false, true);
   patchGltfMaterials(bogieSprocketGltf.scene, bounce, false, false);
   patchGltfMaterials(bogieRollerGltf.scene, bounce, false, false);
   patchGltfMaterials(bogieCarrierGltf.scene, bounce, false, false);
@@ -659,6 +675,8 @@ export async function loadCrawlerAssets(bounce: CalderaBounceSidecar, manager: T
       }
     }
   });
+  applyWeatheredArmorShader(cleatMaterial, 'cleat');
+  steelRelief(cleatMaterial);
   bounce.patch(cleatMaterial);
 
   return {
@@ -708,7 +726,7 @@ export class CrawlerView {
 
   private readonly unitViews: UnitView[] = [];
   private readonly antennaPivots: THREE.Group[] = [];
-  private readonly wheelSquash = new Float32Array(4).fill(0.13);
+  private readonly wheelSquash = new Float32Array(4).fill(.105);
   private readonly cleatInstanced: THREE.InstancedMesh;
   private readonly wheelPool: InstancedGltfPool;
   private readonly portalPool: InstancedGltfPool;
@@ -746,6 +764,7 @@ export class CrawlerView {
   private lidarAngle = 0;
   private anemometerAngle = 0;
   private fanAngle = 0;
+  private cooling = 0;
   private readonly lamps = new Map<THREE.MeshStandardMaterial, { start: number; power: number }>();
   private louverAngleCur = 0.34;
   private readonly invHullQuat = new THREE.Quaternion();
@@ -1011,14 +1030,14 @@ export class CrawlerView {
     const previous = {
       solarYawCur: this.solarYawCur, solarTiltCur: this.solarTiltCur,
       dishAzCur: this.dishAzCur, dishElCur: this.dishElCur,
-      lidarAngle: this.lidarAngle, fanAngle: this.fanAngle,
+      lidarAngle: this.lidarAngle, fanAngle: this.fanAngle, cooling: this.cooling,
       anemometerAngle: this.anemometerAngle, louverAngleCur: this.louverAngleCur,
     };
     const squash = this.wheelSquash.slice();
     this.solarYawCur = this.solarTiltCur = 0;
     this.dishAzCur = .35;
     this.dishElCur = .4;
-    this.lidarAngle = this.fanAngle = this.anemometerAngle = 0;
+    this.lidarAngle = this.fanAngle = this.anemometerAngle = this.cooling = 0;
     this.louverAngleCur = .12;
     this.wheelSquash.fill(.105);
     return () => {
@@ -1136,7 +1155,10 @@ export class CrawlerView {
     this.anemometerPivot.rotation.y = this.anemometerAngle;
 
     // 4) 4 Spinning Recessed Side Axial Cooling Turbine Fans (rev visibly during boost & heavy speed!)
-    this.fanAngle += stepDt * power * (5.2 + speedAbs * 0.36 + (state.boosting ? 11.5 : 0.0));
+    const driveKind = state.trackDrive ? 'bogie' : 'wheel';
+    const loaded = state.units.some(u => u.grounded && (state.sharedDrive || u.spec.kind === driveKind));
+    this.cooling = coolingDemand(this.cooling, state.driveThrottle, loaded, state.boosting, stepDt);
+    this.fanAngle += stepDt * power * (5.2 + 13 * this.cooling + Math.min(4, speedAbs * .18));
     let fanIdx = 0;
     for (const side of [-1, 1] as const) {
       for (const fz of [-RESEARCH_POD_SPEC.fan_z, RESEARCH_POD_SPEC.fan_z] as const) {
@@ -1149,7 +1171,7 @@ export class CrawlerView {
 
     // 5) 5 Active Aft RTG Thermal Radiator Louvers (open wider under motor load & Shift boost!)
     if (stepDt > 0) {
-      const targetLouver = 0.12 + 0.20 * power + Math.min(0.45, speedAbs * 0.022) + (state.boosting ? 0.38 : 0.0);
+      const targetLouver = .12 + power * (.20 + .68 * this.cooling + Math.min(.15, speedAbs * .008));
       this.louverAngleCur += (targetLouver - this.louverAngleCur) * (1 - Math.exp(-stepDt * 4.0));
     }
     for (let li = 0; li < RESEARCH_POD_SPEC.louver_count; li++) {
@@ -1223,6 +1245,7 @@ export class CrawlerView {
       dishElRad: Number(this.dishElCur.toFixed(3)),
       lidarRad: Number(this.lidarAngle.toFixed(3)),
       anemometerRad: Number(this.anemometerAngle.toFixed(3)),
+      cooling: Number(this.cooling.toFixed(3)),
       fanRad: Number(this.fanAngle.toFixed(3)),
       louverRad: Number(this.louverAngleCur.toFixed(3)),
     };
@@ -1299,7 +1322,7 @@ export class CrawlerView {
     // Silky-smooth viscoelastic pneumatic tire squash driven by smoothed Rapier3D force (ZERO sudden touchdown snap!)
     const targetSquash = Math.min(0.122, Math.max(0, u.tireDeflection));
     const prevSquash = this.wheelSquash[v.wheelSlot]!;
-    const alpha = stepDt > 0 ? 1 - Math.exp(-stepDt * 11.5) : 0.25;
+    const alpha = 1 - Math.exp(-stepDt * 11.5);
     const squash = prevSquash + (targetSquash - prevSquash) * alpha;
     this.wheelSquash[v.wheelSlot] = squash;
     // Transform smooth Rapier contact normal into hull-local space so flat contact patch wraps real dunes & rocks!

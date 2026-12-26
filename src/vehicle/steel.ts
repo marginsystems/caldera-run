@@ -22,7 +22,10 @@ export async function loadSteel(pick:PickMap) {
 
 // No UVs on the CAD meshes. Project the +Y tangent map in the same three
 // local frames as the paint and blend slopes in the surface tangent plane.
+const patched = new WeakSet<MeshStandardMaterial>();
 export function steelRelief(material:MeshStandardMaterial) {
+  if (patched.has(material)) return;
+  patched.add(material);
   const prev = material.onBeforeCompile.bind(material);
   const key = material.customProgramCacheKey();
   material.customProgramCacheKey = () => key+'-relief';
@@ -31,7 +34,17 @@ export function steelRelief(material:MeshStandardMaterial) {
     shader.uniforms.uSteel = steel;
     shader.uniforms.uRelief = relief;
     shader.vertexShader = 'varying mat3 vSteelToView;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nvSteelToView = normalMatrix;');
+      '#include <begin_vertex>', `#include <begin_vertex>
+      vSteelToView = normalMatrix;
+      #ifdef USE_INSTANCING
+        // Match Three's inverse-transpose for rotated, non-sheared instances.
+        mat3 basis = mat3(instanceMatrix);
+        basis[0] /= max(dot(basis[0],basis[0]),1e-10);
+        basis[1] /= max(dot(basis[1],basis[1]),1e-10);
+        basis[2] /= max(dot(basis[2],basis[2]),1e-10);
+        vSteelToView *= basis;
+      #endif
+      `);
     shader.fragmentShader = `
       varying mat3 vSteelToView;
       uniform sampler2D uSteel;

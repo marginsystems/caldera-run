@@ -59,6 +59,12 @@ export interface Vec3XYZ {
   z: number;
 }
 
+/** Rotation about the spindle, excluding pitch and swing already applied by the knuckle. */
+export function wheelSpinRate(wheel: Vec3XYZ, hub: Vec3XYZ, orientation: QuatXYZW): number {
+  const axis = rotateVecByQuat({ x: 1, y: 0, z: 0 }, orientation);
+  return (wheel.x - hub.x) * axis.x + (wheel.y - hub.y) * axis.y + (wheel.z - hub.z) * axis.z;
+}
+
 function quatFromYaw(yaw: number): QuatXYZW {
   const half = yaw * 0.5;
   return { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
@@ -827,9 +833,7 @@ export class RapierCrawlerRig {
         w.spinJoint.setMotorMaxForce(0);
         w.spinJoint.configureMotorVelocity(0, 0);
       } else if (Math.abs(effThrottle) > 0.03) {
-        const axis = rotateVecByQuat({x:1,y:0,z:0}, w.wheelBody.rotation());
-        const av = w.wheelBody.angvel(), hub = w.steerBody.angvel();
-        const rpmRad = Math.abs((av.x-hub.x)*axis.x+(av.y-hub.y)*axis.y+(av.z-hub.z)*axis.z);
+        const rpmRad = Math.abs(wheelSpinRate(w.wheelBody.angvel(), w.steerBody.angvel(), w.wheelBody.rotation()));
         w.spinJoint.setMotorMaxForce(travel === undefined ? maxTorque :
           Math.min(maxTorque * split, watts / Math.max(.01,rpmRad)));
         w.spinJoint.configureMotorVelocity(targetOmega, 130000);
@@ -1076,10 +1080,7 @@ export class RapierCrawlerRig {
       const relSteerQ = quatMul(quatConj(w.swingBody.rotation()), w.steerBody.rotation());
       const steerAngle = 2 * Math.atan2(relSteerQ.y, relSteerQ.w);
 
-      // Integrate exact physical spin phase from wheelBody's real angular velocity around its own axle!
-      const wheelAxisWorld = rotateVecByQuat({ x: 1, y: 0, z: 0 }, wq);
-      const omegaAxle = wav.x * wheelAxisWorld.x + wav.y * wheelAxisWorld.y + wav.z * wheelAxisWorld.z;
-      w.spinPhase += omegaAxle * dt;
+      w.spinPhase += wheelSpinRate(wav, w.steerBody.angvel(), wq) * dt;
 
       const c = queryContact([w.wheelCollider], wt, wq, RAPIER_RIG_SPEC.wheelRadius);
       const wasG = this.prevGrounded[w.unitIndex]!;

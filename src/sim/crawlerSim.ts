@@ -282,6 +282,7 @@ export interface CrawlerState {
   wheelLift: number;
   trackTravel: number;
   trackDrive: boolean;
+  sharedDrive: boolean;
   readonly playerHydraulics: boolean;
   driveThrottle: number;
   braking: boolean;
@@ -448,7 +449,7 @@ export function createCrawlerState(startZ = 152, playerHydraulics = false): Craw
     boostFuel: 1.0,
     boosting: false,
     trackAssist: 0,
-    wheelLift: 0, trackTravel: 0, trackDrive: false,
+    wheelLift: 0, trackTravel: 0, trackDrive: false, sharedDrive: false,
     playerHydraulics,
     driveThrottle: 0,
     braking: false,
@@ -688,6 +689,7 @@ export function stepCrawler(state: CrawlerState, input: ControlInput, dt: number
   // Full leverage to 2 m/s, fading to ordinary drive by 5 m/s. Needs track contact.
   const trackContact = state.units.some((u) => u.grounded && u.spec.kind === 'bogie');
   state.trackDrive = !!input.tracksDown;
+  state.sharedDrive = !!input.sharedDrive && state.trackDrive;
   const speed = Math.hypot(state.vx, state.vz);
   const slow = speed < 3;
   // Fade out extra preload between 2 and 4 m/s. Hold the setting while coring.

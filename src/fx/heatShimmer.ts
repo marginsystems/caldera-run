@@ -55,7 +55,7 @@ export class EngineHeatShimmer {
     const targetHeat = boosting
       ? 1.25
       : 0;
-    this.smoothedHeat += (targetHeat - this.smoothedHeat) * Math.min(1, Math.max(0.05, dt * 4.0));
+    this.smoothedHeat += (targetHeat - this.smoothedHeat) * (1 - Math.exp(-dt * 4));
 
     // Gentle steady RTG blackbody core warmth beneath the 5 active roof louvers (zero distracting flicker!)
     const pulse = 0.94 + 0.06 * Math.sin(simTime * 2.4);

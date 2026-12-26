@@ -1,5 +1,7 @@
+import { coolingDemand } from '../vehicle/cooling.ts';
 import assert from 'node:assert/strict';
 import test, { before } from 'node:test';
+import { wheelSpinRate } from './rapierEngine.ts';
 import cadManifest from '../vehicle/cadManifest.json' with { type: 'json' };
 import {
   auditCrawlerGroundClearance,
@@ -293,6 +295,17 @@ test('ARCHITECTURAL LINKAGE INTEGRITY: zero trailing arms or struts cross any ca
   assert.equal(cadManifest.cad_audit.interference_free, true, 'Multi-pose OpenCASCADE boolean audit must report interference_free=true');
   assert.equal(cadManifest.cad_audit.max_overlap_mm3, 0, 'Max volumetric overlap must be exactly 0.0000 mm^3');
   assert.ok(cadManifest.cad_audit.total_boolean_checks >= 120, `Expected >=120 multi-pose checks, got ${cadManifest.cad_audit.total_boolean_checks}`);
+});
+
+test('wheel spin excludes knuckle motion when pitching over rocks, including at steering lock', () => {
+  const hub = { x: 1.7, y: -0.4, z: 0.6 };
+  for (const yaw of [-CRAWLER_CONFIG.maxSteer, 0, CRAWLER_CONFIG.maxSteer]) {
+    const orientation = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+    for (const rate of [-3, 0, 5]) {
+      const wheel = { x: hub.x + rate * Math.cos(yaw), y: hub.y, z: hub.z - rate * Math.sin(yaw) };
+      assert.ok(Math.abs(wheelSpinRate(wheel, hub, orientation) - rate) < 1e-9);
+    }
+  }
 });
 
 test('SPIN & TIGHT CONTACT PLAYTEST: all 8 units rotate forward with zero tread slip and hug ground tightly without hovering', () => {
@@ -1030,4 +1043,17 @@ test('wheel lift holds through drive changes, yields to speed and leaves track t
     assert.equal(s.wheelLift, 0);
     assert.equal(s.trackTravel, .25);
   } finally { s.rapierRig.world.free(); }
+});
+
+test('loaded motors heat at stall and coast down independent of frame rate', () => {
+  const stall = coolingDemand(0, 1, true, false, 1);
+  assert.ok(stall > coolingDemand(0, 1, false, false, 1));
+  assert.equal(stall, coolingDemand(0, -1, true, false, 1));
+  assert.ok(coolingDemand(0, 1, true, true, 1) > stall);
+  assert.equal(coolingDemand(stall, 0, false, false, 0), stall);
+  const cool = coolingDemand(stall, 0, false, false, 2);
+  assert.ok(cool > 0 && cool < stall);
+  let split = stall;
+  for (let i = 0; i < 120; i++) split = coolingDemand(split, 0, false, false, 1 / 60);
+  assert.ok(Math.abs(cool - split) < 1e-9);
 });
