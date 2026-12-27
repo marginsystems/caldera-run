@@ -67,11 +67,12 @@ function guardBloomHighPass(bloom: UnrealBloomPass): void {
 }
 
 /** Multisampled HalfFloat HDR scene pass with resolved hardware DepthTexture */
-class HdrScenePass {
+export class HdrScenePass {
   readonly depth = new THREE.DepthTexture(2, 2, THREE.UnsignedIntType);
   readonly target: THREE.WebGLRenderTarget;
   lastSceneCalls = 0;
   samples = 0;
+  private disposed = false;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
   constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number) {
@@ -91,6 +92,7 @@ class HdrScenePass {
   shadowDirty = true;
 
   render(renderer: THREE.WebGLRenderer, verify: boolean): void {
+    if (this.disposed) return;
     const previous = renderer.getRenderTarget();
     const prevAuto = renderer.autoClear;
     renderer.autoClear = false;
@@ -110,6 +112,12 @@ class HdrScenePass {
     renderer.autoClear = prevAuto;
   }
 
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.target.dispose();
+    this.depth.dispose();
+  }
 }
 
 /** Fast, crisp screen-space GTAO + Poisson Denoise (complements our zero-cost Cycles-baked AO maps!) */
@@ -120,13 +128,15 @@ class DepthAoPass extends GTAOPass {
     magFilter: THREE.NearestFilter,
     depthBuffer: false,
   });
+  private readonly sceneColor: THREE.Texture;
   private readonly reconMat: THREE.ShaderMaterial;
   private readonly compMat: THREE.ShaderMaterial;
   private readonly quad: FullScreenQuad;
   private readonly savedColor = new THREE.Color();
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera, depth: THREE.DepthTexture, private readonly sceneColor: THREE.Texture, scale = 0.42) {
+  constructor(scene: THREE.Scene, camera: THREE.Camera, depth: THREE.DepthTexture, sceneColor: THREE.Texture, scale = 0.42) {
     super(scene, camera, 2, 2);
+    this.sceneColor = sceneColor;
     this.scale = scale;
     this.gtaoRenderTarget.dispose();
     this.pdRenderTarget.dispose();
@@ -235,6 +245,8 @@ class DepthAoPass extends GTAOPass {
 
   override dispose(): void {
     super.dispose();
+    this.gtaoMaterial.dispose();
+    this.blendMaterial.dispose();
     this.quad.dispose();
     this.reconMat.dispose();
     this.compMat.dispose();
@@ -416,7 +428,89 @@ function createVolumetricAirPass(depthTexture: THREE.DepthTexture): ShaderPass {
 
   const pass = new ShaderPass(mat);
   pass.uniforms['uAirShadow']!.value = dummyShadow;
+  const disposePass = pass.dispose.bind(pass);
+  pass.dispose = () => {
+    dummyShadow.dispose();
+    disposePass();
+  };
   return pass;
+}
+
+function collectTextures(value: unknown, out: Set<THREE.Texture>, skip?: ReadonlySet<THREE.Texture>): void {
+  if (!value) return;
+  if (value instanceof THREE.Texture) {
+    if (!skip?.has(value)) out.add(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (item instanceof THREE.Texture && !skip?.has(item)) out.add(item);
+    }
+  }
+}
+
+/** Deduplicated disposal of geometries, materials, textures, shader uniform textures, environment, background, and lights. */
+export function disposeSceneResources(
+  scene: THREE.Scene,
+  extraTextures: Iterable<THREE.Texture | null | undefined> = [],
+  skipTextures?: ReadonlySet<THREE.Texture>,
+): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  const lights = new Set<THREE.Light>();
+  const instanced = new Set<THREE.InstancedMesh>();
+
+  collectTextures(scene.environment, textures, skipTextures);
+  scene.environment = null;
+  collectTextures(scene.background, textures, skipTextures);
+  scene.background = null;
+
+  for (const extra of extraTextures) {
+    collectTextures(extra, textures, skipTextures);
+  }
+
+  scene.traverse(obj => {
+    if ('geometry' in obj && obj.geometry instanceof THREE.BufferGeometry) {
+      geometries.add(obj.geometry);
+    }
+    if ('material' in obj && obj.material) {
+      const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of list) {
+        if (mat instanceof THREE.Material) materials.add(mat);
+      }
+    }
+    if (obj.customDepthMaterial instanceof THREE.Material) {
+      materials.add(obj.customDepthMaterial);
+    }
+    if (obj.customDistanceMaterial instanceof THREE.Material) {
+      materials.add(obj.customDistanceMaterial);
+    }
+    if (obj instanceof THREE.Light) {
+      lights.add(obj);
+    }
+    if (obj instanceof THREE.InstancedMesh) {
+      instanced.add(obj);
+    }
+  });
+
+  for (const mat of materials) {
+    for (const value of Object.values(mat as unknown as Record<string, unknown>)) {
+      collectTextures(value, textures, skipTextures);
+    }
+    if ('uniforms' in mat && mat.uniforms && typeof mat.uniforms === 'object') {
+      for (const uniform of Object.values(mat.uniforms as Record<string, THREE.IUniform | undefined>)) {
+        collectTextures(uniform?.value, textures, skipTextures);
+      }
+    }
+  }
+
+  for (const geo of geometries) geo.dispose();
+  for (const tex of textures) tex.dispose();
+  for (const mat of materials) mat.dispose();
+  for (const mesh of instanced) mesh.dispose();
+  for (const light of lights) light.dispose();
+  scene.clear();
 }
 
 function orientSky(uniforms:Record<string, THREE.IUniform>, preset:SunPreset) {
@@ -497,6 +591,9 @@ export class RenderStage {
   private frameCalls = 0;
   private frameTriangles = 0;
   private verifyTarget = true;
+  private disposed = false;
+  private pmremDisposed = false;
+  private readonly onResize = (): void => { this.resize(); };
 
   // Orthonormal light-space basis for exact integer texel snapping (ZERO shadow flicker!)
   private readonly sunVec = new THREE.Vector3();
@@ -507,8 +604,12 @@ export class RenderStage {
   private readonly tmpWorldMat = new THREE.Matrix4();
   private readonly tmpOrigin = new THREE.Vector3();
   private readonly tmpLightOrigin = new THREE.Vector3();
+  private readonly photo: THREE.Texture;
+  private readonly onPhone: boolean;
 
-  constructor(canvas: HTMLCanvasElement, private readonly photo:THREE.Texture, private readonly onPhone = false) {
+  constructor(canvas: HTMLCanvasElement, photo: THREE.Texture, onPhone = false) {
+    this.photo = photo;
+    this.onPhone = onPhone;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 0.79;
@@ -586,7 +687,7 @@ export class RenderStage {
     this.composer.addPass(this.smaaPass);
 
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', this.onResize);
   }
 
   applySunPreset(preset: SunPreset, weights: readonly number[]): void {
@@ -629,7 +730,7 @@ export class RenderStage {
 
   // Capture one filtered cubemap per visited endpoint, never one per frame.
   prepareSky(index: number, preset: SunPreset): void {
-    if (this.skies[index]) return;
+    if (this.disposed || this.skies[index]) return;
     const envScene = new THREE.Scene();
     const envSky = createSkyDome(this.photo);
     orientSky(envSky.uniforms,preset);
@@ -637,7 +738,10 @@ export class RenderStage {
     // The default 100 m far plane clips the entire dome out of all six faces.
     const target = this.pmrem.fromScene(envScene, 0.035, .1, SKY_RADIUS * 2);
     this.skies[index] = target;
-    if (this.skies[0] && this.skies[1] && this.skies[2]) this.pmrem.dispose();
+    if (this.skies[0] && this.skies[1] && this.skies[2] && !this.pmremDisposed) {
+      this.pmrem.dispose();
+      this.pmremDisposed = true;
+    }
     // Unvisited channels have zero weight. Bind a valid texture even when
     // the first capture belongs to another channel.
     const base = this.skies[0]?.texture ?? this.scene.environment ?? target.texture;
@@ -699,6 +803,7 @@ export class RenderStage {
   }
 
   resize(): void {
+    if (this.disposed) return;
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     // Budget supersampling on large displays without undersampling CSS pixels.
@@ -823,6 +928,7 @@ export class RenderStage {
   }
 
   render(time: number): void {
+    if (this.disposed) return;
     this.camera.updateMatrixWorld();
     this.tmpOrigin.setFromMatrixPosition(this.camera.matrixWorld);
     this.tmpWorldMat.multiplyMatrices(this.camera.matrixWorld, this.camera.projectionMatrixInverse);
@@ -881,5 +987,46 @@ export class RenderStage {
 
   getPreset(): SunPreset {
     return this.currentPreset;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', this.onResize);
+    }
+    this.mirror?.dispose();
+    this.scenePass.dispose();
+    this.bloomPass.materialHighPassFilter?.dispose();
+    const disposedPasses = new Set<unknown>();
+    for (const pass of [this.aoPass, this.airPass, this.bloomPass, this.smaaPass, ...this.composer.passes]) {
+      if (!pass || disposedPasses.has(pass)) continue;
+      disposedPasses.add(pass);
+      if (typeof pass.dispose === 'function') pass.dispose();
+    }
+    this.composer.dispose();
+    if (!this.pmremDisposed) {
+      this.pmremDisposed = true;
+      this.pmrem.dispose();
+    }
+    const skyTextures = new Set<THREE.Texture>();
+    for (const target of this.skies) {
+      if (!target) continue;
+      if (target.texture instanceof THREE.Texture) skyTextures.add(target.texture);
+      target.dispose();
+    }
+    this.skies.length = 0;
+    this.skyMix.skyB.value = null;
+    this.skyMix.skyC.value = null;
+    if (this.scene.environment && skyTextures.has(this.scene.environment)) {
+      this.scene.environment = null;
+    }
+    disposeSceneResources(this.scene, [this.photo], skyTextures);
+    this.renderer.dispose();
+    try {
+      this.renderer.getContext()?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // Ignore if the WebGL context is already lost or unavailable.
+    }
   }
 }

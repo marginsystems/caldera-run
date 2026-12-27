@@ -46,6 +46,7 @@ import { DEFAULT_SKY, FADE_SECONDS, SkyBlend } from './gi/skyBlend.ts';
 import { terrainLighting, type PickMap } from './gi/terrainLighting.ts';
 import { buildEnvironment } from './world/environmentView.ts';
 import { useHalfSizeMaps } from './vehicle/pbrTextures.ts';
+import { AppLifecycle } from './lifecycle.ts';
 
 interface OwaRuntime {
   ready?: () => void;
@@ -86,6 +87,9 @@ export async function main(resolveAsset: (url: string) => string,
   let pauseBeforeHelp = false;
   let approach: Approach | undefined;
   let stopping = false;
+  let disposed = false;
+  const listenerAbort = new AbortController();
+  const listenerOpts = { signal: listenerAbort.signal };
 
   const initialPreset = SUN_PRESETS[presetIndex]!;
   const sky = new SkyBlend(presetIndex);
@@ -296,23 +300,32 @@ export async function main(resolveAsset: (url: string) => string,
   document.getElementById('goal')!.addEventListener('click', e => {
     (e.currentTarget as HTMLButtonElement).blur();
     toggleApproach();
-  });
+  }, listenerOpts);
   const label = (key: string, text: string) => touch.on ? text : key + ' · ' + text;
 
   const curtain = document.getElementById('curtain')!;
   let dipping = false;
   /** Changes the scene behind black, so the view never jumps from one frame to the next. */
   async function dip(change: () => void): Promise<void> {
-    if (dipping) return;
+    if (dipping || disposed) return;
     dipping = true;
     await curtain.animate({ opacity: [0, 1] }, { duration: 220, easing: 'ease-in', fill: 'forwards' }).finished;
+    if (disposed) {
+      dipping = false;
+      return;
+    }
     try {
       change();
       // The first frame of a new scene can take long. Lift the curtain on the one after.
-      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+      for (let i = 0; i < 2; i++) {
+        if (disposed) return;
+        await new Promise(requestAnimationFrame);
+      }
     } finally {
       for (const old of curtain.getAnimations()) old.cancel();
-      curtain.animate({ opacity: [1, 0] }, { duration: 460, easing: 'ease-out' });
+      if (!disposed) {
+        curtain.animate({ opacity: [1, 0] }, { duration: 460, easing: 'ease-out' });
+      }
       dipping = false;
     }
   }
@@ -370,9 +383,9 @@ export async function main(resolveAsset: (url: string) => string,
     if (lab.busy) return;
     hud.toggleHelp(false);
     void dip(toggleTake);
-  });
+  }, listenerOpts);
   // A finger has no J or Esc: any tap ends the expedition. The tap that started it is over before it begins.
-  window.addEventListener('pointerup', (e) => { if (take && e.pointerType === 'touch') void dip(toggleTake); });
+  window.addEventListener('pointerup', (e) => { if (take && e.pointerType === 'touch') void dip(toggleTake); }, listenerOpts);
 
   const lift = document.querySelector<HTMLButtonElement>('#track-lift')!;
   const wheelButton = document.querySelector<HTMLButtonElement>('#wheel-lift')!;
@@ -386,13 +399,13 @@ export async function main(resolveAsset: (url: string) => string,
     if (paused || take || lab.busy) return;
     manualTravel = manualTravel === undefined ? sim.trackTravel : undefined;
     autoButton.blur();
-  });
+  }, listenerOpts);
   function toggleWheels() {
     if (take || paused || lab.busy || archiveDialog.open) return;
     wheelRequest = wheelRequest > 0 ? 0 : 1;
     wheelButton.blur();
   }
-  wheelButton.addEventListener('click', toggleWheels);
+  wheelButton.addEventListener('click', toggleWheels, listenerOpts);
   function trimHeight(delta: number) {
     if (keys.has('KeyY')) {
       wheelRequest = Math.max(0, Math.min(1, wheelRequest + delta));
@@ -408,7 +421,7 @@ export async function main(resolveAsset: (url: string) => string,
     else tracksDown = true;
     lift.blur();
   }
-  lift.addEventListener('click', toggleTracks);
+  lift.addEventListener('click', toggleTracks, listenerOpts);
   const jackButtons = [document.querySelector<HTMLButtonElement>('#jack-left')!,
     document.querySelector<HTMLButtonElement>('#jack-right')!];
   function toggleJack(side: number) {
@@ -417,7 +430,7 @@ export async function main(resolveAsset: (url: string) => string,
     else rightJack = !rightJack;
     jackButtons[side].blur();
   }
-  jackButtons.forEach((button, side) => button.addEventListener('click', () => toggleJack(side)));
+  jackButtons.forEach((button, side) => button.addEventListener('click', () => toggleJack(side), listenerOpts));
   let rockMaps:Promise<void>|undefined;
   function stoneMaps(){
     return rockMaps ??= loadStone(pick,lab.sample.material,env.bores.stone).catch(error=>{
@@ -454,7 +467,7 @@ export async function main(resolveAsset: (url: string) => string,
       archiveDialog.replaceChildren('Could not open the inventory. ',close);
     }
   }
-  document.getElementById('geo-lab')!.onclick=inventory;
+  document.getElementById('geo-lab')!.addEventListener('click', inventory, listenerOpts);
   function scan(){
     if(take||paused||lab.busy)return;
     endApproach();
@@ -469,8 +482,8 @@ export async function main(resolveAsset: (url: string) => string,
     if (lab.busy) clearInput();
     lab.collect.blur();
   }
-  lab.scan.addEventListener('click',scan);
-  lab.collect.addEventListener('click',drill);
+  lab.scan.addEventListener('click',scan,listenerOpts);
+  lab.collect.addEventListener('click',drill,listenerOpts);
   function resetDrive(landmark?: number){
     clearInput();
     endApproach();
@@ -489,7 +502,7 @@ export async function main(resolveAsset: (url: string) => string,
     if (!take && !paused && !lab.busy) resetDrive();
   }
   const recoverButton=document.getElementById('recover')!;
-  recoverButton.addEventListener('click',()=>{if(!take&&!paused&&!lab.busy)void dip(recover);recoverButton.blur();});
+  recoverButton.addEventListener('click',()=>{if(!take&&!paused&&!lab.busy)void dip(recover);recoverButton.blur();},listenerOpts);
   window.addEventListener('keydown', (e) => {
     const code = e.code;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -581,21 +594,15 @@ export async function main(resolveAsset: (url: string) => string,
     } else if (/^Digit[1-7]$/.test(code) && !paused) {
       travel(Number(code.slice(5)) - 1);
     }
-  });
+  }, listenerOpts);
 
-  window.addEventListener('blur', clearInput);
-  document.addEventListener('visibilitychange', () => {
-    clearInput();
-    lastTime = performance.now();
-    accum = 0;
-    pose.capture(sim);
-  });
+  window.addEventListener('blur', clearInput, listenerOpts);
   window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyY' && keys.has(e.code) && !trimUsed) toggleWheels();
     if (e.code === 'KeyQ' && keys.has(e.code) && !trimUsed) toggleTracks();
     keys.delete(e.code);
     trimKeys.delete(e.code);
-  });
+  }, listenerOpts);
 
   const FIXED_DT = 1 / 120;
   let accum = 0;
@@ -774,31 +781,11 @@ export async function main(resolveAsset: (url: string) => string,
   hud.hideBoot();
   performance.mark("caldera-playable");
   getOwa()?.ready?.();
-  // Give the first playable frame a chance to paint before any optional I/O.
-  requestAnimationFrame(() => setTimeout(() => {
-    void env.loadGallery(galleryUrl).catch(error => console.warn("Using live gallery lights",error));
-    void probes.load().catch(error => console.warn("Using live lighting", error));
-    void loadSteel(pick).catch(error => console.warn("Using base steel", error));
-  }, 250));
-  // Replay one cut per frame after startup. Survey exclusion is immediate.
-  document.addEventListener("visibilitychange",()=>lab.archive.flush());
-  window.addEventListener("pagehide",()=>lab.archive.flush());
-  const pending=Array.from(lab.archive.sites);
-  function restore(){
-    const next=pending.shift();
-    if(!next)return;
-    const [r,id]=next;
-    env.bores.advance(id,r.point,r.axis,r.depth,true,5);
-    if(pending.length)requestAnimationFrame(restore);
-  }
-  if(pending.length)requestAnimationFrame(()=>{void stoneMaps();restore();});
-  requestAnimationFrame(() => setTimeout(() => void lighting.warm(), 1500));
 
   const input: ControlInput = { throttle: 0, steer: 0, brake: false, guided: false };
   let fpsPrintAccum = 0;
 
   function frame(now: number): void {
-    requestAnimationFrame(frame);
     const frameSec = Math.max(0.001, (now - lastTime) / 1000);
     if (archiveDialog.open || hud.helpOpen) {
       audio.setPaused(true);
@@ -919,5 +906,58 @@ export async function main(resolveAsset: (url: string) => string,
     }
   }
 
-  requestAnimationFrame(frame);
+  const lifecycle = new AppLifecycle({
+    document,
+    window,
+    canvas,
+    onFrame: frame,
+    onClearInput: clearInput,
+    onFlushArchive: () => lab.archive.flush(),
+    onPauseAudio: () => audio.setPaused(true),
+    onResetClock: (now) => {
+      lastTime = now;
+      accum = 0;
+      pose.capture(sim);
+    },
+    onContextRestored: () => {
+      stage.markShadowDirty();
+    },
+    onDispose: () => {
+      disposed = true;
+      listenerAbort.abort();
+      archiveDialog.onclose = null;
+      const safe = (fn: () => void) => {
+        try { fn(); } catch { /* Best-effort teardown so remaining resources still dispose. */ }
+      };
+      if (take) {
+        const activeTake = take;
+        take = null;
+        safe(() => activeTake.dispose());
+      }
+      safe(() => lighting.dispose());
+      safe(() => bounce.dispose());
+      safe(() => audio.dispose());
+      safe(() => stage.dispose());
+    },
+  });
+
+  // Give the first playable frame a chance to paint before any optional I/O.
+  lifecycle.scheduleTimeoutAfterFrame(() => {
+    void env.loadGallery(galleryUrl).catch(error => console.warn("Using live gallery lights", error));
+    void probes.load().catch(error => console.warn("Using live lighting", error));
+    void loadSteel(pick).catch(error => console.warn("Using base steel", error));
+  }, 250);
+  // Replay one cut per frame after startup. Survey exclusion is immediate.
+  const pending = Array.from(lab.archive.sites);
+  function restore() {
+    const next = pending.shift();
+    if (!next) return;
+    const [r, id] = next;
+    env.bores.advance(id, r.point, r.axis, r.depth, true, 5);
+    if (pending.length) lifecycle.scheduleAfterFrame(restore);
+  }
+  if (pending.length) lifecycle.scheduleAfterFrame(() => { void stoneMaps(); restore(); });
+  lifecycle.scheduleTimeoutAfterFrame(() => void lighting.warm(), 1500);
+
+  lifecycle.start();
 }

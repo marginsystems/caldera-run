@@ -11,6 +11,7 @@ export class Expedition {
   readonly state = createCrawlerState(182);
   private tick = 0;
   private remainder = 0;
+  private disposed = false;
 
   constructor() {
     // Settle into the parked stance before showing the first frame.
@@ -43,5 +44,9 @@ export class Expedition {
     }, 1 / HZ);
   }
 
-  dispose(): void { this.state.rapierRig.world.free(); }
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.state.rapierRig.world.free();
+  }
 }

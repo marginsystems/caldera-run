@@ -15,6 +15,7 @@ import { Machinery } from './machinery.ts';
 export class CrawlerAudio {
   muted = true;
   private paused = false;
+  private disposed = false;
   private machinery?: Machinery;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -25,14 +26,17 @@ export class CrawlerAudio {
   private gravelGain: GainNode | null = null;
   private gravelFilter: BiquadFilterNode | null = null;
   private hydroGain: GainNode | null = null;
+  private readonly sources = new Set<AudioScheduledSourceNode>();
+  private readonly nodes = new Set<AudioNode>();
 
   setPaused(paused: boolean): void {
-    if (paused === this.paused) return;
+    if (this.disposed || paused === this.paused) return;
     this.paused = paused;
     this.syncVolume();
   }
 
   private syncVolume(): void {
+    if (this.disposed) return;
     this.machinery?.reset();
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted || this.paused ? 0 : REMIX.sound.volume, this.ctx.currentTime, .025);
@@ -40,11 +44,12 @@ export class CrawlerAudio {
   }
 
   toggleMute(): boolean {
+    if (this.disposed) return this.muted;
     this.muted = !this.muted;
     if (!this.muted) {
       this.ensureInit();
       if (this.ctx?.state === 'suspended') {
-        void this.ctx.resume();
+        void Promise.resolve(this.ctx.resume()).catch(() => {});
       }
     }
     this.syncVolume();
@@ -52,8 +57,11 @@ export class CrawlerAudio {
   }
 
   private ensureInit(): void {
-    if (this.ctx) return;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (this.disposed || this.ctx) return;
+    const scope = (typeof window !== 'undefined' ? window : globalThis) as typeof globalThis & {
+      webkitAudioContext?: typeof AudioContext;
+    };
+    const AudioCtx = scope.AudioContext || scope.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     this.ctx = ctx;
@@ -62,6 +70,7 @@ export class CrawlerAudio {
     master.gain.value = 0;
     master.connect(ctx.destination);
     this.master = master;
+    this.nodes.add(master);
     this.machinery = new Machinery(ctx, master);
 
     // Deep industrial crawler engine hum
@@ -140,10 +149,22 @@ export class CrawlerAudio {
     hGain.connect(master);
     hydroSrc.start();
     this.hydroGain = hGain;
+
+    for (const source of [osc, sub, turboOsc, gravelSrc, hydroSrc]) {
+      this.sources.add(source);
+    }
+    for (const node of [
+      engFilter, engGain, osc, sub,
+      turboOsc, turboFilter, turboGain,
+      gravelSrc, gFilter, gGain,
+      hydroSrc, hFilter, hGain,
+    ]) {
+      this.nodes.add(node);
+    }
   }
 
   playRailgun(): void {
-    if (this.muted || this.paused || !this.ctx || !this.master) return;
+    if (this.disposed || this.muted || this.paused || !this.ctx || !this.master) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -154,12 +175,23 @@ export class CrawlerAudio {
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
     osc.connect(g);
     g.connect(this.master);
+    this.sources.add(osc);
+    this.nodes.add(osc);
+    this.nodes.add(g);
+    osc.onended = () => {
+      this.sources.delete(osc);
+      this.nodes.delete(osc);
+      this.nodes.delete(g);
+      try { osc.disconnect(); } catch { /* ignore */ }
+      try { g.disconnect(); } catch { /* ignore */ }
+    };
     osc.start(now);
     osc.stop(now + 0.32);
   }
 
   update(state: CrawlerState): void {
     if (
+      this.disposed ||
       this.muted || this.paused ||
       !this.ctx ||
       !this.engineOsc ||
@@ -187,5 +219,39 @@ export class CrawlerAudio {
     this.gravelFilter.frequency.setTargetAtTime(280 + speedNorm * 650 + mix.splash * 900, now, .06);
     this.gravelGain.gain.setTargetAtTime(noise, now, .06);
     this.hydroGain.gain.setTargetAtTime(.065 * mix.pump, now, .04);
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.paused = true;
+    this.muted = true;
+    this.machinery?.dispose();
+    this.machinery = undefined;
+    for (const source of this.sources) {
+      try { source.stop(); } catch { /* Source may already have stopped. */ }
+    }
+    this.sources.clear();
+    for (const node of this.nodes) {
+      try { node.disconnect(); } catch { /* Node may already be disconnected. */ }
+    }
+    this.nodes.clear();
+    this.engineOsc = null;
+    this.subOsc = null;
+    this.turboOsc = null;
+    this.turboGain = null;
+    this.gravelGain = null;
+    this.gravelFilter = null;
+    this.hydroGain = null;
+    this.master = null;
+    const ctx = this.ctx;
+    this.ctx = null;
+    if (ctx && ctx.state !== 'closed') {
+      try {
+        void Promise.resolve(ctx.close()).catch(() => {});
+      } catch {
+        // Ignore synchronous close failures during teardown.
+      }
+    }
   }
 }

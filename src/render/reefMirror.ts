@@ -25,15 +25,26 @@ export class ReefMirror {
   private offset=new T.Vector3();
   private active={value:false};
   private image={value:null as T.Texture|null};
+  private readonly root:T.Object3D;
   enabled=true;
   frames=0;
 
-  constructor(private root:T.Object3D, material:T.ShaderMaterial) {
+  constructor(root:T.Object3D, material:T.ShaderMaterial) {
+    this.root=root;
     Object.assign(material.uniforms,{mirrorActive:this.active,mirrorImage:this.image,
       mirrorVP:{value:this.matrix},mirrorOffset:{value:this.offset}});
   }
   get stats(){
     return {active:this.active.value,frames:this.frames,width:this.target?.width,height:this.target?.height,samples:this.requested,actualSamples:this.samples};
+  }
+
+  dispose(): void {
+    this.active.value = false;
+    this.image.value = null;
+    this.target?.dispose();
+    this.target = undefined;
+    this.requested = 0;
+    this.samples = 0;
   }
 
   update(renderer:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,main:T.WebGLRenderTarget) {

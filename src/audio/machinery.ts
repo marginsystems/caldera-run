@@ -16,6 +16,10 @@ export class Machinery {
   private impact = 0;
   private nextLatch = 0;
   private nextBrake = 0;
+  private disposed = false;
+  private readonly abort = new AbortController();
+  private readonly sources = new Set<AudioScheduledSourceNode>();
+  private readonly nodes = new Set<AudioNode>();
 
   private readonly ctx: AudioContext;
   private readonly bus: GainNode;
@@ -24,14 +28,19 @@ export class Machinery {
     this.ctx = ctx;
     this.bus = bus;
     for (const name of [...loops, 'brake', 'latch'] as const) {
-      void this.load(name).catch(() => console.warn('Using synthetic audio without', name));
+      void this.load(name).catch(() => {
+        if (!this.disposed) console.warn('Using synthetic audio without', name);
+      });
     }
   }
 
   private async load(name: Loop | Hit): Promise<void> {
-    const response = await fetch(`./audio/${name}.wav`);
+    if (this.disposed) return;
+    const response = await fetch(`./audio/${name}.wav`, { signal: this.abort.signal });
+    if (this.disposed) return;
     if (!response.ok) throw new Error(response.statusText);
     const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+    if (this.disposed) return;
     if (name === 'brake' || name === 'latch') {
       this.hits[name] = buffer;
       return;
@@ -44,6 +53,10 @@ export class Machinery {
     const pan = this.ctx.createStereoPanner();
     pan.pan.value = name === 'chain' ? -.32 : name === 'rock' ? .32 : 0;
     source.connect(level).connect(pan).connect(this.bus);
+    this.sources.add(source);
+    this.nodes.add(source);
+    this.nodes.add(level);
+    this.nodes.add(pan);
     this.voices[name] = { gain: level.gain, rate: source.playbackRate };
     source.start();
   }
@@ -57,6 +70,7 @@ export class Machinery {
   }
 
   private hit(name: Hit, level: number, rate: number): void {
+    if (this.disposed) return;
     const sample = this.hits[name];
     if (!sample) return;
     const source = this.ctx.createBufferSource();
@@ -65,6 +79,16 @@ export class Machinery {
     const gain = this.ctx.createGain();
     gain.gain.value = level;
     source.connect(gain).connect(this.bus);
+    this.sources.add(source);
+    this.nodes.add(source);
+    this.nodes.add(gain);
+    source.onended = () => {
+      this.sources.delete(source);
+      this.nodes.delete(source);
+      this.nodes.delete(gain);
+      try { source.disconnect(); } catch { /* ignore */ }
+      try { gain.disconnect(); } catch { /* ignore */ }
+    };
     source.start();
   }
 
@@ -75,6 +99,7 @@ export class Machinery {
   }
 
   update(state: CrawlerState, mix: ReturnType<typeof driveMix>): void {
+    if (this.disposed) return;
     const { pace, load, tracks, gravel, pump, impact } = mix;
     this.loop('idle', .73 - .43 * pace, .87 + .22 * load + .18 * pace);
     this.loop('drive', .74 * load + .23 * pace, .66 + .38 * pace + .24 * load);
@@ -99,5 +124,22 @@ export class Machinery {
     this.previous = state;
     this.braking = state.braking;
     this.impact = impact;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.abort.abort();
+    for (const source of this.sources) {
+      try { source.stop(); } catch { /* Source may already have ended. */ }
+    }
+    this.sources.clear();
+    for (const node of this.nodes) {
+      try { node.disconnect(); } catch { /* Node may already be disconnected. */ }
+    }
+    this.nodes.clear();
+    this.voices = {};
+    this.hits = {};
+    this.reset();
   }
 }
