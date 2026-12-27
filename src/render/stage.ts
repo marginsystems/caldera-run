@@ -810,6 +810,18 @@ export class RenderStage {
     }
   }
 
+  /**
+   * Builds the scene's shaders side by side while the loading screen keeps moving.
+   * Left to the first frame, they build one after the other and the page stands still.
+   */
+  async buildShaders(): Promise<void> {
+    const previous = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.scenePass.target);
+    const built = this.renderer.compileAsync(this.scene, this.camera);
+    this.renderer.setRenderTarget(previous);
+    await built;
+  }
+
   render(time: number): void {
     this.camera.updateMatrixWorld();
     this.tmpOrigin.setFromMatrixPosition(this.camera.matrixWorld);

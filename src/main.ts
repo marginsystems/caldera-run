@@ -768,6 +768,7 @@ export async function main(resolveAsset: (url: string) => string,
   stage.updateSunTracking(sim.x, sim.y, sim.z);
   // Use the selected bake immediately if ready, otherwise fade it in when available.
   lighting.update(FADE_SECONDS);
+  await stage.buildShaders();
   stage.render(0);
   hud.update(sim);
   hud.hideBoot();
